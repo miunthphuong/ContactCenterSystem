@@ -1,0 +1,54 @@
+version: '3.8'
+
+services:
+  postgresql:
+    image: postgres:15-alpine
+    container_name: contact_center_db
+    environment:
+      POSTGRES_DB: contact_center_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - contact_center_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: contact_center_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - contact_center_network
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: contact_center_app
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgresql:5432/contact_center_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      SPRING_REDIS_HOST: redis
+      SPRING_REDIS_PORT: 6379
+      JWT_SECRET: your-secret-key-change-in-production-minimum-32-characters
+    ports:
+      - "8080:8080"
+    depends_on:
+      - postgresql
+      - redis
+    networks:
+      - contact_center_network
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  contact_center_network:
+    driver: bridge

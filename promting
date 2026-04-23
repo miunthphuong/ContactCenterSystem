@@ -1,0 +1,340 @@
+# 📝 Effective Prompting Guide for Contact Center System
+
+Here are the **specific prompts** you should use to request each module. This structure ensures each part is generated completely and integrates well:
+
+---
+
+## Phase 1: Backend Foundation
+
+### 1️⃣ Project Setup
+```
+Generate a new Spring Boot project structure for the Contact Center System with:
+- Maven configuration (pom.xml)
+- Application properties for PostgreSQL, Redis, JWT
+- Package structure: com.contactcenter.{config, controller, service, repository, entity, dto, exception}
+- Global exception handler
+- Include Spring Security, JPA, WebSocket, Redis dependencies
+```
+
+### 2️⃣ Authentication Module
+```
+Generate the authentication module for Contact Center System including:
+- User entity with roles (ADMIN, AGENT)
+- JWT token provider and validator
+- AuthController with /login and /register endpoints
+- AuthService with password hashing
+- AuthenticationFilter for JWT validation
+- Role-based access control annotations
+Include proper validation and error handling.
+```
+
+### 3️⃣ Database Models
+```
+Generate all database entities for Contact Center System:
+- User (id, username, email, password, role, createdAt)
+- Customer (id, name, phone, email, createdAt)
+- Ticket (id, title, description, status, assignedAgent, customerId, createdAt, updatedAt)
+- Message (id, ticketId, senderId, receiverId, content, timestamp)
+- Product (id, name, price, description)
+- Promotion (id, name, discount, validFrom, validTo)
+Include proper JPA annotations, relationships, and timestamps.
+```
+
+---
+
+## Phase 2: Core Modules
+
+### 4️⃣ Ticket Management
+```
+Generate the ticket management module including:
+- TicketController with REST endpoints (GET, POST, PUT, DELETE)
+- TicketService with business logic
+- TicketRepository with JPA queries
+- DTO: CreateTicketRequest, UpdateTicketRequest, TicketResponse
+- Status workflow: OPEN → IN_PROGRESS → CLOSED
+- Auto-assign logic (round-robin to available agents)
+Include proper error handling and validation.
+```
+
+### 5️⃣ Chat & Messaging
+```
+Generate the messaging module including:
+- MessageController for HTTP endpoints
+- MessageService for business logic
+- MessageRepository with JPA queries
+- DTO: SendMessageRequest, MessageResponse
+- Methods: sendMessage, getMessagesByTicket, getConversationHistory
+Include timestamp and sender/receiver tracking.
+```
+
+### 6️⃣ WebSocket Configuration
+```
+Generate WebSocket configuration for real-time messaging:
+- WebSocketConfig class with STOMP configuration
+- Message broker setup
+- Connect/disconnect handling
+- Broadcast message to specific agents
+- Chat endpoint: /app/chat
+- Subscribe: /user/queue/messages
+Include connection tracking for active agents.
+```
+
+### 7️⃣ ERP Integration Service
+```
+Generate the ERP integration module including:
+- ErpClient service using Spring WebClient
+- Redis caching with TTL (Customer: 5min, Product: 30min)
+- Methods:
+  - getCustomerByPhone(phone)
+  - getAllProducts()
+  - getAllPromotions()
+- Error handling and fallback cache
+- DTO classes for ERP responses
+Include proper timeout and retry logic.
+```
+
+### 8️⃣ Routing & Assignment
+```
+Generate the ticket routing module including:
+- RoutingService for auto-assignment
+- Round-robin logic
+- Track agent availability (AVAILABLE, BUSY, OFFLINE)
+- AgentStatusService for status updates
+- Methods: assignTicketToAvailableAgent, updateAgentStatus
+Include queue management and load balancing.
+```
+
+### 9️⃣ Dashboard/Analytics
+```
+Generate the dashboard endpoint including:
+- DashboardController
+- DashboardService with metrics:
+  - getTotalTickets()
+  - getOpenTickets()
+  - getActiveAgents()
+  - getTicketsByStatus()
+- DTO: DashboardMetrics
+Include basic SLA tracking (tickets created vs resolved).
+```
+
+---
+
+## Phase 3: Frontend
+
+### 🔟 React Project Setup
+```
+Generate a React + Vite project structure for Contact Center System with:
+- Vite configuration (vite.config.js)
+- Package.json with: axios, zustand/redux, @mui/material, react-router, @stomp/stompjs
+- Folder structure: src/{pages, components, services, store, hooks, utils, styles}
+- Material UI theme setup
+- Central API service with axios interceptors for JWT
+- .env.example with VITE_API_URL
+Include proper TypeScript types if using TS.
+```
+
+### 1️⃣1️⃣ Login Page
+```
+Generate a Material UI login page including:
+- LoginPage component
+- Login form with username/password
+- Validation (required fields, password min 6 chars)
+- API integration with /api/auth/login
+- JWT token storage in localStorage
+- Redirect to dashboard on success
+- Error message display
+- Remember me checkbox (optional)
+Include loading states and button disabled during submission.
+```
+
+### 1️⃣2️⃣ Dashboard Page
+```
+Generate a Material UI dashboard page including:
+- Dashboard layout with Material UI Grid
+- Cards for: Total Tickets, Open Tickets, Active Agents
+- Charts: Tickets by status (bar/pie chart), Agent status (online/busy/offline)
+- Refresh button to reload metrics
+- API integration with /api/dashboard
+- Responsive design
+Include loading skeletons while data loads.
+```
+
+### 1️⃣3️⃣ Unified Inbox UI
+```
+Generate the unified inbox component including:
+- Left panel: ConversationList (scrollable, searchable)
+- Right panel: ChatWindow
+- Layout using Material UI Grid
+- Each conversation shows:
+  - Customer name/phone
+  - Last message preview
+  - Unread badge
+  - Status indicator
+- Click to open conversation
+- Filter by status buttons (All, Open, In Progress, Closed)
+Include empty states and loading states.
+```
+
+### 1️⃣4️⃣ Chat Component
+```
+Generate the chat component including:
+- Chat bubbles (agent left, customer right)
+- Message input field with send button
+- Display messages with timestamps
+- Typing indicator (optional)
+- Scroll to latest message
+- Material UI Paper for message containers
+- Different colors for agent vs customer messages
+Include proper spacing, shadows, and hover effects.
+```
+
+### 1️⃣5️⃣ Ticket Detail Panel
+```
+Generate the ticket detail panel including:
+- Ticket information: ID, title, status, created date
+- Ticket status selector (dropdown)
+- Agent assignment dropdown
+- Customer info section (from ERP)
+- Purchase history (from ERP)
+- Available promotions (from ERP)
+- Update ticket button
+- Close ticket button
+Include loading states and success messages.
+```
+
+### 1️⃣6️⃣ WebSocket Integration
+```
+Generate the WebSocket client integration including:
+- StompClient setup for STOMP connection
+- Connect to /api/ws with JWT token
+- Subscribe to /user/queue/messages
+- Send message to /app/chat
+- Connection status indicator
+- Auto-reconnect on disconnect
+- Message receive handler
+Create a useWebSocket custom hook for React.
+```
+
+### 1️⃣7️⃣ State Management (Zustand or Redux)
+```
+Generate the state management store including:
+- Authentication store (user, token, login, logout)
+- Chat store (messages, currentTicket, addMessage)
+- Ticket store (tickets, selectedTicket, updateTicket)
+- Agent store (agentStatus, agents, updateAgentStatus)
+- Notification store (alerts, toasts)
+Include proper selectors and actions for all stores.
+```
+
+### 1️⃣8️⃣ API Service Layer
+```
+Generate the central API service with:
+- axiosInstance with interceptors (JWT header, error handling)
+- AuthAPI: login, register, logout
+- TicketAPI: getAll, getById, create, update, delete
+- MessageAPI: getByTicket, send
+- DashboardAPI: getMetrics
+- ErpAPI: getCustomer, getProducts, getPromotions
+Include proper error handling and request/response transformation.
+```
+
+### 1️⃣9️⃣ Navigation & Layout
+```
+Generate the main layout with:
+- AppLayout component (sidebar + header + main content)
+- Sidebar navigation with links: Dashboard, Inbox, Settings
+- Header with user menu (Profile, Logout)
+- Active route highlighting
+- Responsive design (mobile-friendly)
+- Material UI Drawer for sidebar
+Include proper routing structure with react-router.
+```
+
+### 2️⃣0️⃣ Error Handling & Loading
+```
+Generate error handling and loading components including:
+- ErrorBoundary component
+- Loading skeleton for chat list
+- Loading spinner for chat messages
+- Toast/notification system (success, error, warning)
+- Empty state components (no messages, no tickets)
+- Global error interceptor in API service
+Include proper user feedback for all async operations.
+```
+
+---
+
+## Phase 4: Integration & Polish
+
+### 2️⃣1️⃣ End-to-End Integration
+```
+Generate integration checklist including:
+- Test login flow → dashboard → inbox
+- Test sending message in real-time via WebSocket
+- Test ticket creation and assignment
+- Test ERP data display (customer info, products, promotions)
+- Test routing and agent assignment
+- Test all error scenarios
+Provide postman collection or test script.
+```
+
+### 2️⃣2️⃣ UI/UX Refinement
+```
+Improve the UI/UX including:
+- Add animations and transitions
+- Improve spacing and typography
+- Add hover effects and focus states
+- Enhance color scheme consistency
+- Mobile responsive improvements
+- Accessibility improvements (ARIA labels, keyboard navigation)
+```
+
+---
+
+## 📌 Usage Tips
+
+**Ask them in order:**
+```
+1. Generate backend setup
+2. Generate auth module  
+3. Generate database models
+4. Generate ticket module
+5. Generate chat module
+6. Generate WebSocket config
+7. Generate ERP service
+... and so on
+```
+
+**For each request, say:**
+```
+"[Module name]: Generate [what you want]"
+```
+
+**Example:**
+```
+"Ticket Management: Generate the ticket management module including..."
+```
+
+**If you want to skip ahead:**
+```
+"Skip to React: Generate React project setup..."
+```
+
+**To modify a module:**
+```
+"[Module name - Modify]: Update the [component] to include..."
+```
+
+---
+
+## ⚡ Pro Tips
+
+1. **Wait for completion** - Let each module finish before requesting the next
+2. **Feedback loop** - If something doesn't work, ask to "fix the [module] by..."
+3. **Partial requests** - You can request "just the API endpoints" separately
+4. **Context window** - I'll remember the master spec, so just reference it
+5. **Testing** - After each module, ask to "test the [module] and show me"
+
+---
+
+Would you like me to start generating from **Prompt #1 (Backend Setup)** or jump to a specific module? 🚀
