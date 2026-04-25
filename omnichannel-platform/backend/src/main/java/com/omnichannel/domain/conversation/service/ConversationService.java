@@ -1,0 +1,239 @@
+package com.omnichannel.domain.conversation.service;
+
+import com.omnichannel.domain.auth.entity.User;
+import com.omnichannel.domain.auth.repository.UserRepository;
+import com.omnichannel.domain.conversation.dto.*;
+import com.omnichannel.domain.conversation.entity.*;
+import com.omnichannel.domain.conversation.repository.ChannelRepository;
+import com.omnichannel.domain.conversation.repository.ConversationRepository;
+import com.omnichannel.domain.conversation.repository.MessageRepository;
+import com.omnichannel.domain.customer.entity.Customer;
+import com.omnichannel.domain.customer.repository.CustomerRepository;
+import com.omnichannel.shared.dto.PageResponse;
+import com.omnichannel.shared.event.ConversationEvent;
+import com.omnichannel.shared.exception.ResourceNotFoundException;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ConversationService {
+
+    private final ConversationRepository conversationRepository;
+    private final MessageRepository messageRepository;
+    private final ChannelRepository channelRepository;
+    private final CustomerRepository customerRepository;
+    private final UserRepository userRepository;
+    private final KafkaTemplate<String, Object> kafkaTemplate;
+
+    @Transactional(readOnly = true)
+    public PageResponse<ConversationDto> getAll(Pageable pageable) {
+        Page<ConversationDto> page = conversationRepository.findAllByDeletedFalse(pageable)
+                .map(this::mapToDto);
+        return PageResponse.from(page);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<ConversationDto> getByAgent(UUID agentId, Pageable pageable) {
+        Page<ConversationDto> page = conversationRepository
+                .findByAssignedAgentIdAndDeletedFalse(agentId, pageable)
+                .map(this::mapToDto);
+        return PageResponse.from(page);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<ConversationDto> getByCustomer(UUID customerId, Pageable pageable) {
+        Page<ConversationDto> page = conversationRepository
+                .findByCustomerIdAndDeletedFalse(customerId, pageable)
+                .map(this::mapToDto);
+        return PageResponse.from(page);
+    }
+
+    @Transactional(readOnly = true)
+    public ConversationDto getById(UUID id) {
+        Conversation conversation = conversationRepository.findById(id)
+                .filter(c -> !c.isDeleted())
+                .orElseThrow(() -> new ResourceNotFoundException("Conversation not found: " + id));
+        return mapToDto(conversation);
+    }
+
+    @Transactional
+    public ConversationDto create(CreateConversationRequest request) {
+        Customer customer = customerRepository.findById(request.customerId())
+                .filter(c -> !c.isDeleted())
+                .orElseThrow(() -> new ResourceNotFoundException("Customer not found: " + request.customerId()));
+
+        Channel channel = channelRepository.findById(request.channelId())
+                .orElseThrow(() -> new ResourceNotFoundException("Channel not found: " + request.channelId()));
+
+        Conversation conversation = Conversation.builder()
+                .customer(customer)
+                .channel(channel)
+                .status(ConversationStatus.OPEN)
+                .priority(request.priority() != null ? request.priority() : "MEDIUM")
+                .subject(request.subject())
+                .lastMessageAt(LocalDateTime.now())
+                .build();
+
+        conversation = conversationRepository.save(conversation);
+        log.info("Conversation created: {}", conversation.getId());
+        return mapToDto(conversation);
+    }
+
+    @Transactional
+    public ConversationDto assignAgent(UUID id, UUID agentId) {
+        Conversation conversation = conversationRepository.findById(id)
+                .filter(c -> !c.isDeleted())
+                .orElseThrow(() -> new ResourceNotFoundException("Conversation not found: " + id));
+
+        User agent = userRepository.findById(agentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Agent not found: " + agentId));
+
+        conversation.setAssignedAgent(agent);
+        conversation.setStatus(ConversationStatus.ASSIGNED);
+        conversation = conversationRepository.save(conversation);
+
+        log.info("Conversation {} assigned to agent {}", id, agentId);
+        return mapToDto(conversation);
+    }
+
+    @Transactional
+    public ConversationDto updateStatus(UUID id, ConversationStatus status) {
+        Conversation conversation = conversationRepository.findById(id)
+                .filter(c -> !c.isDeleted())
+                .orElseThrow(() -> new ResourceNotFoundException("Conversation not found: " + id));
+
+        conversation.setStatus(status);
+        conversation = conversationRepository.save(conversation);
+        return mapToDto(conversation);
+    }
+
+    @Transactional(readOnly = true)
+    public List<MessageDto> getMessages(UUID conversationId) {
+        return messageRepository.findByConversationIdOrderByCreatedAtAsc(conversationId)
+                .stream()
+                .map(this::mapMessageToDto)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional
+    public MessageDto sendMessage(SendMessageRequest request, String senderEmail) {
+        Conversation conversation = conversationRepository.findById(request.conversationId())
+                .filter(c -> !c.isDeleted())
+                .orElseThrow(() -> new ResourceNotFoundException("Conversation not found: " + request.conversationId()));
+
+        User sender = userRepository.findByEmailAndDeletedFalse(senderEmail).orElse(null);
+
+        Message message = Message.builder()
+                .conversation(conversation)
+                .senderType(SenderType.AGENT)
+                .senderId(sender != null ? sender.getId() : null)
+                .senderName(sender != null ? sender.getFullName() : "System")
+                .senderAvatar(sender != null ? sender.getAvatar() : null)
+                .messageType(request.messageType() != null ? request.messageType() : MessageType.TEXT)
+                .content(request.content())
+                .fileUrl(request.fileUrl())
+                .fileName(request.fileName())
+                .fileSize(request.fileSize())
+                .build();
+
+        message = messageRepository.save(message);
+
+        // Update conversation last message
+        conversation.setLastMessageContent(request.content());
+        conversation.setLastMessageAt(LocalDateTime.now());
+        conversation.setUnreadCount(conversation.getUnreadCount() + 1);
+        conversationRepository.save(conversation);
+
+        MessageDto messageDto = mapMessageToDto(message);
+
+        // Publish Kafka event
+        ConversationEvent event = new ConversationEvent(
+                conversation.getId(),
+                conversation.getCustomer() != null ? conversation.getCustomer().getId() : null,
+                sender != null ? sender.getId() : null,
+                messageDto,
+                "NEW_MESSAGE",
+                LocalDateTime.now()
+        );
+        kafkaTemplate.send("conversation-events", conversation.getId().toString(), event);
+
+        log.info("Message sent in conversation {}", conversation.getId());
+        return messageDto;
+    }
+
+    @Transactional
+    public void markAsRead(UUID conversationId) {
+        messageRepository.markAllAsRead(conversationId, SenderType.AGENT);
+        conversationRepository.findById(conversationId).ifPresent(c -> {
+            c.setUnreadCount(0);
+            conversationRepository.save(c);
+        });
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> getStats() {
+        Map<String, Object> stats = new HashMap<>();
+        for (ConversationStatus status : ConversationStatus.values()) {
+            stats.put(status.name().toLowerCase(), conversationRepository.countByStatusAndDeletedFalse(status));
+        }
+        stats.put("total", conversationRepository.count());
+        return stats;
+    }
+
+    private ConversationDto mapToDto(Conversation c) {
+        return new ConversationDto(
+                c.getId(),
+                c.getCustomer() != null ? c.getCustomer().getId() : null,
+                c.getCustomer() != null ? c.getCustomer().getFullName() : null,
+                c.getCustomer() != null ? c.getCustomer().getPhone() : null,
+                c.getChannel() != null ? c.getChannel().getId() : null,
+                c.getChannel() != null ? c.getChannel().getName() : null,
+                c.getChannel() != null ? c.getChannel().getType() : null,
+                c.getAssignedAgent() != null ? c.getAssignedAgent().getId() : null,
+                c.getAssignedAgent() != null ? c.getAssignedAgent().getFullName() : null,
+                c.getStatus(),
+                c.getPriority(),
+                c.getSubject(),
+                c.getLastMessageContent(),
+                c.getLastMessageAt(),
+                c.getUnreadCount(),
+                c.getMessages() != null ? c.getMessages().size() : 0L,
+                c.getCreatedAt(),
+                c.getUpdatedAt()
+        );
+    }
+
+    private MessageDto mapMessageToDto(Message m) {
+        return new MessageDto(
+                m.getId(),
+                m.getConversation() != null ? m.getConversation().getId() : null,
+                m.getSenderType(),
+                m.getSenderId(),
+                m.getSenderName(),
+                m.getSenderAvatar(),
+                m.getMessageType(),
+                m.getContent(),
+                m.getFileUrl(),
+                m.getFileName(),
+                m.getFileSize(),
+                m.isRead(),
+                m.isDeleted(),
+                m.getMetadata(),
+                m.getCreatedAt()
+        );
+    }
+}

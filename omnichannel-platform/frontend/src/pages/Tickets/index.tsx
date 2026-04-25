@@ -1,0 +1,367 @@
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Plus, Filter, RefreshCw, AlertCircle, Clock, CheckCircle2 } from 'lucide-react';
+import { useAppDispatch, useAppSelector } from '../../hooks';
+import { fetchTickets, createTicket } from '../../store/slices/ticketSlice';
+import { Ticket, TicketStatus, TicketPriority } from '../../types';
+import Avatar from '../../components/common/Avatar';
+import Badge from '../../components/common/Badge';
+import StatusBadge from '../../components/common/StatusBadge';
+import SearchInput from '../../components/common/SearchInput';
+import LoadingSpinner from '../../components/common/LoadingSpinner';
+import EmptyState from '../../components/common/EmptyState';
+import Pagination from '../../components/common/Pagination';
+import Modal from '../../components/common/Modal';
+import { formatRelativeTime, truncate } from '../../utils/format';
+import { cn } from '../../utils/cn';
+import { useForm } from 'react-hook-form';
+import toast from 'react-hot-toast';
+
+const STATUS_FILTERS: { label: string; value: string; icon?: React.ReactNode }[] = [
+  { label: 'All', value: '' },
+  { label: 'Open', value: 'OPEN', icon: <AlertCircle className="w-3 h-3" /> },
+  { label: 'In Progress', value: 'IN_PROGRESS', icon: <Clock className="w-3 h-3" /> },
+  { label: 'Resolved', value: 'RESOLVED', icon: <CheckCircle2 className="w-3 h-3" /> },
+  { label: 'Closed', value: 'CLOSED' },
+];
+
+const PRIORITY_COLORS: Record<string, 'danger' | 'warning' | 'info' | 'gray'> = {
+  CRITICAL: 'danger',
+  HIGH: 'danger',
+  MEDIUM: 'warning',
+  LOW: 'info',
+};
+
+const VIEW_MODES = ['List', 'Kanban'] as const;
+type ViewMode = typeof VIEW_MODES[number];
+
+const KANBAN_COLUMNS: { status: string; label: string; color: string }[] = [
+  { status: 'OPEN', label: 'Open', color: 'bg-gray-100' },
+  { status: 'IN_PROGRESS', label: 'In Progress', color: 'bg-blue-50' },
+  { status: 'PENDING', label: 'Pending', color: 'bg-yellow-50' },
+  { status: 'RESOLVED', label: 'Resolved', color: 'bg-green-50' },
+];
+
+export default function Tickets() {
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const { tickets, loading, totalPages, totalElements } = useAppSelector((s) => s.tickets);
+  const [page, setPage] = useState(0);
+  const [statusFilter, setStatusFilter] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [viewMode, setViewMode] = useState<ViewMode>('List');
+  const [showCreate, setShowCreate] = useState(false);
+
+  useEffect(() => {
+    dispatch(fetchTickets({ status: statusFilter || undefined, page: page }));
+  }, [dispatch, statusFilter, page]);
+
+  const filtered = tickets.filter((t) => {
+    if (!searchQuery) return true;
+    const q = searchQuery.toLowerCase();
+    return (
+      t.title?.toLowerCase().includes(q) ||
+      t.ticketNumber?.toLowerCase().includes(q) ||
+      t.customer?.fullName?.toLowerCase().includes(q)
+    );
+  });
+
+  return (
+    <div className="p-6 space-y-4">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Tickets</h1>
+          <p className="text-sm text-gray-500 mt-0.5">{totalElements.toLocaleString()} total tickets</p>
+        </div>
+        <div className="flex gap-2">
+          <button
+            onClick={() => dispatch(fetchTickets({ status: statusFilter || undefined, page: page }))}
+            className="btn-secondary flex items-center gap-2"
+          >
+            <RefreshCw className="w-4 h-4" />
+          </button>
+          <button
+            onClick={() => setShowCreate(true)}
+            className="btn-primary flex items-center gap-2"
+          >
+            <Plus className="w-4 h-4" /> New Ticket
+          </button>
+        </div>
+      </div>
+
+      {/* Filters Row */}
+      <div className="flex items-center gap-3 flex-wrap">
+        <SearchInput
+          placeholder="Search tickets..."
+          onChange={setSearchQuery}
+          className="flex-1 max-w-sm"
+        />
+        <div className="flex gap-1 bg-gray-100 rounded-lg p-1">
+          {VIEW_MODES.map((mode) => (
+            <button
+              key={mode}
+              onClick={() => setViewMode(mode)}
+              className={cn(
+                'px-3 py-1 rounded-md text-sm font-medium transition-colors',
+                viewMode === mode ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-700'
+              )}
+            >
+              {mode}
+            </button>
+          ))}
+        </div>
+        <button className="btn-secondary flex items-center gap-2">
+          <Filter className="w-4 h-4" /> Filter
+        </button>
+      </div>
+
+      {/* Status Tabs */}
+      <div className="flex gap-1 border-b border-gray-200 -mb-2">
+        {STATUS_FILTERS.map((f) => (
+          <button
+            key={f.value}
+            onClick={() => { setStatusFilter(f.value); setPage(0); }}
+            className={cn(
+              'flex items-center gap-1.5 px-3 py-2 text-sm font-medium border-b-2 transition-colors',
+              statusFilter === f.value
+                ? 'border-blue-600 text-blue-600'
+                : 'border-transparent text-gray-500 hover:text-gray-700'
+            )}
+          >
+            {f.icon}
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <div className="flex justify-center py-16">
+          <LoadingSpinner size="lg" />
+        </div>
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          icon={<AlertCircle className="w-8 h-8 text-gray-400" />}
+          title="No tickets found"
+          description="Create a new ticket or adjust your filters"
+          action={
+            <button onClick={() => setShowCreate(true)} className="btn-primary">
+              New Ticket
+            </button>
+          }
+        />
+      ) : viewMode === 'List' ? (
+        <>
+          <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-gray-100 bg-gray-50">
+                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
+                    Ticket
+                  </th>
+                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
+                    Customer
+                  </th>
+                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
+                    Priority
+                  </th>
+                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
+                    Status
+                  </th>
+                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
+                    Assigned To
+                  </th>
+                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
+                    Created
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-50">
+                {filtered.map((ticket) => (
+                  <TicketRow
+                    key={ticket.id}
+                    ticket={ticket}
+                    onClick={() => navigate(`/tickets/${ticket.id}`)}
+                  />
+                ))}
+              </tbody>
+            </table>
+            <Pagination
+              page={page}
+              totalPages={totalPages}
+              totalElements={totalElements}
+              size={20}
+              onPageChange={setPage}
+            />
+          </div>
+        </>
+      ) : (
+        <KanbanBoard tickets={filtered} onTicketClick={(id) => navigate(`/tickets/${id}`)} />
+      )}
+
+      <CreateTicketModal
+        open={showCreate}
+        onClose={() => setShowCreate(false)}
+        onCreated={() => {
+          setShowCreate(false);
+          dispatch(fetchTickets({ page: 0 }));
+        }}
+      />
+    </div>
+  );
+}
+
+function TicketRow({ ticket, onClick }: { ticket: Ticket; onClick: () => void }) {
+  const priorityVariant = PRIORITY_COLORS[ticket.priority] || 'gray';
+  return (
+    <tr onClick={onClick} className="hover:bg-gray-50 transition-colors cursor-pointer">
+      <td className="px-4 py-3">
+        <p className="text-sm font-medium text-gray-900">{truncate(ticket.title, 50)}</p>
+        <p className="text-xs text-gray-400">#{ticket.ticketNumber}</p>
+      </td>
+      <td className="px-4 py-3">
+        {ticket.customer ? (
+          <div className="flex items-center gap-2">
+            <Avatar name={ticket.customer.fullName} size="sm" />
+            <span className="text-sm text-gray-700">{ticket.customer.fullName}</span>
+          </div>
+        ) : (
+          <span className="text-sm text-gray-400">—</span>
+        )}
+      </td>
+      <td className="px-4 py-3">
+        <Badge variant={priorityVariant}>{ticket.priority}</Badge>
+      </td>
+      <td className="px-4 py-3">
+        <StatusBadge status={ticket.status as TicketStatus} />
+      </td>
+      <td className="px-4 py-3">
+        {ticket.assignedAgent ? (
+          <div className="flex items-center gap-2">
+            <Avatar name={ticket.assignedAgent.fullName} size="sm" />
+            <span className="text-sm text-gray-600">{ticket.assignedAgent.fullName}</span>
+          </div>
+        ) : (
+          <span className="text-xs text-gray-400">Unassigned</span>
+        )}
+      </td>
+      <td className="px-4 py-3">
+        <span className="text-sm text-gray-400">{formatRelativeTime(ticket.createdAt)}</span>
+      </td>
+    </tr>
+  );
+}
+
+function KanbanBoard({ tickets, onTicketClick }: { tickets: Ticket[]; onTicketClick: (id: string) => void }) {
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+      {KANBAN_COLUMNS.map((col) => {
+        const colTickets = tickets.filter((t) => t.status === col.status);
+        return (
+          <div key={col.status} className={cn('rounded-xl p-3 min-h-[400px]', col.color)}>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-medium text-gray-700 text-sm">{col.label}</h3>
+              <span className="text-xs font-bold text-gray-500 bg-white px-2 py-0.5 rounded-full">
+                {colTickets.length}
+              </span>
+            </div>
+            <div className="space-y-2">
+              {colTickets.map((ticket) => (
+                <KanbanCard key={ticket.id} ticket={ticket} onClick={() => onTicketClick(ticket.id)} />
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function KanbanCard({ ticket, onClick }: { ticket: Ticket; onClick: () => void }) {
+  const priorityVariant = PRIORITY_COLORS[ticket.priority] || 'gray';
+  return (
+    <div
+      onClick={onClick}
+      className="bg-white rounded-lg p-3 shadow-sm border border-gray-100 cursor-pointer hover:shadow-md transition-shadow"
+    >
+      <div className="flex items-start justify-between gap-2 mb-2">
+        <p className="text-sm font-medium text-gray-900 line-clamp-2">{ticket.title}</p>
+        <Badge variant={priorityVariant} className="flex-shrink-0 text-[10px]">{ticket.priority}</Badge>
+      </div>
+      <p className="text-xs text-gray-400 mb-2">#{ticket.ticketNumber}</p>
+      {ticket.customer && (
+        <div className="flex items-center gap-1.5">
+          <Avatar name={ticket.customer.fullName} size="sm" />
+          <span className="text-xs text-gray-500">{ticket.customer.fullName}</span>
+        </div>
+      )}
+      <p className="text-xs text-gray-400 mt-2">{formatRelativeTime(ticket.createdAt)}</p>
+    </div>
+  );
+}
+
+function CreateTicketModal({ open, onClose, onCreated }: {
+  open: boolean; onClose: () => void; onCreated: () => void;
+}) {
+  const dispatch = useAppDispatch();
+  const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm();
+
+  const onSubmit = async (data: Record<string, unknown>) => {
+    const result = await dispatch(createTicket(data));
+    if (createTicket.fulfilled.match(result)) {
+      toast.success('Ticket created');
+      reset();
+      onCreated();
+    } else {
+      toast.error('Failed to create ticket');
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Create New Ticket"
+      footer={
+        <>
+          <button onClick={onClose} className="btn-secondary">Cancel</button>
+          <button form="create-ticket-form" type="submit" disabled={isSubmitting} className="btn-primary">
+            {isSubmitting ? 'Creating...' : 'Create Ticket'}
+          </button>
+        </>
+      }
+    >
+      <form id="create-ticket-form" onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Title *</label>
+          <input {...register('title', { required: true })} className="input-field" placeholder="Brief description of the issue" />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
+          <textarea {...register('description')} className="input-field" rows={3} placeholder="Detailed description..." />
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Priority</label>
+            <select {...register('priority')} className="input-field">
+              <option value="LOW">Low</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="HIGH">High</option>
+              <option value="CRITICAL">Critical</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
+            <select {...register('category')} className="input-field">
+              <option value="">Select category</option>
+              <option value="TECHNICAL">Technical</option>
+              <option value="BILLING">Billing</option>
+              <option value="GENERAL">General</option>
+              <option value="COMPLAINT">Complaint</option>
+            </select>
+          </div>
+        </div>
+      </form>
+    </Modal>
+  );
+}

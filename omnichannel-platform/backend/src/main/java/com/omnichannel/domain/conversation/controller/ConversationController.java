@@ -1,0 +1,92 @@
+package com.omnichannel.domain.conversation.controller;
+
+import com.omnichannel.domain.conversation.dto.*;
+import com.omnichannel.domain.conversation.entity.ConversationStatus;
+import com.omnichannel.domain.conversation.service.ConversationService;
+import com.omnichannel.shared.dto.ApiResponse;
+import com.omnichannel.shared.dto.PageResponse;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/v1/conversations")
+@RequiredArgsConstructor
+public class ConversationController {
+
+    private final ConversationService conversationService;
+
+    @GetMapping
+    public ResponseEntity<ApiResponse<PageResponse<ConversationDto>>> getAll(Pageable pageable) {
+        return ResponseEntity.ok(ApiResponse.ok(conversationService.getAll(pageable)));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<ApiResponse<ConversationDto>> getById(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.ok(conversationService.getById(id)));
+    }
+
+    @GetMapping("/{id}/messages")
+    public ResponseEntity<ApiResponse<List<MessageDto>>> getMessages(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.ok(conversationService.getMessages(id)));
+    }
+
+    @GetMapping("/customer/{customerId}")
+    public ResponseEntity<ApiResponse<PageResponse<ConversationDto>>> getByCustomer(
+            @PathVariable UUID customerId, Pageable pageable) {
+        return ResponseEntity.ok(ApiResponse.ok(conversationService.getByCustomer(customerId, pageable)));
+    }
+
+    @PostMapping
+    public ResponseEntity<ApiResponse<ConversationDto>> create(
+            @Valid @RequestBody CreateConversationRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok("Conversation created", conversationService.create(request)));
+    }
+
+    @PostMapping("/{id}/messages")
+    public ResponseEntity<ApiResponse<MessageDto>> sendMessage(
+            @PathVariable UUID id,
+            @Valid @RequestBody SendMessageRequest request,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        SendMessageRequest req = new SendMessageRequest(
+                id,
+                request.messageType(),
+                request.content(),
+                request.fileUrl(),
+                request.fileName(),
+                request.fileSize()
+        );
+        return ResponseEntity.ok(ApiResponse.ok("Message sent", conversationService.sendMessage(req, userDetails.getUsername())));
+    }
+
+    @PutMapping("/{id}/assign")
+    public ResponseEntity<ApiResponse<ConversationDto>> assignAgent(
+            @PathVariable UUID id, @Valid @RequestBody AssignAgentRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok("Agent assigned", conversationService.assignAgent(id, request.agentId())));
+    }
+
+    @PutMapping("/{id}/status")
+    public ResponseEntity<ApiResponse<ConversationDto>> updateStatus(
+            @PathVariable UUID id, @RequestParam ConversationStatus status) {
+        return ResponseEntity.ok(ApiResponse.ok("Status updated", conversationService.updateStatus(id, status)));
+    }
+
+    @PutMapping("/{id}/messages/read")
+    public ResponseEntity<ApiResponse<Void>> markAsRead(@PathVariable UUID id) {
+        conversationService.markAsRead(id);
+        return ResponseEntity.ok(ApiResponse.ok("Messages marked as read", null));
+    }
+
+    @GetMapping("/stats")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getStats() {
+        return ResponseEntity.ok(ApiResponse.ok(conversationService.getStats()));
+    }
+}

@@ -1,0 +1,221 @@
+import axios, { AxiosInstance, AxiosResponse } from 'axios';
+import toast from 'react-hot-toast';
+
+const API_BASE = '/api/v1';
+
+const api: AxiosInstance = axios.create({
+  baseURL: API_BASE,
+  headers: { 'Content-Type': 'application/json' },
+  timeout: 30000,
+});
+
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('accessToken');
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  return config;
+});
+
+api.interceptors.response.use(
+  (response: AxiosResponse) => response,
+  async (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem('accessToken');
+      localStorage.removeItem('refreshToken');
+      window.location.href = '/login';
+    } else if (error.response?.status === 403) {
+      toast.error('Access denied');
+    } else if (error.response?.status >= 500) {
+      toast.error('Server error. Please try again.');
+    }
+    return Promise.reject(error);
+  }
+);
+
+export const authApi = {
+  login: (email: string, password: string) =>
+    api.post('/auth/login', { email, password }),
+  register: (data: Record<string, unknown>) =>
+    api.post('/auth/register', data),
+  refresh: (refreshToken: string) =>
+    api.post('/auth/refresh', { refreshToken }),
+  me: () => api.get('/auth/me'),
+  updateProfile: (data: Record<string, unknown>) =>
+    api.put('/auth/profile', data),
+  changePassword: (data: Record<string, unknown>) =>
+    api.put('/auth/change-password', data),
+  getUsers: (page = 0, size = 20) =>
+    api.get('/auth/users', { params: { page, size } }),
+  updateUserStatus: (id: string, status: string) =>
+    api.put(`/auth/users/${id}/status`, { status }),
+};
+
+export const customerApi = {
+  getAll: (page = 0, size = 20, sort = 'createdAt,desc') =>
+    api.get('/customers', { params: { page, size, sort } }),
+  getById: (id: string) => api.get(`/customers/${id}`),
+  getByPhone: (phone: string) => api.get(`/customers/phone/${phone}`),
+  search: (q: string, page = 0, size = 20) =>
+    api.get('/customers/search', { params: { q, page, size } }),
+  create: (data: Record<string, unknown>) => api.post('/customers', data),
+  update: (id: string, data: Record<string, unknown>) =>
+    api.put(`/customers/${id}`, data),
+  delete: (id: string) => api.delete(`/customers/${id}`),
+  addTag: (id: string, name: string, color: string) =>
+    api.post(`/customers/${id}/tags`, { name, color }),
+  removeTag: (id: string, tagId: string) =>
+    api.delete(`/customers/${id}/tags/${tagId}`),
+  updateStage: (id: string, stage: string) =>
+    api.put(`/customers/${id}/stage`, { stage }),
+  updateRank: (id: string, rank: string) =>
+    api.put(`/customers/${id}/member-rank`, { rank }),
+  getStats: () => api.get('/customers/stats'),
+};
+
+export const conversationApi = {
+  getAll: (page = 0, size = 30, status?: string, customerId?: string) =>
+    api.get('/conversations', { params: { page, size, status, customerId } }),
+  getById: (id: string) => api.get(`/conversations/${id}`),
+  getMessages: (id: string, page = 0, size = 50) =>
+    api.get(`/conversations/${id}/messages`, { params: { page, size } }),
+  getByCustomer: (customerId: string, page = 0, size = 10) =>
+    api.get('/conversations', { params: { customerId, page, size } }),
+  create: (data: Record<string, unknown>) => api.post('/conversations', data),
+  sendMessage: (id: string, data: Record<string, unknown>) =>
+    api.post(`/conversations/${id}/messages`, data),
+  assign: (id: string, agentId: string) =>
+    api.put(`/conversations/${id}/assign`, { agentId }),
+  updateStatus: (id: string, status: string) =>
+    api.put(`/conversations/${id}/status`, { status }),
+  markAsRead: (id: string) => api.put(`/conversations/${id}/messages/read`),
+  getStats: () => api.get('/conversations/stats'),
+};
+
+export const channelApi = {
+  getAll: () => api.get('/channels'),
+  create: (data: Record<string, unknown>) => api.post('/channels', data),
+  update: (id: string, data: Record<string, unknown>) =>
+    api.put(`/channels/${id}`, data),
+  delete: (id: string) => api.delete(`/channels/${id}`),
+  toggle: (id: string) => api.put(`/channels/${id}/toggle`),
+};
+
+export const ticketApi = {
+  getAll: (params: { page?: number; size?: number; status?: string; customerId?: string } = {}) =>
+    api.get('/tickets', { params: { page: 0, size: 20, ...params } }),
+  getById: (id: string) => api.get(`/tickets/${id}`),
+  getByNumber: (number: string) => api.get(`/tickets/number/${number}`),
+  getByCustomer: (customerId: string, page = 0, size = 10) =>
+    api.get('/tickets', { params: { customerId, page, size } }),
+  create: (data: Record<string, unknown>) => api.post('/tickets', data),
+  update: (id: string, data: Record<string, unknown>) =>
+    api.put(`/tickets/${id}`, data),
+  assign: (id: string, agentId: string) =>
+    api.put(`/tickets/${id}/assign`, { agentId }),
+  updateStatus: (id: string, status: string) =>
+    api.put(`/tickets/${id}/status`, { status }),
+  addComment: (id: string, data: Record<string, unknown>) =>
+    api.post(`/tickets/${id}/comments`, data),
+  escalate: (id: string) => api.put(`/tickets/${id}/escalate`),
+  getStats: () => api.get('/tickets/stats'),
+};
+
+export const campaignApi = {
+  getAll: (page = 0, size = 20) =>
+    api.get('/campaigns', { params: { page, size } }),
+  getById: (id: string) => api.get(`/campaigns/${id}`),
+  create: (data: Record<string, unknown>) => api.post('/campaigns', data),
+  update: (id: string, data: Record<string, unknown>) =>
+    api.put(`/campaigns/${id}`, data),
+  schedule: (id: string, scheduledAt: string) =>
+    api.put(`/campaigns/${id}/schedule`, { scheduledAt }),
+  launch: (id: string) => api.put(`/campaigns/${id}/launch`),
+  pause: (id: string) => api.put(`/campaigns/${id}/pause`),
+  cancel: (id: string) => api.put(`/campaigns/${id}/cancel`),
+  getStats: (id: string) => api.get(`/campaigns/${id}/stats`),
+};
+
+export const segmentApi = {
+  getAll: (page = 0, size = 50) =>
+    api.get('/segments', { params: { page, size } }),
+  getById: (id: string) => api.get(`/segments/${id}`),
+  create: (data: Record<string, unknown>) => api.post('/segments', data),
+  update: (id: string, data: Record<string, unknown>) =>
+    api.put(`/segments/${id}`, data),
+  delete: (id: string) => api.delete(`/segments/${id}`),
+  getCustomers: (id: string, page = 0) =>
+    api.get(`/segments/${id}/customers`, { params: { page } }),
+};
+
+export const loyaltyApi = {
+  getPrograms: (page = 0, size = 20) =>
+    api.get('/loyalty/programs', { params: { page, size } }),
+  createProgram: (data: Record<string, unknown>) =>
+    api.post('/loyalty/programs', data),
+  updateProgram: (id: string, data: Record<string, unknown>) =>
+    api.put(`/loyalty/programs/${id}`, data),
+  getCustomerLoyalty: (customerId: string) =>
+    api.get(`/loyalty/customers/${customerId}`),
+  enrollCustomer: (customerId: string, programId: string) =>
+    api.post('/loyalty/enroll', { customerId, programId }),
+  earnPoints: (customerId: string, points: number, description: string) =>
+    api.post('/loyalty/earn', { customerId, points, description }),
+  redeemPoints: (customerId: string, points: number, description: string) =>
+    api.post('/loyalty/redeem', { customerId, points, description }),
+  getTransactions: (customerId: string, page = 0) =>
+    api.get(`/loyalty/customers/${customerId}/transactions`, {
+      params: { page },
+    }),
+  getVouchers: (page = 0, size = 50) =>
+    api.get('/vouchers', { params: { page, size } }),
+  createVoucher: (data: Record<string, unknown>) =>
+    api.post('/vouchers', data),
+  validateVoucher: (
+    code: string,
+    customerId: string,
+    orderAmount: number
+  ) => api.post('/vouchers/validate', { code, customerId, orderAmount }),
+  getStats: () => api.get('/loyalty/stats'),
+};
+
+export const knowledgeApi = {
+  getArticles: (params: { page?: number; size?: number; status?: string; categoryId?: string } = {}) =>
+    api.get('/knowledge/articles', { params: { page: 0, size: 50, ...params } }),
+  getArticle: (id: string) => api.get(`/knowledge/articles/${id}`),
+  search: (q: string, page = 0) =>
+    api.get('/knowledge/articles/search', { params: { q, page } }),
+  searchArticles: (q: string) =>
+    api.get('/knowledge/articles/search', { params: { q } }),
+  createArticle: (data: Record<string, unknown>) =>
+    api.post('/knowledge/articles', data),
+  updateArticle: (id: string, data: Record<string, unknown>) =>
+    api.put(`/knowledge/articles/${id}`, data),
+  deleteArticle: (id: string) => api.delete(`/knowledge/articles/${id}`),
+  publishArticle: (id: string) =>
+    api.put(`/knowledge/articles/${id}/publish`),
+  archiveArticle: (id: string) =>
+    api.put(`/knowledge/articles/${id}/archive`),
+  getCategories: () => api.get('/knowledge/categories'),
+  createCategory: (data: Record<string, unknown>) =>
+    api.post('/knowledge/categories', data),
+};
+
+export const surveyApi = {
+  getAll: (page = 0) => api.get('/surveys', { params: { page } }),
+  submit: (data: Record<string, unknown>) => api.post('/surveys', data),
+  getStats: (from?: string, to?: string, agentId?: string) =>
+    api.get('/surveys/stats', { params: { from, to, agentId } }),
+};
+
+export const analyticsApi = {
+  getDashboard: () => api.get('/analytics/dashboard'),
+  getConversationStats: (from: string, to: string) =>
+    api.get('/analytics/conversations', { params: { from, to } }),
+  getTicketStats: (from: string, to: string) =>
+    api.get('/analytics/tickets', { params: { from, to } }),
+  getAgentStats: (from: string, to: string) =>
+    api.get('/analytics/agents', { params: { from, to } }),
+  getDailyTrend: (from: string, to: string) =>
+    api.get('/analytics/trends/daily', { params: { from, to } }),
+};
+
+export default api;
