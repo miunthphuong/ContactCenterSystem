@@ -18,6 +18,8 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
 
     List<Message> findByConversationIdOrderByCreatedAtAsc(UUID conversationId);
 
+    List<Message> findTop10ByConversationIdOrderByCreatedAtDesc(UUID conversationId);
+
     Page<Message> findByConversationIdAndIsDeletedFalseOrderByCreatedAtDesc(UUID conversationId, Pageable pageable);
 
     long countByConversationIdAndIsReadFalseAndSenderTypeNot(UUID conversationId, SenderType senderType);

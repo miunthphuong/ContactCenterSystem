@@ -12,9 +12,13 @@ import java.util.UUID;
 @Repository
 public interface ChannelRepository extends JpaRepository<Channel, UUID> {
 
+    List<Channel> findByDeletedFalse();
+
     List<Channel> findByActiveTrue();
 
     List<Channel> findByType(ChannelType type);
 
     Optional<Channel> findByTypeAndActiveTrue(ChannelType type);
+
+    Optional<Channel> findByPageIdAndActiveTrue(String pageId);
 }

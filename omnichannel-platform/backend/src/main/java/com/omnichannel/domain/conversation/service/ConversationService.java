@@ -38,6 +38,8 @@ public class ConversationService {
     private final CustomerRepository customerRepository;
     private final UserRepository userRepository;
     private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final FacebookMessengerService facebookMessengerService;
+    private final WhatsAppMessengerService whatsAppMessengerService;
 
     @Transactional(readOnly = true)
     public PageResponse<ConversationDto> getAll(Pageable pageable) {
@@ -159,6 +161,21 @@ public class ConversationService {
         conversationRepository.save(conversation);
 
         MessageDto messageDto = mapMessageToDto(message);
+
+        // Forward reply to the originating channel if needed
+        Channel channel = conversation.getChannel();
+        if (channel != null && channel.getAccessToken() != null) {
+            String externalId = conversation.getCustomer() != null
+                    ? conversation.getCustomer().getExternalId() : null;
+
+            if (channel.getType() == ChannelType.FACEBOOK_MESSENGER && externalId != null) {
+                facebookMessengerService.sendToFacebook(externalId, channel.getAccessToken(), request.content());
+            } else if (channel.getType() == ChannelType.WHATSAPP && externalId != null
+                    && channel.getPageId() != null) {
+                whatsAppMessengerService.sendToWhatsApp(
+                        channel.getPageId(), channel.getAccessToken(), externalId, request.content());
+            }
+        }
 
         // Publish Kafka event
         ConversationEvent event = new ConversationEvent(

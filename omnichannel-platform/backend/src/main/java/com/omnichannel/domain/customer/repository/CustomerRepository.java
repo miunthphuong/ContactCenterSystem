@@ -35,6 +35,8 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
 
     List<Customer> findByMemberRankAndDeletedFalse(MemberRank rank);
 
+    Optional<Customer> findByExternalIdAndDeletedFalse(String externalId);
+
     long countByDeletedFalse();
 
     long countByStageAndDeletedFalse(CustomerStage stage);

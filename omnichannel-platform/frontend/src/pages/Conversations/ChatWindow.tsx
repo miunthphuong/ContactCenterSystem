@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, KeyboardEvent } from 'react';
 import {
   Send, Paperclip, MoreVertical, UserPlus,
-  CheckCircle, XCircle, Phone, Video, Info,
+  CheckCircle, XCircle, Phone, Video, Bot,
 } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../hooks';
 import {
@@ -204,6 +204,7 @@ export default function ChatWindow() {
 
 function MessageBubble({ message, isOwn }: { message: Message; isOwn: boolean }) {
   const isSystem = message.senderType === 'SYSTEM' as SenderType;
+  const isBot = message.senderType === 'BOT' as SenderType;
 
   if (isSystem) {
     return (
@@ -223,18 +224,33 @@ function MessageBubble({ message, isOwn }: { message: Message; isOwn: boolean })
       )}
     >
       {!isOwn && (
-        <Avatar name={message.senderName} src={message.senderAvatar} size="sm" />
+        isBot
+          ? (
+            <div className="w-8 h-8 rounded-full bg-purple-100 flex items-center justify-center flex-shrink-0">
+              <Bot className="w-4 h-4 text-purple-600" />
+            </div>
+          )
+          : <Avatar name={message.senderName} src={message.senderAvatar} size="sm" />
       )}
       <div className={cn('max-w-[70%] space-y-1', isOwn && 'items-end flex flex-col')}>
         {!isOwn && (
-          <span className="text-xs text-gray-500 ml-1">{message.senderName}</span>
+          <div className="flex items-center gap-1.5 ml-1">
+            <span className="text-xs text-gray-500">{message.senderName}</span>
+            {isBot && (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 bg-purple-100 text-purple-700 rounded text-[10px] font-semibold">
+                <Bot className="w-2.5 h-2.5" /> AI
+              </span>
+            )}
+          </div>
         )}
         <div
           className={cn(
             'px-4 py-2.5 rounded-2xl text-sm leading-relaxed',
             isOwn
               ? 'bg-blue-600 text-white rounded-br-sm'
-              : 'bg-white text-gray-800 shadow-sm border border-gray-100 rounded-bl-sm'
+              : isBot
+                ? 'bg-purple-50 text-gray-800 border border-purple-100 rounded-bl-sm'
+                : 'bg-white text-gray-800 shadow-sm border border-gray-100 rounded-bl-sm'
           )}
         >
           {message.messageType === 'IMAGE' && message.fileUrl ? (

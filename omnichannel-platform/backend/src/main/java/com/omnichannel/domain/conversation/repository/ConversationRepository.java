@@ -8,6 +8,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.Optional;
 import java.util.UUID;
 
 @Repository
@@ -26,4 +27,7 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
     long countByStatusAndDeletedFalse(ConversationStatus status);
 
     long countByAssignedAgentIdAndStatusAndDeletedFalse(UUID agentId, ConversationStatus status);
+
+    Optional<Conversation> findFirstByCustomerIdAndChannelIdAndStatusNotAndDeletedFalse(
+            UUID customerId, UUID channelId, ConversationStatus status);
 }

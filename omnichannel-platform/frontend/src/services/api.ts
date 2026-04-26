@@ -206,6 +206,11 @@ export const surveyApi = {
     api.get('/surveys/stats', { params: { from, to, agentId } }),
 };
 
+export const chatbotApi = {
+  getSettings: () => api.get('/chatbot/settings'),
+  updateSettings: (data: Record<string, unknown>) => api.put('/chatbot/settings', data),
+};
+
 export const analyticsApi = {
   getDashboard: () => api.get('/analytics/dashboard'),
   getConversationStats: (from: string, to: string) =>

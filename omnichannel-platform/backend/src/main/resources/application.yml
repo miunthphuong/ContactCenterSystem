@@ -106,6 +106,17 @@ springdoc:
     operationsSorter: alpha
     tagsSorter: alpha
 
+facebook:
+  verify-token: ${FACEBOOK_VERIFY_TOKEN:omnichannel-verify-token}
+  app-secret: ${FACEBOOK_APP_SECRET:}
+
+chatbot:
+  api-key: ${ANTHROPIC_API_KEY:}
+
+azure:
+  openai:
+    api-key: ${AZURE_OPENAI_API_KEY:18f6a53002a14462bba5a457551756c0}
+
 logging:
   level:
     com.omnichannel: DEBUG

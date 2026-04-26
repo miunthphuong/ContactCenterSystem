@@ -25,7 +25,7 @@ public class ChannelController {
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<ChannelDto>>> getAll() {
-        List<ChannelDto> channels = channelRepository.findAll().stream()
+        List<ChannelDto> channels = channelRepository.findByDeletedFalse().stream()
                 .map(this::mapToDto)
                 .collect(Collectors.toList());
         return ResponseEntity.ok(ApiResponse.ok(channels));
