@@ -326,6 +326,9 @@ function ChannelSettings() {
 
   const fbForm = useForm<{ name: string; pageId: string; accessToken: string }>();
   const waForm = useForm<{ name: string; phoneNumberId: string; accessToken: string }>();
+const [showZaloModal, setShowZaloModal] = useState(false);
+const zaloForm = useForm<{ name: string; appId: string; accessToken: string }>();
+const zaloChannels = channels.filter((c) => c.type === 'ZALO');
   const editForm = useForm<{ name: string; accessToken: string }>();
 
   const fbWebhookUrl = `${window.location.origin}/api/v1/webhook/facebook`;
@@ -338,7 +341,19 @@ function ChannelSettings() {
       .finally(() => setLoading(false));
   }, []);
 
-  const handleDelete = async (id: string) => {
+  const onCreateZalo = async (data: { name: string; appId: string; accessToken: string }) => {
+  try {
+    await channelApi.create({ ...data, type: 'ZALO' });
+    toast.success('Kết nối Zalo OA thành công');
+    setShowZaloModal(false);
+    zaloForm.reset();
+    // Reload channels nếu cần
+  } catch {
+    toast.error('Kết nối Zalo OA thất bại');
+  }
+};
+
+const handleDelete = async (id: string) => {
     try {
       await channelApi.delete(id);
       setChannels((prev) => prev.filter((c) => c.id !== id));
@@ -440,6 +455,33 @@ function ChannelSettings() {
       </SettingsSection>
 
       {/* ── WhatsApp Business ── */}
+
+{/* ── Zalo OA ── */}
+<SettingsSection title="Zalo OA" description="Nhận và trả lời tin nhắn từ Zalo Official Account của bạn">
+  <WebhookInfoBox
+    url={`${window.location.origin}/api/v1/webhook/zalo`}
+    color="teal"
+    envVar="ZALO_VERIFY_TOKEN"
+  />
+  <div className="flex justify-end mb-3">
+    <button onClick={() => setShowZaloModal(true)} className="btn-primary flex items-center gap-2 text-sm">
+      <Plus className="w-4 h-4" /> Kết nối Zalo OA
+    </button>
+  </div>
+  {loading ? (
+    <p className="text-sm text-gray-400 text-center py-4">Đang tải...</p>
+  ) : zaloChannels.length === 0 ? (
+    <p className="text-sm text-gray-400 text-center py-4">Chưa có OA nào được kết nối</p>
+  ) : (
+    <div className="space-y-2">
+      {zaloChannels.map((ch) => (
+        <ChannelCard key={ch.id} ch={ch} icon="🟦" idLabel="App ID"
+          onToggle={handleToggle} onDelete={handleDelete} onEdit={openEdit} />
+      ))}
+    </div>
+  )}
+</SettingsSection>
+
       <SettingsSection title="WhatsApp Business" description="Nhận và trả lời tin nhắn từ số WhatsApp Business của bạn">
         <WebhookInfoBox url={waWebhookUrl} color="green" envVar="FACEBOOK_VERIFY_TOKEN" />
         <div className="flex justify-end mb-3">
@@ -570,6 +612,42 @@ function ChannelSettings() {
       </Modal>
 
       {/* ── WhatsApp Connect Modal ── */}
+
+{/* ── Zalo Connect Modal ── */}
+<Modal open={showZaloModal} onClose={() => { setShowZaloModal(false); zaloForm.reset(); }} title="Kết nối Zalo OA"
+  footer={
+    <>
+      <button onClick={() => { setShowZaloModal(false); zaloForm.reset(); }} className="btn-secondary">Huỷ</button>
+      <button form="zalo-form" type="submit" disabled={zaloForm.formState.isSubmitting} className="btn-primary">
+        {zaloForm.formState.isSubmitting ? 'Đang kết nối...' : 'Kết nối'}
+      </button>
+    </>
+  }
+>
+  <form id="zalo-form" onSubmit={zaloForm.handleSubmit(onCreateZalo)} className="space-y-4">
+    <div>
+      <label className="block text-sm font-medium text-gray-700 mb-1">Tên OA *</label>
+      <input {...zaloForm.register('name', { required: true })} placeholder="VD: OA Hỗ trợ" className="input-field" />
+    </div>
+    <div>
+      <label className="block text-sm font-medium text-gray-700 mb-1">App ID *</label>
+      <input {...zaloForm.register('appId', { required: true })} placeholder="VD: 123456789012345" className="input-field" />
+    </div>
+    <div>
+      <label className="block text-sm font-medium text-gray-700 mb-1">Access Token *</label>
+      <input {...zaloForm.register('accessToken', { required: true })} type="password" placeholder="ZALO_ACCESS_TOKEN" className="input-field" />
+    </div>
+    <div className="p-3 bg-amber-50 border border-amber-100 rounded-xl text-xs text-amber-700">
+      <strong>Các bước cấu hình:</strong>
+      <ol className="mt-1 ml-3 list-decimal space-y-1">
+        <li>Vào Zalo OA Portal → Cài đặt → Webhook</li>
+        <li>Nhập Webhook URL và Verify Token ở trên</li>
+        <li>Lấy App ID và Access Token từ Zalo OA Portal</li>
+      </ol>
+    </div>
+  </form>
+</Modal>
+
       <Modal open={showWaModal} onClose={() => { setShowWaModal(false); waForm.reset(); }} title="Kết nối WhatsApp Business"
         footer={
           <>

@@ -109,6 +109,10 @@ springdoc:
 facebook:
   verify-token: ${FACEBOOK_VERIFY_TOKEN:omnichannel-verify-token}
   app-secret: ${FACEBOOK_APP_SECRET:}
+zalo:
+  verify-token: ${ZALO_VERIFY_TOKEN:omnichannel-zalo-token}
+  app-id: ${ZALO_APP_ID:}
+  access-token: ${ZALO_ACCESS_TOKEN:}
 
 chatbot:
   api-key: ${ANTHROPIC_API_KEY:}
