@@ -37,7 +37,7 @@ export const authApi = {
   register: (data: Record<string, unknown>) =>
     api.post('/auth/register', data),
   refresh: (refreshToken: string) =>
-    api.post('/auth/refresh', { refreshToken }),
+    api.post('/auth/refresh', null, { params: { refreshToken } }),
   me: () => api.get('/auth/me'),
   updateProfile: (data: Record<string, unknown>) =>
     api.put('/auth/profile', data),
@@ -46,7 +46,7 @@ export const authApi = {
   getUsers: (page = 0, size = 20) =>
     api.get('/auth/users', { params: { page, size } }),
   updateUserStatus: (id: string, status: string) =>
-    api.put(`/auth/users/${id}/status`, { status }),
+    api.put(`/auth/users/${id}/status`, null, { params: { status } }),
 };
 
 export const customerApi = {
