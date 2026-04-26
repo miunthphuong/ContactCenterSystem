@@ -109,6 +109,12 @@ springdoc:
 facebook:
   verify-token: ${FACEBOOK_VERIFY_TOKEN:omnichannel-verify-token}
   app-secret: ${FACEBOOK_APP_SECRET:}
+
+instagram:
+  verify-token: ${INSTAGRAM_VERIFY_TOKEN:omnichannel-verify-token}
+  app-id: ${INSTAGRAM_APP_ID:}
+  app-secret: ${INSTAGRAM_APP_SECRET:}
+  access-token: ${INSTAGRAM_ACCESS_TOKEN:}
 zalo:
   verify-token: ${ZALO_VERIFY_TOKEN:omnichannel-zalo-token}
   app-id: ${ZALO_APP_ID:}

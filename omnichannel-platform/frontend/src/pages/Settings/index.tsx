@@ -329,6 +329,27 @@ function ChannelSettings() {
 const [showZaloModal, setShowZaloModal] = useState(false);
 const zaloForm = useForm<{ name: string; appId: string; accessToken: string }>();
 const zaloChannels = channels.filter((c) => c.type === 'ZALO');
+
+// Instagram integration
+const [showIgModal, setShowIgModal] = useState(false);
+const igForm = useForm<{ name: string; pageId: string; accessToken: string }>();
+const igChannels = channels.filter((c) => c.type === 'INSTAGRAM');
+const igWebhookUrl = `${window.location.origin}/api/v1/webhook/instagram`;
+
+const onCreateInstagram = async (data: { name: string; pageId: string; accessToken: string }) => {
+  try {
+    const r = await channelApi.create({
+      name: data.name, type: 'INSTAGRAM',
+      pageId: data.pageId, accessToken: data.accessToken, webhookUrl: igWebhookUrl,
+    });
+    setChannels((prev) => [...prev, r.data?.data]);
+    toast.success('Instagram connected!');
+    igForm.reset();
+    setShowIgModal(false);
+  } catch {
+    toast.error('Failed to connect Instagram channel');
+  }
+};
   const editForm = useForm<{ name: string; accessToken: string }>();
 
   const fbWebhookUrl = `${window.location.origin}/api/v1/webhook/facebook`;
@@ -453,6 +474,72 @@ const handleDelete = async (id: string) => {
           </div>
         )}
       </SettingsSection>
+
+      {/* ── Instagram ── */}
+      <SettingsSection title="Instagram" description="Nhận và trả lời tin nhắn từ Instagram Business của bạn">
+        <WebhookInfoBox url={igWebhookUrl} color="blue" envVar="INSTAGRAM_VERIFY_TOKEN" />
+        <div className="flex justify-end mb-3">
+          <button onClick={() => setShowIgModal(true)} className="btn-primary flex items-center gap-2 text-sm">
+            <Plus className="w-4 h-4" /> Kết nối Instagram
+          </button>
+        </div>
+        {loading ? (
+          <p className="text-sm text-gray-400 text-center py-4">Đang tải...</p>
+        ) : igChannels.length === 0 ? (
+          <p className="text-sm text-gray-400 text-center py-4">Chưa có Instagram nào được kết nối</p>
+        ) : (
+          <div className="space-y-2">
+            {igChannels.map((ch) => (
+              <ChannelCard key={ch.id} ch={ch} icon="🟣" idLabel="IG User/Page ID"
+                onToggle={handleToggle} onDelete={handleDelete} onEdit={openEdit} />
+            ))}
+          </div>
+        )}
+      </SettingsSection>
+
+      {/* ── Instagram Connect Modal ── */}
+      <Modal open={showIgModal} onClose={() => { setShowIgModal(false); igForm.reset(); }} title="Kết nối Instagram"
+        footer={
+          <>
+            <button onClick={() => { setShowIgModal(false); igForm.reset(); }} className="btn-secondary">Huỷ</button>
+            <button form="ig-form" type="submit" disabled={igForm.formState.isSubmitting} className="btn-primary">
+              {igForm.formState.isSubmitting ? 'Đang kết nối...' : 'Kết nối'}
+            </button>
+          </>
+        }
+      >
+        <form id="ig-form" onSubmit={igForm.handleSubmit(onCreateInstagram)} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Tên kênh *</label>
+            <input {...igForm.register('name', { required: true })} placeholder="VD: Instagram Shop" className="input-field" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Instagram User/Page ID *</label>
+            <input {...igForm.register('pageId', { required: true })} placeholder="VD: 17841400000000000" className="input-field" />
+            <p className="text-xs text-gray-400 mt-1">Tìm trong Instagram Business Settings</p>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Access Token *</label>
+            <input {...igForm.register('accessToken', { required: true })} type="password" placeholder="IGQVJ..." className="input-field" />
+            <p className="text-xs text-gray-400 mt-1">
+              Tạo từ{' '}
+              <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noreferrer"
+                className="text-blue-600 hover:underline inline-flex items-center gap-0.5">
+                Graph API Explorer <ExternalLink className="w-3 h-3" />
+              </a>
+            </p>
+          </div>
+          <div className="p-3 bg-amber-50 border border-amber-100 rounded-xl text-xs text-amber-700">
+            <strong>Các bước cấu hình:</strong>
+            <ol className="mt-1 ml-3 list-decimal space-y-1">
+              <li>Vào Facebook Developer Portal → App → Instagram → Webhooks</li>
+              <li>Subscribe fields: <strong>messages</strong></li>
+              <li>Nhập Webhook URL và Verify Token ở trên</li>
+              <li>Subscribe webhook vào Instagram Business của bạn</li>
+            </ol>
+          </div>
+        </form>
+      </Modal>
 
       {/* ── WhatsApp Business ── */}
 
