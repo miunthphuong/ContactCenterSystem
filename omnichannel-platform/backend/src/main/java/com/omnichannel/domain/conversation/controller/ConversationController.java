@@ -25,8 +25,11 @@ public class ConversationController {
     private final ConversationService conversationService;
 
     @GetMapping
-    public ResponseEntity<ApiResponse<PageResponse<ConversationDto>>> getAll(Pageable pageable) {
-        return ResponseEntity.ok(ApiResponse.ok(conversationService.getAll(pageable)));
+    public ResponseEntity<ApiResponse<PageResponse<ConversationDto>>> getAll(
+            @RequestParam(required = false) ConversationStatus status,
+            @RequestParam(required = false) String channelType,
+            Pageable pageable) {
+        return ResponseEntity.ok(ApiResponse.ok(conversationService.getAll(status, channelType, pageable)));
     }
 
     @GetMapping("/{id}")

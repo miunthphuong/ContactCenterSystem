@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Filter, Plus, RefreshCw } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Filter, Plus, RefreshCw, X } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../hooks';
 import { fetchConversations, setActiveConversation } from '../../store/slices/conversationSlice';
 import { Conversation, ConversationStatus, ChannelType } from '../../types';
@@ -22,17 +22,49 @@ const STATUS_FILTERS: { label: string; value: string }[] = [
   { label: 'Resolved', value: 'RESOLVED' },
 ];
 
+const CHANNEL_OPTIONS: { label: string; value: string }[] = [
+  { label: 'All channels', value: '' },
+  { label: 'Facebook Messenger', value: 'FACEBOOK_MESSENGER' },
+  { label: 'Zalo OA', value: 'ZALO_OA' },
+  { label: 'WhatsApp', value: 'WHATSAPP' },
+  { label: 'Instagram', value: 'INSTAGRAM' },
+  { label: 'Telegram', value: 'TELEGRAM' },
+  { label: 'Email', value: 'EMAIL' },
+  { label: 'Webchat', value: 'WEBCHAT' },
+  { label: 'SMS', value: 'SMS' },
+  { label: 'Shopee', value: 'SHOPEE' },
+  { label: 'Lazada', value: 'LAZADA' },
+];
+
 export default function Conversations() {
   const dispatch = useAppDispatch();
   const { conversations, activeConversation, loading } = useAppSelector(
     (s) => s.conversations
   );
   const [statusFilter, setStatusFilter] = useState('');
+  const [channelFilter, setChannelFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showFilterPanel, setShowFilterPanel] = useState(false);
+  const filterRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    dispatch(fetchConversations({ status: statusFilter || undefined }));
-  }, [dispatch, statusFilter]);
+    dispatch(fetchConversations({
+      status: statusFilter || undefined,
+      channelType: channelFilter || undefined,
+    }));
+  }, [dispatch, statusFilter, channelFilter]);
+
+  // Close filter panel on outside click
+  useEffect(() => {
+    if (!showFilterPanel) return;
+    const handler = (e: MouseEvent) => {
+      if (filterRef.current && !filterRef.current.contains(e.target as Node)) {
+        setShowFilterPanel(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [showFilterPanel]);
 
   const filtered = conversations.filter((c) => {
     if (!searchQuery) return true;
@@ -44,12 +76,22 @@ export default function Conversations() {
     );
   });
 
+  const hasActiveFilters = !!channelFilter;
+
   const handleSelect = (conv: Conversation) => {
     dispatch(setActiveConversation(conv));
   };
 
   const handleRefresh = () => {
-    dispatch(fetchConversations({ status: statusFilter || undefined }));
+    dispatch(fetchConversations({
+      status: statusFilter || undefined,
+      channelType: channelFilter || undefined,
+    }));
+  };
+
+  const handleClearFilters = () => {
+    setChannelFilter('');
+    setShowFilterPanel(false);
   };
 
   return (
@@ -67,9 +109,59 @@ export default function Conversations() {
               >
                 <RefreshCw className="w-4 h-4" />
               </button>
-              <button className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
-                <Filter className="w-4 h-4" />
-              </button>
+              <div className="relative" ref={filterRef}>
+                <button
+                  onClick={() => setShowFilterPanel((v) => !v)}
+                  className={cn(
+                    'p-1.5 rounded-lg transition-colors',
+                    hasActiveFilters
+                      ? 'text-blue-600 bg-blue-50 hover:bg-blue-100'
+                      : 'text-gray-400 hover:text-gray-600 hover:bg-gray-100'
+                  )}
+                  title="Filter conversations"
+                >
+                  <Filter className="w-4 h-4" />
+                  {hasActiveFilters && (
+                    <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-blue-600 rounded-full" />
+                  )}
+                </button>
+
+                {/* Filter Dropdown Panel */}
+                {showFilterPanel && (
+                  <div className="absolute right-0 top-full mt-1 w-56 bg-white border border-gray-200 rounded-xl shadow-lg z-50 p-3">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-semibold text-gray-700">Filter by Channel</span>
+                      {hasActiveFilters && (
+                        <button
+                          onClick={handleClearFilters}
+                          className="text-xs text-blue-600 hover:underline flex items-center gap-0.5"
+                        >
+                          <X className="w-3 h-3" /> Clear
+                        </button>
+                      )}
+                    </div>
+                    <div className="space-y-0.5">
+                      {CHANNEL_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.value}
+                          onClick={() => {
+                            setChannelFilter(opt.value);
+                            setShowFilterPanel(false);
+                          }}
+                          className={cn(
+                            'w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors',
+                            channelFilter === opt.value
+                              ? 'bg-blue-50 text-blue-700 font-medium'
+                              : 'text-gray-600 hover:bg-gray-50'
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
               <button className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
                 <Plus className="w-4 h-4" />
               </button>
