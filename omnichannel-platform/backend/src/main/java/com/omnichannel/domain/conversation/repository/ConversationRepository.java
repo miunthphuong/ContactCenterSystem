@@ -20,6 +20,8 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
 
     Page<Conversation> findByStatusAndDeletedFalse(ConversationStatus status, Pageable pageable);
 
+    Page<Conversation> findByStatusAndChannelTypeAndDeletedFalse(ConversationStatus status, ChannelType type, Pageable pageable);
+
     Page<Conversation> findByCustomerIdAndDeletedFalse(UUID customerId, Pageable pageable);
 
     Page<Conversation> findByChannelTypeAndDeletedFalse(ChannelType type, Pageable pageable);

@@ -44,17 +44,23 @@ public class ConversationService {
     @Transactional(readOnly = true)
     public PageResponse<ConversationDto> getAll(ConversationStatus status, String channelType, Pageable pageable) {
         Page<ConversationDto> page;
-        if (status != null && channelType != null) {
-            page = conversationRepository.findByStatusAndDeletedFalse(status, pageable).map(this::mapToDto);
+        ChannelType parsedChannelType = null;
+        if (channelType != null && !channelType.isBlank()) {
+            try {
+                parsedChannelType = ChannelType.valueOf(channelType);
+            } catch (IllegalArgumentException ignored) {
+                parsedChannelType = null;
+            }
+        }
+
+        if (status != null && parsedChannelType != null) {
+            page = conversationRepository
+                    .findByStatusAndChannelTypeAndDeletedFalse(status, parsedChannelType, pageable)
+                    .map(this::mapToDto);
         } else if (status != null) {
             page = conversationRepository.findByStatusAndDeletedFalse(status, pageable).map(this::mapToDto);
-        } else if (channelType != null) {
-            try {
-                ChannelType ct = ChannelType.valueOf(channelType);
-                page = conversationRepository.findByChannelTypeAndDeletedFalse(ct, pageable).map(this::mapToDto);
-            } catch (IllegalArgumentException e) {
-                page = conversationRepository.findAllByDeletedFalse(pageable).map(this::mapToDto);
-            }
+        } else if (parsedChannelType != null) {
+            page = conversationRepository.findByChannelTypeAndDeletedFalse(parsedChannelType, pageable).map(this::mapToDto);
         } else {
             page = conversationRepository.findAllByDeletedFalse(pageable).map(this::mapToDto);
         }

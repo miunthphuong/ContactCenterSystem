@@ -72,8 +72,8 @@ export const customerApi = {
 };
 
 export const conversationApi = {
-  getAll: (page = 0, size = 30, status?: string, customerId?: string) =>
-    api.get('/conversations', { params: { page, size, status, customerId } }),
+  getAll: (page = 0, size = 30, status?: string, channelType?: string) =>
+    api.get('/conversations', { params: { page, size, status, channelType } }),
   getById: (id: string) => api.get(`/conversations/${id}`),
   getMessages: (id: string, page = 0, size = 50) =>
     api.get(`/conversations/${id}/messages`, { params: { page, size } }),
