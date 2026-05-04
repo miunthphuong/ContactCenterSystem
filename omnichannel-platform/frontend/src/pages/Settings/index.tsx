@@ -250,7 +250,7 @@ interface ChannelRecord {
 
 // Shared sub-component: webhook info box with copy button
 function WebhookInfoBox({ url, color = 'blue', envVar }: {
-  url: string; color?: 'blue' | 'green'; envVar: string;
+  url: string; color?: 'blue' | 'green' | 'teal'; envVar: string;
 }) {
   const [copied, setCopied] = useState(false);
   const handleCopy = () => {
@@ -260,6 +260,8 @@ function WebhookInfoBox({ url, color = 'blue', envVar }: {
   };
   const cls = color === 'green'
     ? { bg: 'bg-green-50 border-green-100', text: 'text-green-700', code: 'text-green-900 border-green-200', btn: 'bg-green-600 hover:bg-green-700', sub: 'text-green-600' }
+    : color === 'teal'
+    ? { bg: 'bg-teal-50 border-teal-100', text: 'text-teal-700', code: 'text-teal-900 border-teal-200', btn: 'bg-teal-600 hover:bg-teal-700', sub: 'text-teal-600' }
     : { bg: 'bg-blue-50 border-blue-100', text: 'text-blue-700', code: 'text-blue-900 border-blue-200', btn: 'bg-blue-600 hover:bg-blue-700', sub: 'text-blue-600' };
   return (
     <div className={`mb-4 p-3 ${cls.bg} border rounded-xl`}>

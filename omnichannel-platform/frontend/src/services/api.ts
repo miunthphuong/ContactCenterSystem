@@ -162,18 +162,13 @@ export const loyaltyApi = {
   redeemPoints: (customerId: string, points: number, description: string) =>
     api.post('/loyalty/redeem', { customerId, points, description }),
   getTransactions: (customerId: string, page = 0) =>
-    api.get(`/loyalty/customers/${customerId}/transactions`, {
-      params: { page },
-    }),
+    api.get(`/loyalty/customers/${customerId}/transactions`, { params: { page } }),
   getVouchers: (page = 0, size = 50) =>
     api.get('/vouchers', { params: { page, size } }),
   createVoucher: (data: Record<string, unknown>) =>
     api.post('/vouchers', data),
-  validateVoucher: (
-    code: string,
-    customerId: string,
-    orderAmount: number
-  ) => api.post('/vouchers/validate', { code, customerId, orderAmount }),
+  validateVoucher: (code: string, customerId: string, orderAmount: number) =>
+    api.get('/vouchers/validate', { params: { code, customerId, orderAmount } }),
   getStats: () => api.get('/loyalty/stats'),
 };
 

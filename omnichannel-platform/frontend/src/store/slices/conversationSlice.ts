@@ -2,6 +2,42 @@ import { createAsyncThunk, createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { conversationApi } from '../../services/api';
 import { Conversation, Message } from '../../types';
 
+// Backend returns flat fields; map them into the nested shape the UI expects
+function normalizeConversation(raw: Record<string, unknown>): Conversation {
+  return {
+    ...(raw as unknown as Conversation),
+    customer: (raw.customer as Conversation['customer']) ?? (raw.customerId ? {
+      id: raw.customerId as string,
+      fullName: (raw.customerName as string) ?? '',
+      phone: raw.customerPhone as string | undefined,
+      email: undefined,
+      gender: 'UNKNOWN' as const,
+      country: 'VN',
+      memberRank: 'NONE' as const,
+      stage: 'NEW' as const,
+      totalPoints: 0,
+      lifetimeValue: 0,
+      tags: [],
+      createdAt: raw.createdAt as string,
+      updatedAt: raw.updatedAt as string,
+    } : null) as Conversation['customer'],
+    channel: (raw.channel as Conversation['channel']) ?? (raw.channelId ? {
+      id: raw.channelId as string,
+      name: (raw.channelName as string) ?? '',
+      type: raw.channelType as Conversation['channel']['type'],
+      active: true,
+    } : null) as Conversation['channel'],
+    assignedAgent: (raw.assignedAgent as Conversation['assignedAgent']) ?? (raw.assignedAgentId ? {
+      id: raw.assignedAgentId as string,
+      fullName: (raw.agentName as string) ?? '',
+      email: '',
+      role: 'AGENT' as const,
+      status: 'ACTIVE' as const,
+      createdAt: '',
+    } : undefined),
+  };
+}
+
 interface ConversationState {
   conversations: Conversation[];
   activeConversation: Conversation | null;
@@ -157,7 +193,7 @@ const conversationSlice = createSlice({
       })
       .addCase(fetchConversations.fulfilled, (state, action) => {
         state.loading = false;
-        state.conversations = action.payload.content;
+        state.conversations = (action.payload.content as Record<string, unknown>[]).map(normalizeConversation);
         state.totalPages = action.payload.totalPages;
         state.totalElements = action.payload.totalElements;
       })
@@ -165,7 +201,7 @@ const conversationSlice = createSlice({
         state.loading = false;
       })
       .addCase(fetchConversationById.fulfilled, (state, action) => {
-        state.activeConversation = action.payload;
+        state.activeConversation = normalizeConversation(action.payload as unknown as Record<string, unknown>);
       })
       .addCase(fetchMessages.pending, (state) => {
         state.messagesLoading = true;
@@ -181,12 +217,11 @@ const conversationSlice = createSlice({
         state.messages.push(action.payload);
       })
       .addCase(updateConversationStatus.fulfilled, (state, action) => {
-        const idx = state.conversations.findIndex(
-          (c) => c.id === action.payload.id
-        );
-        if (idx !== -1) state.conversations[idx] = action.payload;
-        if (state.activeConversation?.id === action.payload.id) {
-          state.activeConversation = action.payload;
+        const normalized = normalizeConversation(action.payload as unknown as Record<string, unknown>);
+        const idx = state.conversations.findIndex((c) => c.id === normalized.id);
+        if (idx !== -1) state.conversations[idx] = normalized;
+        if (state.activeConversation?.id === normalized.id) {
+          state.activeConversation = normalized;
         }
       });
   },

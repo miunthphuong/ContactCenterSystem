@@ -5,15 +5,19 @@ import com.omnichannel.domain.customer.repository.CustomerRepository;
 import com.omnichannel.domain.loyalty.dto.*;
 import com.omnichannel.domain.loyalty.entity.*;
 import com.omnichannel.domain.loyalty.repository.*;
+import com.omnichannel.shared.dto.PageResponse;
 import com.omnichannel.shared.exception.BusinessException;
 import com.omnichannel.shared.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -28,6 +32,32 @@ public class LoyaltyService {
     private final PointTransactionRepository pointTransactionRepository;
     private final VoucherRepository voucherRepository;
     private final CustomerRepository customerRepository;
+
+    @Transactional(readOnly = true)
+    public PageResponse<LoyaltyProgramDto> getPrograms(Pageable pageable) {
+        List<LoyaltyProgram> all = loyaltyProgramRepository.findAllByDeletedFalse();
+        int start = (int) pageable.getOffset();
+        int end = Math.min(start + pageable.getPageSize(), all.size());
+        List<LoyaltyProgramDto> slice = all.subList(start < all.size() ? start : all.size(), end)
+                .stream().map(this::mapProgramToDto).collect(Collectors.toList());
+        Page<LoyaltyProgramDto> page = new PageImpl<>(slice, pageable, all.size());
+        return PageResponse.from(page);
+    }
+
+    @Transactional
+    public LoyaltyProgramDto createProgram(LoyaltyProgramDto request) {
+        LoyaltyProgram program = LoyaltyProgram.builder()
+                .name(request.name())
+                .description(request.description())
+                .status(request.status() != null ? request.status() : LoyaltyStatus.ACTIVE)
+                .pointsPerAmount(request.pointsPerAmount() > 0 ? request.pointsPerAmount() : 1.0)
+                .startDate(request.startDate())
+                .endDate(request.endDate())
+                .build();
+        program = loyaltyProgramRepository.save(program);
+        log.info("Loyalty program created: {}", program.getName());
+        return mapProgramToDto(program);
+    }
 
     @Transactional
     public CustomerLoyaltyDto enrollCustomer(UUID customerId, UUID programId) {
@@ -143,6 +173,13 @@ public class LoyaltyService {
         });
     }
 
+    @Transactional(readOnly = true)
+    public List<VoucherDto> getAllVouchers() {
+        return voucherRepository.findAll().stream()
+                .map(this::mapVoucherToDto)
+                .collect(Collectors.toList());
+    }
+
     @Transactional
     public VoucherDto createVoucher(VoucherDto request) {
         if (voucherRepository.findByCode(request.code()).isPresent()) {
@@ -205,6 +242,13 @@ public class LoyaltyService {
         stats.put("activeVouchers", voucherRepository.findByCustomerIdAndActiveTrue(null).size());
         stats.put("totalTransactions", pointTransactionRepository.count());
         return stats;
+    }
+
+    private LoyaltyProgramDto mapProgramToDto(LoyaltyProgram p) {
+        return new LoyaltyProgramDto(
+                p.getId(), p.getName(), p.getDescription(), p.getStatus(),
+                p.getPointsPerAmount(), p.getStartDate(), p.getEndDate(), p.getCreatedAt()
+        );
     }
 
     private CustomerLoyaltyDto mapLoyaltyToDto(CustomerLoyalty l) {
