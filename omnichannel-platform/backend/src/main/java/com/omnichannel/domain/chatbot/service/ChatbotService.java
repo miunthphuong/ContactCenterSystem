@@ -127,8 +127,6 @@ public class ChatbotService {
     public String processAutoReply(Conversation conversation, String customerMessage) {
         ChatbotConfig cfg = loadConfig();
         if (!cfg.isEnabled()) return null;
-
-        if (conversation.getAssignedAgent() != null) return null;
         ConversationStatus status = conversation.getStatus();
         if (status == ConversationStatus.CLOSED || status == ConversationStatus.RESOLVED) return null;
 

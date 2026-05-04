@@ -2,6 +2,20 @@ import { createAsyncThunk, createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { conversationApi } from '../../services/api';
 import { Conversation, Message } from '../../types';
 
+function bumpConversationWithLatestMessage(state: ConversationState, message: Message) {
+  const idx = state.conversations.findIndex((c) => c.id === message.conversationId);
+  if (idx === -1) return;
+
+  const updated = {
+    ...state.conversations[idx],
+    lastMessageContent: message.content,
+    lastMessageAt: message.createdAt,
+  };
+
+  state.conversations.splice(idx, 1);
+  state.conversations.unshift(updated);
+}
+
 // Backend returns flat fields; map them into the nested shape the UI expects
 function normalizeConversation(raw: Record<string, unknown>): Conversation {
   return {
@@ -161,12 +175,9 @@ const conversationSlice = createSlice({
     },
     addIncomingMessage(state, action: PayloadAction<Message>) {
       state.messages.push(action.payload);
-      const conv = state.conversations.find(
-        (c) => c.id === action.payload.conversationId
-      );
+      const conv = state.conversations.find((c) => c.id === action.payload.conversationId);
       if (conv) {
-        conv.lastMessageContent = action.payload.content;
-        conv.lastMessageAt = action.payload.createdAt;
+        bumpConversationWithLatestMessage(state, action.payload);
         if (
           state.activeConversation?.id !== action.payload.conversationId
         ) {
@@ -209,13 +220,23 @@ const conversationSlice = createSlice({
       })
       .addCase(fetchMessages.fulfilled, (state, action) => {
         state.messagesLoading = false;
-        state.messages = [...action.payload].reverse();
+        state.messages = [...action.payload].sort(
+          (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+        );
       })
       .addCase(fetchMessages.rejected, (state) => {
         state.messagesLoading = false;
       })
       .addCase(sendMessage.fulfilled, (state, action) => {
         state.messages.push(action.payload);
+        bumpConversationWithLatestMessage(state, action.payload);
+        if (state.activeConversation?.id === action.payload.conversationId) {
+          state.activeConversation = {
+            ...state.activeConversation,
+            lastMessageContent: action.payload.content,
+            lastMessageAt: action.payload.createdAt,
+          };
+        }
       })
       .addCase(updateConversationStatus.fulfilled, (state, action) => {
         const normalized = normalizeConversation(action.payload as unknown as Record<string, unknown>);
