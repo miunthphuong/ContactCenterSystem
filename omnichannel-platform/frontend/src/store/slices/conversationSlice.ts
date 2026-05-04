@@ -101,7 +101,8 @@ export const fetchMessages = createAsyncThunk(
   ) => {
     try {
       const res = await conversationApi.getMessages(conversationId, page);
-      return res.data.data as { content: Message[] };
+      const data = res.data.data;
+      return (Array.isArray(data) ? data : data.content) as Message[];
     } catch (err: unknown) {
       const error = err as { response?: { data?: { message?: string } } };
       return rejectWithValue(error.response?.data?.message || 'Failed to fetch messages');
@@ -208,7 +209,7 @@ const conversationSlice = createSlice({
       })
       .addCase(fetchMessages.fulfilled, (state, action) => {
         state.messagesLoading = false;
-        state.messages = [...action.payload.content].reverse();
+        state.messages = [...action.payload].reverse();
       })
       .addCase(fetchMessages.rejected, (state) => {
         state.messagesLoading = false;
