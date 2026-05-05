@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Download, Filter, X } from 'lucide-react';
+import { useForm } from 'react-hook-form';
+import toast from 'react-hot-toast';
 import { useAppDispatch, useAppSelector } from '../../hooks';
-import { fetchCustomers, searchCustomers, createCustomer } from '../../store/slices/customerSlice';
-import { Customer, MemberRank, CustomerStage } from '../../types';
+import { createCustomer, fetchCustomers, searchCustomers } from '../../store/slices/customerSlice';
+import { Customer, CustomerStage, MemberRank } from '../../types';
+import { customerApi } from '../../services/api';
 import Avatar from '../../components/common/Avatar';
 import Badge from '../../components/common/Badge';
 import StatusBadge from '../../components/common/StatusBadge';
@@ -13,8 +16,7 @@ import EmptyState from '../../components/common/EmptyState';
 import Pagination from '../../components/common/Pagination';
 import Modal from '../../components/common/Modal';
 import { formatCurrency, formatRelativeTime } from '../../utils/format';
-import { useForm } from 'react-hook-form';
-import toast from 'react-hot-toast';
+import { getCustomerDefaultPageSize, getCustomerPageSizeOptions } from '../../utils/adminSettings';
 
 const rankColors: Record<MemberRank, { variant: 'default' | 'primary' | 'success' | 'warning' | 'danger' | 'info' | 'gray'; label: string }> = {
   NONE: { variant: 'gray', label: 'None' },
@@ -25,13 +27,33 @@ const rankColors: Record<MemberRank, { variant: 'default' | 'primary' | 'success
   DIAMOND: { variant: 'primary', label: '💠 Diamond' },
 };
 
+const CUSTOMER_STAGE_OPTIONS: CustomerStage[] = [
+  'NEW',
+  'PROSPECT',
+  'LEAD',
+  'ACTIVE',
+  'LOYAL',
+  'VIP',
+  'CHURNED',
+  'INACTIVE',
+];
+
+const CUSTOMER_RANK_OPTIONS: MemberRank[] = [
+  'NONE',
+  'BRONZE',
+  'SILVER',
+  'GOLD',
+  'PLATINUM',
+  'DIAMOND',
+];
+
 export default function Customers() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
-  const { customers, loading, totalPages, totalElements } = useAppSelector(
-    (s) => s.customers
-  );
+  const { customers, loading, totalPages, totalElements } = useAppSelector((s) => s.customers);
   const [page, setPage] = useState(0);
+  const [pageSizeOptions, setPageSizeOptions] = useState(() => getCustomerPageSizeOptions());
+  const [pageSize, setPageSize] = useState(() => getCustomerDefaultPageSize());
   const [query, setQuery] = useState('');
   const [showCreate, setShowCreate] = useState(false);
   const [showFilterPanel, setShowFilterPanel] = useState(false);
@@ -40,36 +62,53 @@ export default function Customers() {
   const filterRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (query) {
-      dispatch(searchCustomers({ q: query, page }));
+    const options = getCustomerPageSizeOptions();
+    const defaultPageSize = getCustomerDefaultPageSize();
+    setPageSizeOptions(options);
+    setPageSize((current) => (options.includes(current) ? current : defaultPageSize));
+  }, []);
+
+  useEffect(() => {
+    if (query.trim()) {
+      dispatch(searchCustomers({ q: query, page, size: pageSize }));
     } else {
-      dispatch(fetchCustomers({ page }));
+      dispatch(fetchCustomers({ page, size: pageSize }));
     }
-  }, [dispatch, page, query]);
+  }, [dispatch, page, pageSize, query]);
 
   useEffect(() => {
     if (!showFilterPanel) return;
+
     const handleClickOutside = (event: MouseEvent) => {
       if (filterRef.current && !filterRef.current.contains(event.target as Node)) {
         setShowFilterPanel(false);
       }
     };
+
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [showFilterPanel]);
 
-  const handleSearch = (q: string) => {
-    setQuery(q);
+  const filteredCustomers = useMemo(
+    () => customers.filter((customer) => {
+      const matchesStage = !stageFilter || customer.stage === stageFilter;
+      const matchesRank = !rankFilter || customer.memberRank === rankFilter;
+      return matchesStage && matchesRank;
+    }),
+    [customers, rankFilter, stageFilter]
+  );
+
+  const hasActiveFilters = !!query.trim() || !!stageFilter || !!rankFilter;
+
+  const handleSearch = (value: string) => {
+    setQuery(value);
     setPage(0);
   };
 
-  const filteredCustomers = customers.filter((customer) => {
-    const matchesStage = !stageFilter || customer.stage === stageFilter;
-    const matchesRank = !rankFilter || customer.memberRank === rankFilter;
-    return matchesStage && matchesRank;
-  });
-
-  const hasActiveFilters = !!query.trim() || !!stageFilter || !!rankFilter;
+  const handlePageSizeChange = (size: number) => {
+    setPageSize(size);
+    setPage(0);
+  };
 
   const clearFilters = () => {
     setQuery('');
@@ -84,24 +123,18 @@ export default function Customers() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Customers</h1>
-          <p className="text-sm text-gray-500 mt-0.5">
-            {totalElements.toLocaleString()} total customers
-          </p>
+          <p className="text-sm text-gray-500 mt-0.5">{totalElements.toLocaleString()} total customers</p>
         </div>
         <div className="flex gap-2">
           <button className="btn-secondary flex items-center gap-2">
             <Download className="w-4 h-4" /> Export
           </button>
-          <button
-            onClick={() => setShowCreate(true)}
-            className="btn-primary flex items-center gap-2"
-          >
+          <button onClick={() => setShowCreate(true)} className="btn-primary flex items-center gap-2">
             <Plus className="w-4 h-4" /> Add Customer
           </button>
         </div>
       </div>
 
-      {/* Search & Filters */}
       <div className="flex gap-3">
         <SearchInput
           placeholder="Search by name, phone, email..."
@@ -120,10 +153,7 @@ export default function Customers() {
               <div className="flex items-center justify-between">
                 <span className="text-sm font-semibold text-gray-800">Customer filters</span>
                 {hasActiveFilters && (
-                  <button
-                    onClick={clearFilters}
-                    className="text-xs text-blue-600 hover:underline flex items-center gap-1"
-                  >
+                  <button onClick={clearFilters} className="text-xs text-blue-600 hover:underline flex items-center gap-1">
                     <X className="w-3 h-3" /> Clear
                   </button>
                 )}
@@ -136,14 +166,9 @@ export default function Customers() {
                   className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-blue-400"
                 >
                   <option value="">All stages</option>
-                  <option value="NEW">New</option>
-                  <option value="PROSPECT">Prospect</option>
-                  <option value="LEAD">Lead</option>
-                  <option value="ACTIVE">Active</option>
-                  <option value="LOYAL">Loyal</option>
-                  <option value="VIP">VIP</option>
-                  <option value="CHURNED">Churned</option>
-                  <option value="INACTIVE">Inactive</option>
+                  {CUSTOMER_STAGE_OPTIONS.map((stage) => (
+                    <option key={stage} value={stage}>{stage}</option>
+                  ))}
                 </select>
               </div>
               <div>
@@ -154,12 +179,9 @@ export default function Customers() {
                   className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-blue-400"
                 >
                   <option value="">All ranks</option>
-                  <option value="NONE">None</option>
-                  <option value="BRONZE">Bronze</option>
-                  <option value="SILVER">Silver</option>
-                  <option value="GOLD">Gold</option>
-                  <option value="PLATINUM">Platinum</option>
-                  <option value="DIAMOND">Diamond</option>
+                  {CUSTOMER_RANK_OPTIONS.map((rank) => (
+                    <option key={rank} value={rank}>{rank}</option>
+                  ))}
                 </select>
               </div>
             </div>
@@ -169,29 +191,14 @@ export default function Customers() {
 
       {hasActiveFilters && (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
-            Active filters
-          </span>
-          {query.trim() && (
-            <span className="px-2 py-1 rounded-full bg-gray-100 text-gray-700 text-xs font-medium">
-              Search: {query.trim()}
-            </span>
-          )}
-          {stageFilter && (
-            <span className="px-2 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
-              Stage: {stageFilter}
-            </span>
-          )}
-          {rankFilter && (
-            <span className="px-2 py-1 rounded-full bg-amber-50 text-amber-700 text-xs font-medium">
-              Rank: {rankFilter}
-            </span>
-          )}
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">Active filters</span>
+          {query.trim() && <span className="px-2 py-1 rounded-full bg-gray-100 text-gray-700 text-xs font-medium">Search: {query.trim()}</span>}
+          {stageFilter && <span className="px-2 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">Stage: {stageFilter}</span>}
+          {rankFilter && <span className="px-2 py-1 rounded-full bg-amber-50 text-amber-700 text-xs font-medium">Rank: {rankFilter}</span>}
           <span className="text-xs text-gray-400">{filteredCustomers.length} result(s)</span>
         </div>
       )}
 
-      {/* Table */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
         {loading ? (
           <div className="flex justify-center py-16">
@@ -202,11 +209,7 @@ export default function Customers() {
             icon={<span className="text-3xl">👥</span>}
             title="No customers found"
             description="Add your first customer or adjust search filters"
-            action={
-              <button onClick={() => setShowCreate(true)} className="btn-primary">
-                Add Customer
-              </button>
-            }
+            action={<button onClick={() => setShowCreate(true)} className="btn-primary">Add Customer</button>}
           />
         ) : (
           <>
@@ -214,33 +217,17 @@ export default function Customers() {
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-gray-100 bg-gray-50">
-                    <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
-                      Customer
-                    </th>
-                    <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
-                      Contact
-                    </th>
-                    <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
-                      Stage
-                    </th>
-                    <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
-                      Rank
-                    </th>
-                    <th className="text-right text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
-                      Lifetime Value
-                    </th>
-                    <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
-                      Added
-                    </th>
+                    <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Customer</th>
+                    <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Contact</th>
+                    <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Stage</th>
+                    <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Rank</th>
+                    <th className="text-right text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Lifetime Value</th>
+                    <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">Added</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50">
                   {filteredCustomers.map((customer) => (
-                    <CustomerRow
-                      key={customer.id}
-                      customer={customer}
-                      onClick={() => navigate(`/customers/${customer.id}`)}
-                    />
+                    <CustomerRow key={customer.id} customer={customer} onClick={() => navigate(`/customers/${customer.id}`)} />
                   ))}
                 </tbody>
               </table>
@@ -249,8 +236,10 @@ export default function Customers() {
               page={page}
               totalPages={totalPages}
               totalElements={totalElements}
-              size={20}
+              size={pageSize}
               onPageChange={setPage}
+              pageSizeOptions={pageSizeOptions}
+              onPageSizeChange={handlePageSizeChange}
             />
           </>
         )}
@@ -261,7 +250,7 @@ export default function Customers() {
         onClose={() => setShowCreate(false)}
         onCreated={() => {
           setShowCreate(false);
-          dispatch(fetchCustomers({ page: 0 }));
+          dispatch(fetchCustomers({ page: 0, size: pageSize }));
         }}
       />
     </div>
@@ -271,10 +260,7 @@ export default function Customers() {
 function CustomerRow({ customer, onClick }: { customer: Customer; onClick: () => void }) {
   const rankInfo = rankColors[customer.memberRank] || rankColors.NONE;
   return (
-    <tr
-      onClick={onClick}
-      className="hover:bg-gray-50 transition-colors cursor-pointer"
-    >
+    <tr onClick={onClick} className="hover:bg-gray-50 transition-colors cursor-pointer">
       <td className="px-4 py-3">
         <div className="flex items-center gap-3">
           <Avatar name={customer.fullName} size="md" />
@@ -282,8 +268,8 @@ function CustomerRow({ customer, onClick }: { customer: Customer; onClick: () =>
             <p className="text-sm font-medium text-gray-900">{customer.fullName}</p>
             {customer.tags?.length > 0 && (
               <div className="flex gap-1 mt-0.5">
-                {customer.tags.slice(0, 2).map((tag, i) => (
-                  <span key={i} className="text-xs bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded">
+                {customer.tags.slice(0, 2).map((tag, index) => (
+                  <span key={index} className="text-xs bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded">
                     {tag}
                   </span>
                 ))}
@@ -303,24 +289,32 @@ function CustomerRow({ customer, onClick }: { customer: Customer; onClick: () =>
         <Badge variant={rankInfo.variant}>{rankInfo.label}</Badge>
       </td>
       <td className="px-4 py-3 text-right">
-        <span className="text-sm font-medium text-gray-900">
-          {formatCurrency(customer.lifetimeValue)}
-        </span>
+        <span className="text-sm font-medium text-gray-900">{formatCurrency(customer.lifetimeValue)}</span>
       </td>
       <td className="px-4 py-3">
-        <span className="text-sm text-gray-400">
-          {formatRelativeTime(customer.createdAt)}
-        </span>
+        <span className="text-sm text-gray-400">{formatRelativeTime(customer.createdAt)}</span>
       </td>
     </tr>
   );
 }
 
 function CreateCustomerModal({
-  open, onClose, onCreated,
-}: { open: boolean; onClose: () => void; onCreated: () => void }) {
+  open,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreated: () => void;
+}) {
   const dispatch = useAppDispatch();
-  const { register, handleSubmit, reset, setError, formState: { errors, isSubmitting } } = useForm();
+  const {
+    register,
+    handleSubmit,
+    reset,
+    setError,
+    formState: { errors, isSubmitting },
+  } = useForm();
 
   const onSubmit = async (data: Record<string, unknown>) => {
     const phone = typeof data.phone === 'string' ? data.phone.trim() : '';
@@ -335,7 +329,7 @@ function CreateCustomerModal({
           return;
         }
       } catch {
-        // Ignore precheck errors and let create endpoint validate.
+        // Let create endpoint validate if precheck fails.
       }
     }
 
@@ -351,7 +345,7 @@ function CreateCustomerModal({
           return;
         }
       } catch {
-        // Ignore precheck errors and let create endpoint validate.
+        // Let create endpoint validate if precheck fails.
       }
     }
 
@@ -380,49 +374,28 @@ function CreateCustomerModal({
       footer={
         <>
           <button onClick={onClose} className="btn-secondary">Cancel</button>
-          <button
-            form="create-customer-form"
-            type="submit"
-            disabled={isSubmitting}
-            className="btn-primary"
-          >
+          <button form="create-customer-form" type="submit" disabled={isSubmitting} className="btn-primary">
             {isSubmitting ? 'Creating...' : 'Create Customer'}
           </button>
         </>
       }
     >
-      <form
-        id="create-customer-form"
-        onSubmit={handleSubmit(onSubmit)}
-        className="space-y-4"
-      >
+      <form id="create-customer-form" onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <div className="grid grid-cols-2 gap-4">
           <div className="col-span-2">
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Full Name *
-            </label>
-            <input
-              {...register('fullName', { required: true })}
-              className="input-field"
-              placeholder="Nguyen Van A"
-            />
-            {errors.fullName && (
-              <p className="mt-1 text-xs text-red-600">Full name is required</p>
-            )}
+            <label className="block text-sm font-medium text-gray-700 mb-1">Full Name *</label>
+            <input {...register('fullName', { required: true })} className="input-field" placeholder="Nguyen Van A" />
+            {errors.fullName && <p className="mt-1 text-xs text-red-600">Full name is required</p>}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
             <input {...register('phone')} className="input-field" placeholder="0901234567" />
-            {errors.phone && (
-              <p className="mt-1 text-xs text-red-600">{String(errors.phone.message || 'Invalid phone')}</p>
-            )}
+            {errors.phone && <p className="mt-1 text-xs text-red-600">{String(errors.phone.message || 'Invalid phone')}</p>}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
             <input {...register('email')} type="email" className="input-field" placeholder="email@example.com" />
-            {errors.email && (
-              <p className="mt-1 text-xs text-red-600">{String(errors.email.message || 'Invalid email')}</p>
-            )}
+            {errors.email && <p className="mt-1 text-xs text-red-600">{String(errors.email.message || 'Invalid email')}</p>}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Gender</label>

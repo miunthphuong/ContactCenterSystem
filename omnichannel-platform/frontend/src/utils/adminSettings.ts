@@ -1,0 +1,74 @@
+const CUSTOMER_PAGE_SIZE_OPTIONS_KEY = 'settings.customerPageSizeOptions';
+const CUSTOMER_DEFAULT_PAGE_SIZE_KEY = 'settings.customerDefaultPageSize';
+
+const FALLBACK_CUSTOMER_PAGE_SIZE_OPTIONS = [5, 10, 20, 30, 40, 50];
+const FALLBACK_CUSTOMER_DEFAULT_PAGE_SIZE = 10;
+
+function sanitizePageSizeOptions(options: number[]) {
+  const sanitized = Array.from(
+    new Set(
+      options
+        .filter((value) => Number.isFinite(value))
+        .map((value) => Math.trunc(value))
+        .filter((value) => value > 0)
+    )
+  ).sort((a, b) => a - b);
+
+  return sanitized.length > 0 ? sanitized : FALLBACK_CUSTOMER_PAGE_SIZE_OPTIONS;
+}
+
+export function getCustomerPageSizeOptions() {
+  if (typeof window === 'undefined') return FALLBACK_CUSTOMER_PAGE_SIZE_OPTIONS;
+
+  const raw = window.localStorage.getItem(CUSTOMER_PAGE_SIZE_OPTIONS_KEY);
+  if (!raw) return FALLBACK_CUSTOMER_PAGE_SIZE_OPTIONS;
+
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return FALLBACK_CUSTOMER_PAGE_SIZE_OPTIONS;
+    return sanitizePageSizeOptions(parsed.map(Number));
+  } catch {
+    return FALLBACK_CUSTOMER_PAGE_SIZE_OPTIONS;
+  }
+}
+
+export function setCustomerPageSizeOptions(options: number[]) {
+  if (typeof window === 'undefined') return;
+  const sanitized = sanitizePageSizeOptions(options);
+  window.localStorage.setItem(CUSTOMER_PAGE_SIZE_OPTIONS_KEY, JSON.stringify(sanitized));
+
+  const currentDefault = getCustomerDefaultPageSize();
+  if (!sanitized.includes(currentDefault)) {
+    window.localStorage.setItem(CUSTOMER_DEFAULT_PAGE_SIZE_KEY, String(sanitized[0]));
+  }
+}
+
+export function getCustomerDefaultPageSize() {
+  const options = getCustomerPageSizeOptions();
+  if (typeof window === 'undefined') return FALLBACK_CUSTOMER_DEFAULT_PAGE_SIZE;
+
+  const raw = window.localStorage.getItem(CUSTOMER_DEFAULT_PAGE_SIZE_KEY);
+  const parsed = raw ? Number(raw) : FALLBACK_CUSTOMER_DEFAULT_PAGE_SIZE;
+  return options.includes(parsed) ? parsed : options[0];
+}
+
+export function setCustomerDefaultPageSize(size: number) {
+  if (typeof window === 'undefined') return;
+
+  const options = getCustomerPageSizeOptions();
+  const normalized = options.includes(size) ? size : options[0];
+  window.localStorage.setItem(CUSTOMER_DEFAULT_PAGE_SIZE_KEY, String(normalized));
+}
+
+export function parsePageSizeOptionsInput(input: string) {
+  return sanitizePageSizeOptions(
+    input
+      .split(',')
+      .map((part) => Number(part.trim()))
+      .filter((value) => !Number.isNaN(value))
+  );
+}
+
+export function formatPageSizeOptions(options: number[]) {
+  return sanitizePageSizeOptions(options).join(', ');
+}

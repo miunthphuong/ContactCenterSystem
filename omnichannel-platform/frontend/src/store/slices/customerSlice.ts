@@ -20,9 +20,9 @@ const initialState: CustomerState = {
 
 export const fetchCustomers = createAsyncThunk(
   'customers/fetchAll',
-  async ({ page = 0 }: { page?: number }, { rejectWithValue }) => {
+  async ({ page = 0, size = 10 }: { page?: number; size?: number }, { rejectWithValue }) => {
     try {
-      const res = await customerApi.getAll(page);
+      const res = await customerApi.getAll(page, size);
       return res.data.data;
     } catch (err: unknown) {
       const error = err as { response?: { data?: { message?: string } } };
@@ -46,9 +46,9 @@ export const fetchCustomerById = createAsyncThunk(
 
 export const searchCustomers = createAsyncThunk(
   'customers/search',
-  async ({ q, page = 0 }: { q: string; page?: number }, { rejectWithValue }) => {
+  async ({ q, page = 0, size = 10 }: { q: string; page?: number; size?: number }, { rejectWithValue }) => {
     try {
-      const res = await customerApi.search(q, page);
+      const res = await customerApi.search(q, page, size);
       return res.data.data;
     } catch (err: unknown) {
       const error = err as { response?: { data?: { message?: string } } };

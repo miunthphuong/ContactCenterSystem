@@ -10,6 +10,14 @@ import Modal from '../../components/common/Modal';
 import { useAppSelector } from '../../hooks';
 import { authApi, channelApi, chatbotApi } from '../../services/api';
 import { cn } from '../../utils/cn';
+import {
+  formatPageSizeOptions,
+  getCustomerDefaultPageSize,
+  getCustomerPageSizeOptions,
+  parsePageSizeOptionsInput,
+  setCustomerDefaultPageSize,
+  setCustomerPageSizeOptions,
+} from '../../utils/adminSettings';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
 
@@ -92,17 +100,34 @@ function SettingsSection({ title, description, children }: {
 }
 
 function GeneralSettings() {
-  const { register, handleSubmit, formState: { isSubmitting } } = useForm({
+  const { register, handleSubmit, watch, setValue, formState: { isSubmitting } } = useForm({
     defaultValues: {
       companyName: 'OmniCRM',
       supportEmail: 'support@omnichannel.com',
       timezone: 'Asia/Ho_Chi_Minh',
       language: 'vi',
+      customerPageSizeOptions: formatPageSizeOptions(getCustomerPageSizeOptions()),
+      customerDefaultPageSize: String(getCustomerDefaultPageSize()),
     },
   });
 
-  const onSubmit = async () => {
+  const pageSizeOptionsInput = watch('customerPageSizeOptions');
+  const parsedPageSizeOptions = parsePageSizeOptionsInput(pageSizeOptionsInput || '');
+
+  useEffect(() => {
+    const currentDefault = String(getCustomerDefaultPageSize());
+    if (!parsedPageSizeOptions.map(String).includes(watch('customerDefaultPageSize'))) {
+      setValue('customerDefaultPageSize', parsedPageSizeOptions.map(String).includes(currentDefault) ? currentDefault : String(parsedPageSizeOptions[0]));
+    }
+  }, [parsedPageSizeOptions, setValue, watch]);
+
+  const onSubmit = async (data: Record<string, string>) => {
     await new Promise((r) => setTimeout(r, 500));
+    const options = parsePageSizeOptionsInput(data.customerPageSizeOptions || '');
+    setCustomerPageSizeOptions(options);
+    setCustomerDefaultPageSize(Number(data.customerDefaultPageSize));
+    setValue('customerPageSizeOptions', formatPageSizeOptions(options));
+    setValue('customerDefaultPageSize', String(getCustomerDefaultPageSize()));
     toast.success('Settings saved');
   };
 
@@ -135,6 +160,32 @@ function GeneralSettings() {
                 <option value="en">English</option>
               </select>
             </div>
+          </div>
+        </div>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Customer List"
+        description="Configure the page size options shown on the Customers page for admins and agents."
+      >
+        <div className="space-y-4 max-w-xl">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Allowed page sizes</label>
+            <input
+              {...register('customerPageSizeOptions')}
+              className="input-field"
+              placeholder="5, 10, 20, 30, 40, 50"
+            />
+            <p className="mt-1 text-xs text-gray-500">Use comma-separated numbers. Example: 5, 10, 20, 30, 40, 50</p>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Default page size</label>
+            <select {...register('customerDefaultPageSize')} className="input-field max-w-xs">
+              {parsedPageSizeOptions.map((size) => (
+                <option key={size} value={String(size)}>{size} items</option>
+              ))}
+            </select>
+            <p className="mt-1 text-xs text-gray-500">The Customers page will use this value first, and users can still switch within the allowed list.</p>
           </div>
         </div>
       </SettingsSection>
