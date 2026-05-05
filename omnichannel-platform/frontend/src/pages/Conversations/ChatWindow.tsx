@@ -7,18 +7,20 @@ import toast from 'react-hot-toast';
 import { useAppDispatch, useAppSelector } from '../../hooks';
 import {
   fetchMessages,
+  fetchConversationById,
   sendMessage,
   updateConversationStatus,
 } from '../../store/slices/conversationSlice';
 import { useConversationSocket } from '../../hooks/useWebSocket';
-import { attachmentSettingsApi, conversationApi } from '../../services/api';
+import { attachmentSettingsApi, authApi, conversationApi } from '../../services/api';
 import Avatar from '../../components/common/Avatar';
 import StatusBadge from '../../components/common/StatusBadge';
 import ChannelIcon from '../../components/common/ChannelIcon';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
+import Modal from '../../components/common/Modal';
 import { formatTime, formatDate, formatFileSize } from '../../utils/format';
 import { cn } from '../../utils/cn';
-import { Message, SenderType, ChannelType } from '../../types';
+import { Message, SenderType, ChannelType, User } from '../../types';
 
 const DEFAULT_MAX_ATTACHMENT_SIZE_MB = 100;
 const DEFAULT_MAX_FILES_PER_UPLOAD = 10;
@@ -44,9 +46,17 @@ export default function ChatWindow() {
   const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number; activeIndex: number | null } | null>(null);
   const [fileProgress, setFileProgress] = useState<number[]>([]);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [showAssignModal, setShowAssignModal] = useState(false);
+  const [agents, setAgents] = useState<User[]>([]);
+  const [selectedAgentId, setSelectedAgentId] = useState('');
+  const [loadingAgents, setLoadingAgents] = useState(false);
+  const [assigning, setAssigning] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [showQuickActions, setShowQuickActions] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const quickActionsRef = useRef<HTMLDivElement>(null);
 
   useConversationSocket(activeConversation?.id);
 
@@ -79,7 +89,21 @@ export default function ChatWindow() {
     setInput('');
     setUploadProgress(null);
     setFileProgress([]);
+    setShowQuickActions(false);
   }, [activeConversation?.id]);
+
+  useEffect(() => {
+    if (!showQuickActions) return;
+
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (quickActionsRef.current && !quickActionsRef.current.contains(event.target as Node)) {
+        setShowQuickActions(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [showQuickActions]);
 
   const handleSend = async () => {
     if ((!input.trim() && attachments.length === 0) || !activeConversation?.id || sending) return;
@@ -241,8 +265,76 @@ export default function ChatWindow() {
   };
 
   const handleStatusChange = (status: string) => {
-    if (activeConversation?.id) {
-      dispatch(updateConversationStatus({ id: activeConversation.id, status }));
+    if (!activeConversation?.id || updatingStatus) return;
+
+    setUpdatingStatus(true);
+    dispatch(updateConversationStatus({ id: activeConversation.id, status }))
+      .then((result) => {
+        if (updateConversationStatus.rejected.match(result)) {
+          toast.error(typeof result.payload === 'string' ? result.payload : 'Failed to update status');
+          return;
+        }
+        toast.success(`Conversation marked as ${status}`);
+      })
+      .finally(() => setUpdatingStatus(false));
+  };
+
+  const handlePhoneClick = () => {
+    setShowQuickActions(false);
+    const phone = activeConversation?.customer?.phone?.trim();
+    if (!phone) {
+      toast.error('Customer phone number is missing');
+      return;
+    }
+
+    const telNumber = phone.replace(/\s+/g, '');
+    window.location.href = `tel:${telNumber}`;
+  };
+
+  const handleVideoClick = () => {
+    setShowQuickActions(false);
+    if (!activeConversation?.id) return;
+    const roomUrl = `https://meet.jit.si/omnichannel-${activeConversation.id}`;
+    window.open(roomUrl, '_blank', 'noopener,noreferrer');
+    toast.success('Video room opened in a new tab');
+  };
+
+  const handleOpenAssignModal = async () => {
+    setShowQuickActions(false);
+    setShowAssignModal(true);
+    setLoadingAgents(true);
+
+    try {
+      const response = await authApi.getUsers(0, 100);
+      const users = response.data?.data?.content || [];
+      const assignable = users.filter((user: User) =>
+        user.status === 'ACTIVE' && ['AGENT', 'SUPERVISOR', 'ADMIN', 'SUPER_ADMIN'].includes(user.role)
+      );
+      setAgents(assignable);
+      if (activeConversation?.assignedAgent?.id) {
+        setSelectedAgentId(activeConversation.assignedAgent.id);
+      } else if (assignable.length > 0) {
+        setSelectedAgentId(assignable[0].id);
+      }
+    } catch {
+      toast.error('Failed to load agents');
+    } finally {
+      setLoadingAgents(false);
+    }
+  };
+
+  const handleAssignAgent = async () => {
+    if (!activeConversation?.id || !selectedAgentId) return;
+    setAssigning(true);
+    try {
+      await conversationApi.assign(activeConversation.id, selectedAgentId);
+      await dispatch(fetchConversationById(activeConversation.id));
+      toast.success('Agent assigned successfully');
+      setShowAssignModal(false);
+    } catch {
+      toast.error('Failed to assign agent');
+    } finally {
+      setAssigning(false);
     }
   };
 
@@ -276,18 +368,34 @@ export default function ChatWindow() {
           </div>
         </div>
         <div className="flex items-center gap-1">
-          <button className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
+          <button
+            onClick={handlePhoneClick}
+            className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+            title="Call customer"
+            type="button"
+          >
             <Phone className="w-4 h-4" />
           </button>
-          <button className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
+          <button
+            onClick={handleVideoClick}
+            className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+            title="Start video call"
+            type="button"
+          >
             <Video className="w-4 h-4" />
           </button>
-          <button className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
+          <button
+            onClick={handleOpenAssignModal}
+            className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+            title="Assign agent"
+            type="button"
+          >
             <UserPlus className="w-4 h-4" />
           </button>
           {activeConversation.status !== 'RESOLVED' && (
             <button
               onClick={() => handleStatusChange('RESOLVED')}
+              disabled={updatingStatus}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 text-white text-xs font-medium rounded-lg hover:bg-green-700 transition-colors"
             >
               <CheckCircle className="w-3.5 h-3.5" />
@@ -297,15 +405,74 @@ export default function ChatWindow() {
           {activeConversation.status !== 'CLOSED' && (
             <button
               onClick={() => handleStatusChange('CLOSED')}
+              disabled={updatingStatus}
               className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
               title="Close"
             >
               <XCircle className="w-4 h-4" />
             </button>
           )}
-          <button className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
-            <MoreVertical className="w-4 h-4" />
-          </button>
+          <div className="relative" ref={quickActionsRef}>
+            <button
+              onClick={() => setShowQuickActions((prev) => !prev)}
+              className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+              title="More actions"
+              type="button"
+            >
+              <MoreVertical className="w-4 h-4" />
+            </button>
+            {showQuickActions && (
+              <div className="absolute right-0 top-full mt-2 w-48 rounded-xl border border-gray-200 bg-white shadow-lg z-30 p-1">
+                <button
+                  onClick={handleOpenAssignModal}
+                  className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-lg"
+                  type="button"
+                >
+                  Assign Agent
+                </button>
+                <button
+                  onClick={handlePhoneClick}
+                  className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-lg"
+                  type="button"
+                >
+                  Call Customer
+                </button>
+                <button
+                  onClick={handleVideoClick}
+                  className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-lg"
+                  type="button"
+                >
+                  Start Video Call
+                </button>
+                {activeConversation.status !== 'RESOLVED' && (
+                  <button
+                    onClick={() => {
+                      setShowQuickActions(false);
+                      handleStatusChange('RESOLVED');
+                    }}
+                    className="w-full text-left px-3 py-2 text-sm text-green-700 hover:bg-green-50 rounded-lg"
+                    type="button"
+                    disabled={updatingStatus}
+                  >
+                    Mark as Resolved
+                  </button>
+                )}
+                {activeConversation.status !== 'CLOSED' && (
+                  <button
+                    onClick={() => {
+                      setShowQuickActions(false);
+                      handleStatusChange('CLOSED');
+                    }}
+                    className="w-full text-left px-3 py-2 text-sm text-red-700 hover:bg-red-50 rounded-lg"
+                    type="button"
+                    disabled={updatingStatus}
+                  >
+                    Close Conversation
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -463,6 +630,55 @@ export default function ChatWindow() {
           Press Enter to send • Shift+Enter for new line • Drag & drop supported • Max {maxFilesPerUpload} files, {maxFileSizeMb} MB each
         </p>
       </div>
+
+      <Modal
+        open={showAssignModal}
+        onClose={() => setShowAssignModal(false)}
+        title="Assign Conversation"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setShowAssignModal(false)}
+              className="btn-secondary"
+              disabled={assigning}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={handleAssignAgent}
+              className="btn-primary"
+              disabled={assigning || !selectedAgentId}
+            >
+              {assigning ? 'Assigning...' : 'Assign'}
+            </button>
+          </>
+        }
+      >
+        {loadingAgents ? (
+          <div className="py-4 flex justify-center">
+            <LoadingSpinner />
+          </div>
+        ) : agents.length === 0 ? (
+          <p className="text-sm text-gray-500">No active agents available.</p>
+        ) : (
+          <div className="space-y-2">
+            <label className="block text-sm font-medium text-gray-700">Select agent</label>
+            <select
+              value={selectedAgentId}
+              onChange={(e) => setSelectedAgentId(e.target.value)}
+              className="input-field"
+            >
+              {agents.map((agent) => (
+                <option key={agent.id} value={agent.id}>
+                  {agent.fullName} ({agent.role})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

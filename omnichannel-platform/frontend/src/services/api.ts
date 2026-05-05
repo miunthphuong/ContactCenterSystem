@@ -105,7 +105,7 @@ export const conversationApi = {
   assign: (id: string, agentId: string) =>
     api.put(`/conversations/${id}/assign`, { agentId }),
   updateStatus: (id: string, status: string) =>
-    api.put(`/conversations/${id}/status`, { status }),
+    api.put(`/conversations/${id}/status`, null, { params: { status } }),
   markAsRead: (id: string) => api.put(`/conversations/${id}/messages/read`),
   getStats: () => api.get('/conversations/stats'),
 };
