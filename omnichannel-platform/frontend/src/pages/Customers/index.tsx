@@ -118,6 +118,158 @@ export default function Customers() {
     setShowFilterPanel(false);
   };
 
+  const handleExport = async () => {
+    if (filteredCustomers.length === 0) {
+      toast.error('No customers to export');
+      return;
+    }
+
+    try {
+      const ExcelJS = (await import('exceljs')).default;
+      const workbook = new ExcelJS.Workbook();
+      workbook.creator = 'Omnichannel Platform';
+      workbook.created = new Date();
+
+      const worksheet = workbook.addWorksheet('Customers', {
+        views: [{ state: 'frozen', ySplit: 4 }],
+      });
+
+      worksheet.columns = [
+        { header: 'ID', key: 'id', width: 38 },
+        { header: 'Full Name', key: 'fullName', width: 24 },
+        { header: 'Phone', key: 'phone', width: 16 },
+        { header: 'Email', key: 'email', width: 28 },
+        { header: 'Stage', key: 'stage', width: 14 },
+        { header: 'Member Rank', key: 'memberRank', width: 14 },
+        { header: 'Total Points', key: 'totalPoints', width: 14 },
+        { header: 'Lifetime Value', key: 'lifetimeValue', width: 16 },
+        { header: 'City', key: 'city', width: 16 },
+        { header: 'Country', key: 'country', width: 14 },
+        { header: 'Created At', key: 'createdAt', width: 22 },
+        { header: 'Updated At', key: 'updatedAt', width: 22 },
+      ];
+
+      worksheet.mergeCells('A1:L1');
+      const titleCell = worksheet.getCell('A1');
+      titleCell.value = 'CUSTOMERS EXPORT';
+      titleCell.font = { name: 'Calibri', size: 16, bold: true, color: { argb: 'FFFFFFFF' } };
+      titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+      titleCell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FF1E40AF' },
+      };
+      worksheet.getRow(1).height = 28;
+
+      worksheet.mergeCells('A2:L2');
+      const filters = [
+        query.trim() ? `Search: ${query.trim()}` : null,
+        stageFilter ? `Stage: ${stageFilter}` : null,
+        rankFilter ? `Rank: ${rankFilter}` : null,
+      ].filter(Boolean).join(' | ') || 'No filters';
+      worksheet.getCell('A2').value = `Generated: ${new Date().toLocaleString()} | ${filters}`;
+      worksheet.getCell('A2').font = { name: 'Calibri', size: 11, color: { argb: 'FF475569' } };
+      worksheet.getCell('A2').alignment = { horizontal: 'left', vertical: 'middle' };
+      worksheet.getRow(2).height = 20;
+
+      const headerRow = worksheet.getRow(4);
+      headerRow.values = [
+        '',
+        'ID',
+        'Full Name',
+        'Phone',
+        'Email',
+        'Stage',
+        'Member Rank',
+        'Total Points',
+        'Lifetime Value',
+        'City',
+        'Country',
+        'Created At',
+        'Updated At',
+      ];
+      headerRow.height = 22;
+      headerRow.eachCell((cell) => {
+        cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        cell.fill = {
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: 'FF0F766E' },
+        };
+        cell.border = {
+          top: { style: 'thin', color: { argb: 'FF0B5E58' } },
+          left: { style: 'thin', color: { argb: 'FF0B5E58' } },
+          bottom: { style: 'thin', color: { argb: 'FF0B5E58' } },
+          right: { style: 'thin', color: { argb: 'FF0B5E58' } },
+        };
+      });
+
+      filteredCustomers.forEach((customer, index) => {
+        const row = worksheet.addRow({
+          id: customer.id,
+          fullName: customer.fullName,
+          phone: customer.phone || '',
+          email: customer.email || '',
+          stage: customer.stage,
+          memberRank: customer.memberRank,
+          totalPoints: customer.totalPoints,
+          lifetimeValue: customer.lifetimeValue,
+          city: customer.city || '',
+          country: customer.country || '',
+          createdAt: customer.createdAt ? new Date(customer.createdAt) : null,
+          updatedAt: customer.updatedAt ? new Date(customer.updatedAt) : null,
+        });
+
+        row.eachCell((cell) => {
+          cell.font = { name: 'Calibri', size: 11, color: { argb: 'FF1F2937' } };
+          cell.alignment = { vertical: 'middle', horizontal: 'left' };
+          cell.border = {
+            top: { style: 'thin', color: { argb: 'FFE5E7EB' } },
+            left: { style: 'thin', color: { argb: 'FFE5E7EB' } },
+            bottom: { style: 'thin', color: { argb: 'FFE5E7EB' } },
+            right: { style: 'thin', color: { argb: 'FFE5E7EB' } },
+          };
+          if (index % 2 === 1) {
+            cell.fill = {
+              type: 'pattern',
+              pattern: 'solid',
+              fgColor: { argb: 'FFF8FAFC' },
+            };
+          }
+        });
+      });
+
+      worksheet.getColumn('totalPoints').numFmt = '#,##0';
+      worksheet.getColumn('lifetimeValue').numFmt = '#,##0.00';
+      worksheet.getColumn('createdAt').numFmt = 'yyyy-mm-dd hh:mm:ss';
+      worksheet.getColumn('updatedAt').numFmt = 'yyyy-mm-dd hh:mm:ss';
+      worksheet.autoFilter = {
+        from: 'A4',
+        to: 'L4',
+      };
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+
+      link.href = url;
+      link.setAttribute('download', `customers-${timestamp}.xlsx`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+
+      toast.success(`Exported ${filteredCustomers.length} customer(s)`);
+    } catch {
+      toast.error('Failed to export Excel file');
+    }
+  };
+
   return (
     <div className="p-6 space-y-4">
       <div className="flex items-center justify-between">
@@ -126,7 +278,11 @@ export default function Customers() {
           <p className="text-sm text-gray-500 mt-0.5">{totalElements.toLocaleString()} total customers</p>
         </div>
         <div className="flex gap-2">
-          <button className="btn-secondary flex items-center gap-2">
+          <button
+            onClick={handleExport}
+            disabled={loading || filteredCustomers.length === 0}
+            className="btn-secondary flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
             <Download className="w-4 h-4" /> Export
           </button>
           <button onClick={() => setShowCreate(true)} className="btn-primary flex items-center gap-2">
