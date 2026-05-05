@@ -23,6 +23,7 @@ const STATUS_FILTERS: { label: string; value: string }[] = [
   { label: 'In Progress', value: 'IN_PROGRESS' },
   { label: 'Pending', value: 'PENDING' },
   { label: 'Resolved', value: 'RESOLVED' },
+  { label: 'Closed', value: 'CLOSED' },
 ];
 
 const CHANNEL_OPTIONS: { label: string; value: string }[] = [

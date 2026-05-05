@@ -57,6 +57,7 @@ export default function ChatWindow() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const quickActionsRef = useRef<HTMLDivElement>(null);
+  const isClosedConversation = activeConversation?.status === 'CLOSED';
 
   useConversationSocket(activeConversation?.id);
 
@@ -105,7 +106,21 @@ export default function ChatWindow() {
     return () => document.removeEventListener('mousedown', handleOutsideClick);
   }, [showQuickActions]);
 
+  useEffect(() => {
+    if (!isClosedConversation) return;
+    setShowQuickActions(false);
+    setShowAssignModal(false);
+    setAttachments([]);
+    setUploadProgress(null);
+    setFileProgress([]);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  }, [isClosedConversation]);
+
   const handleSend = async () => {
+    if (isClosedConversation) {
+      toast.error('Closed conversation is view-only');
+      return;
+    }
     if ((!input.trim() && attachments.length === 0) || !activeConversation?.id || sending) return;
 
     setSending(true);
@@ -189,11 +204,13 @@ export default function ChatWindow() {
   };
 
   const handleAttachmentClick = () => {
+    if (isClosedConversation) return;
     if (sending) return;
     fileInputRef.current?.click();
   };
 
   const applySelectedFiles = (files: File[]) => {
+    if (isClosedConversation) return;
     if (files.length === 0) return;
 
     if (files.length > maxFilesPerUpload) {
@@ -222,11 +239,13 @@ export default function ChatWindow() {
   };
 
   const handleAttachmentChange = (event: ChangeEvent<HTMLInputElement>) => {
+    if (isClosedConversation) return;
     applySelectedFiles(Array.from(event.target.files || []));
   };
 
   const handleDragOver = (event: React.DragEvent<HTMLDivElement>) => {
     event.preventDefault();
+    if (isClosedConversation) return;
     if (sending) return;
     setIsDragOver(true);
   };
@@ -240,6 +259,7 @@ export default function ChatWindow() {
   const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setIsDragOver(false);
+    if (isClosedConversation) return;
     if (sending) return;
     applySelectedFiles(Array.from(event.dataTransfer.files || []));
   };
@@ -258,6 +278,7 @@ export default function ChatWindow() {
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (isClosedConversation) return;
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSend();
@@ -265,6 +286,7 @@ export default function ChatWindow() {
   };
 
   const handleStatusChange = (status: string) => {
+    if (isClosedConversation) return;
     if (!activeConversation?.id || updatingStatus) return;
 
     setUpdatingStatus(true);
@@ -280,6 +302,7 @@ export default function ChatWindow() {
   };
 
   const handlePhoneClick = () => {
+    if (isClosedConversation) return;
     setShowQuickActions(false);
     const phone = activeConversation?.customer?.phone?.trim();
     if (!phone) {
@@ -292,6 +315,7 @@ export default function ChatWindow() {
   };
 
   const handleVideoClick = () => {
+    if (isClosedConversation) return;
     setShowQuickActions(false);
     if (!activeConversation?.id) return;
     const roomUrl = `https://meet.jit.si/omnichannel-${activeConversation.id}`;
@@ -300,6 +324,7 @@ export default function ChatWindow() {
   };
 
   const handleOpenAssignModal = async () => {
+    if (isClosedConversation) return;
     setShowQuickActions(false);
     setShowAssignModal(true);
     setLoadingAgents(true);
@@ -324,6 +349,7 @@ export default function ChatWindow() {
   };
 
   const handleAssignAgent = async () => {
+    if (isClosedConversation) return;
     if (!activeConversation?.id || !selectedAgentId) return;
     setAssigning(true);
     try {
@@ -367,113 +393,119 @@ export default function ChatWindow() {
             )}
           </div>
         </div>
-        <div className="flex items-center gap-1">
-          <button
-            onClick={handlePhoneClick}
-            className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-            title="Call customer"
-            type="button"
-          >
-            <Phone className="w-4 h-4" />
-          </button>
-          <button
-            onClick={handleVideoClick}
-            className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-            title="Start video call"
-            type="button"
-          >
-            <Video className="w-4 h-4" />
-          </button>
-          <button
-            onClick={handleOpenAssignModal}
-            className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-            title="Assign agent"
-            type="button"
-          >
-            <UserPlus className="w-4 h-4" />
-          </button>
-          {activeConversation.status !== 'RESOLVED' && (
+        {isClosedConversation ? (
+          <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-500">
+            Read-only
+          </span>
+        ) : (
+          <div className="flex items-center gap-1">
             <button
-              onClick={() => handleStatusChange('RESOLVED')}
-              disabled={updatingStatus}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 text-white text-xs font-medium rounded-lg hover:bg-green-700 transition-colors"
-            >
-              <CheckCircle className="w-3.5 h-3.5" />
-              Resolve
-            </button>
-          )}
-          {activeConversation.status !== 'CLOSED' && (
-            <button
-              onClick={() => handleStatusChange('CLOSED')}
-              disabled={updatingStatus}
-              className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
-              title="Close"
-            >
-              <XCircle className="w-4 h-4" />
-            </button>
-          )}
-          <div className="relative" ref={quickActionsRef}>
-            <button
-              onClick={() => setShowQuickActions((prev) => !prev)}
+              onClick={handlePhoneClick}
               className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-              title="More actions"
+              title="Call customer"
               type="button"
             >
-              <MoreVertical className="w-4 h-4" />
+              <Phone className="w-4 h-4" />
             </button>
-            {showQuickActions && (
-              <div className="absolute right-0 top-full mt-2 w-48 rounded-xl border border-gray-200 bg-white shadow-lg z-30 p-1">
-                <button
-                  onClick={handleOpenAssignModal}
-                  className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-lg"
-                  type="button"
-                >
-                  Assign Agent
-                </button>
-                <button
-                  onClick={handlePhoneClick}
-                  className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-lg"
-                  type="button"
-                >
-                  Call Customer
-                </button>
-                <button
-                  onClick={handleVideoClick}
-                  className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-lg"
-                  type="button"
-                >
-                  Start Video Call
-                </button>
-                {activeConversation.status !== 'RESOLVED' && (
-                  <button
-                    onClick={() => {
-                      setShowQuickActions(false);
-                      handleStatusChange('RESOLVED');
-                    }}
-                    className="w-full text-left px-3 py-2 text-sm text-green-700 hover:bg-green-50 rounded-lg"
-                    type="button"
-                    disabled={updatingStatus}
-                  >
-                    Mark as Resolved
-                  </button>
-                )}
-                {activeConversation.status !== 'CLOSED' && (
-                  <button
-                    onClick={() => {
-                      setShowQuickActions(false);
-                      handleStatusChange('CLOSED');
-                    }}
-                    className="w-full text-left px-3 py-2 text-sm text-red-700 hover:bg-red-50 rounded-lg"
-                    type="button"
-                    disabled={updatingStatus}
-                  >
-                    Close Conversation
-                  </button>
-                )}
-              </div>
+            <button
+              onClick={handleVideoClick}
+              className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+              title="Start video call"
+              type="button"
+            >
+              <Video className="w-4 h-4" />
+            </button>
+            <button
+              onClick={handleOpenAssignModal}
+              className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+              title="Assign agent"
+              type="button"
+            >
+              <UserPlus className="w-4 h-4" />
+            </button>
+            {activeConversation.status !== 'RESOLVED' && (
+              <button
+                onClick={() => handleStatusChange('RESOLVED')}
+                disabled={updatingStatus}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 text-white text-xs font-medium rounded-lg hover:bg-green-700 transition-colors"
+              >
+                <CheckCircle className="w-3.5 h-3.5" />
+                Resolve
+              </button>
             )}
+            {activeConversation.status !== 'CLOSED' && (
+              <button
+                onClick={() => handleStatusChange('CLOSED')}
+                disabled={updatingStatus}
+                className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                title="Close"
+              >
+                <XCircle className="w-4 h-4" />
+              </button>
+            )}
+            <div className="relative" ref={quickActionsRef}>
+              <button
+                onClick={() => setShowQuickActions((prev) => !prev)}
+                className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                title="More actions"
+                type="button"
+              >
+                <MoreVertical className="w-4 h-4" />
+              </button>
+              {showQuickActions && (
+                <div className="absolute right-0 top-full mt-2 w-48 rounded-xl border border-gray-200 bg-white shadow-lg z-30 p-1">
+                  <button
+                    onClick={handleOpenAssignModal}
+                    className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-lg"
+                    type="button"
+                  >
+                    Assign Agent
+                  </button>
+                  <button
+                    onClick={handlePhoneClick}
+                    className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-lg"
+                    type="button"
+                  >
+                    Call Customer
+                  </button>
+                  <button
+                    onClick={handleVideoClick}
+                    className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 rounded-lg"
+                    type="button"
+                  >
+                    Start Video Call
+                  </button>
+                  {activeConversation.status !== 'RESOLVED' && (
+                    <button
+                      onClick={() => {
+                        setShowQuickActions(false);
+                        handleStatusChange('RESOLVED');
+                      }}
+                      className="w-full text-left px-3 py-2 text-sm text-green-700 hover:bg-green-50 rounded-lg"
+                      type="button"
+                      disabled={updatingStatus}
+                    >
+                      Mark as Resolved
+                    </button>
+                  )}
+                  {activeConversation.status !== 'CLOSED' && (
+                    <button
+                      onClick={() => {
+                        setShowQuickActions(false);
+                        handleStatusChange('CLOSED');
+                      }}
+                      className="w-full text-left px-3 py-2 text-sm text-red-700 hover:bg-red-50 rounded-lg"
+                      type="button"
+                      disabled={updatingStatus}
+                    >
+                      Close Conversation
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Messages */}
@@ -558,7 +590,7 @@ export default function ChatWindow() {
                   className="rounded-lg p-1 text-blue-700 hover:bg-blue-100 transition-colors"
                   title="Remove attachment"
                   type="button"
-                  disabled={!!uploadProgress}
+                  disabled={!!uploadProgress || isClosedConversation}
                 >
                   <XCircle className="w-4 h-4" />
                 </button>
@@ -593,9 +625,15 @@ export default function ChatWindow() {
         >
           <button
             onClick={handleAttachmentClick}
-            className="p-2 text-gray-400 hover:text-gray-600 flex-shrink-0 transition-colors"
+            className={cn(
+              'p-2 flex-shrink-0 transition-colors',
+              isClosedConversation
+                ? 'text-gray-300 cursor-not-allowed'
+                : 'text-gray-400 hover:text-gray-600'
+            )}
             title="Attach file"
             type="button"
+            disabled={isClosedConversation}
           >
             <Paperclip className="w-5 h-5" />
           </button>
@@ -604,17 +642,18 @@ export default function ChatWindow() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Type a message... (Enter to send, Shift+Enter for new line)"
+            placeholder={isClosedConversation ? 'Conversation closed - view only' : 'Type a message... (Enter to send, Shift+Enter for new line)'}
             rows={1}
             className="flex-1 resize-none text-sm bg-transparent outline-none max-h-32 text-gray-800 placeholder-gray-400"
             style={{ minHeight: '36px' }}
+            disabled={isClosedConversation}
           />
           <button
             onClick={handleSend}
-            disabled={(!input.trim() && attachments.length === 0) || sending}
+            disabled={isClosedConversation || (!input.trim() && attachments.length === 0) || sending}
             className={cn(
               'p-2 rounded-lg flex-shrink-0 transition-all',
-              (input.trim() || attachments.length > 0) && !sending
+              (input.trim() || attachments.length > 0) && !sending && !isClosedConversation
                 ? 'bg-blue-600 text-white hover:bg-blue-700'
                 : 'bg-gray-200 text-gray-400 cursor-not-allowed'
             )}
@@ -627,7 +666,9 @@ export default function ChatWindow() {
           </button>
         </div>
         <p className="text-xs text-gray-400 mt-1.5 ml-2">
-          Press Enter to send • Shift+Enter for new line • Drag & drop supported • Max {maxFilesPerUpload} files, {maxFileSizeMb} MB each
+          {isClosedConversation
+            ? 'This conversation is closed. You can only view messages.'
+            : `Press Enter to send • Shift+Enter for new line • Drag & drop supported • Max ${maxFilesPerUpload} files, ${maxFileSizeMb} MB each`}
         </p>
       </div>
 
