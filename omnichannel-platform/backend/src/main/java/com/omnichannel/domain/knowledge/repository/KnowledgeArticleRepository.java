@@ -22,13 +22,27 @@ public interface KnowledgeArticleRepository extends JpaRepository<KnowledgeArtic
 
     Page<KnowledgeArticle> findByCategoryIdAndDeletedFalse(UUID categoryId, Pageable pageable);
 
+    @Query("SELECT a FROM KnowledgeArticle a WHERE a.deleted = false " +
+        "AND (:status IS NULL OR a.status = :status) " +
+        "AND (:categoryId IS NULL OR a.category.id = :categoryId)")
+    Page<KnowledgeArticle> findAllByFilters(@Param("status") ArticleStatus status,
+                        @Param("categoryId") UUID categoryId,
+                        Pageable pageable);
+
     Optional<KnowledgeArticle> findBySlugAndDeletedFalse(String slug);
 
+    long countByCategoryIdAndDeletedFalse(UUID categoryId);
+
     @Query("SELECT a FROM KnowledgeArticle a WHERE a.deleted = false AND (" +
-            "LOWER(a.title) LIKE LOWER(CONCAT('%', :q, '%')) OR " +
-            "LOWER(a.content) LIKE LOWER(CONCAT('%', :q, '%')) OR " +
-            "LOWER(a.summary) LIKE LOWER(CONCAT('%', :q, '%')))")
-    Page<KnowledgeArticle> searchByQuery(@Param("q") String q, Pageable pageable);
+        "LOWER(a.title) LIKE LOWER(CONCAT('%', :q, '%')) OR " +
+        "LOWER(a.content) LIKE LOWER(CONCAT('%', :q, '%')) OR " +
+        "LOWER(a.summary) LIKE LOWER(CONCAT('%', :q, '%'))) " +
+        "AND (:status IS NULL OR a.status = :status) " +
+        "AND (:categoryId IS NULL OR a.category.id = :categoryId)")
+    Page<KnowledgeArticle> searchByQuery(@Param("q") String q,
+                     @Param("status") ArticleStatus status,
+                     @Param("categoryId") UUID categoryId,
+                     Pageable pageable);
 
     List<KnowledgeArticle> findByStatusAndDeletedFalseOrderByViewCountDesc(ArticleStatus status, Pageable pageable);
 }

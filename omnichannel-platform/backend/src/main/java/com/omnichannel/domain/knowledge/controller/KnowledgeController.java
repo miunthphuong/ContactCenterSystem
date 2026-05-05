@@ -3,6 +3,7 @@ package com.omnichannel.domain.knowledge.controller;
 import com.omnichannel.domain.knowledge.dto.ArticleDto;
 import com.omnichannel.domain.knowledge.dto.CategoryDto;
 import com.omnichannel.domain.knowledge.dto.CreateArticleRequest;
+import com.omnichannel.domain.knowledge.entity.ArticleStatus;
 import com.omnichannel.domain.knowledge.service.KnowledgeService;
 import com.omnichannel.shared.dto.ApiResponse;
 import com.omnichannel.shared.dto.PageResponse;
@@ -27,8 +28,11 @@ public class KnowledgeController {
     // ---- Articles ----
 
     @GetMapping("/articles")
-    public ResponseEntity<ApiResponse<PageResponse<ArticleDto>>> getAllArticles(Pageable pageable) {
-        return ResponseEntity.ok(ApiResponse.ok(knowledgeService.getAllArticles(pageable)));
+    public ResponseEntity<ApiResponse<PageResponse<ArticleDto>>> getAllArticles(
+            @RequestParam(required = false) ArticleStatus status,
+            @RequestParam(required = false) UUID categoryId,
+            Pageable pageable) {
+        return ResponseEntity.ok(ApiResponse.ok(knowledgeService.getAllArticles(status, categoryId, pageable)));
     }
 
     @GetMapping("/articles/{id}")
@@ -39,8 +43,11 @@ public class KnowledgeController {
 
     @GetMapping("/articles/search")
     public ResponseEntity<ApiResponse<PageResponse<ArticleDto>>> searchArticles(
-            @RequestParam String q, Pageable pageable) {
-        return ResponseEntity.ok(ApiResponse.ok(knowledgeService.searchArticles(q, pageable)));
+            @RequestParam String q,
+            @RequestParam(required = false) ArticleStatus status,
+            @RequestParam(required = false) UUID categoryId,
+            Pageable pageable) {
+        return ResponseEntity.ok(ApiResponse.ok(knowledgeService.searchArticles(q, status, categoryId, pageable)));
     }
 
     @PostMapping("/articles")

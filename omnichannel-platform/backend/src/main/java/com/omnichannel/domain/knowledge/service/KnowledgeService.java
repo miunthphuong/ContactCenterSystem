@@ -38,8 +38,9 @@ public class KnowledgeService {
     // ---- Articles ----
 
     @Transactional(readOnly = true)
-    public PageResponse<ArticleDto> getAllArticles(Pageable pageable) {
-        Page<ArticleDto> page = articleRepository.findAllByDeletedFalse(pageable).map(this::mapArticleToDto);
+    public PageResponse<ArticleDto> getAllArticles(ArticleStatus status, UUID categoryId, Pageable pageable) {
+        Page<ArticleDto> page = articleRepository.findAllByFilters(status, categoryId, pageable)
+                .map(this::mapArticleToDto);
         return PageResponse.from(page);
     }
 
@@ -52,8 +53,9 @@ public class KnowledgeService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<ArticleDto> searchArticles(String q, Pageable pageable) {
-        Page<ArticleDto> page = articleRepository.searchByQuery(q, pageable).map(this::mapArticleToDto);
+    public PageResponse<ArticleDto> searchArticles(String q, ArticleStatus status, UUID categoryId, Pageable pageable) {
+        Page<ArticleDto> page = articleRepository.searchByQuery(q, status, categoryId, pageable)
+                .map(this::mapArticleToDto);
         return PageResponse.from(page);
     }
 
@@ -194,6 +196,7 @@ public class KnowledgeService {
 
     private CategoryDto mapCategoryToDto(KnowledgeCategory c) {
         return new CategoryDto(c.getId(), c.getName(), c.getSlug(), c.getDescription(),
-                c.getParentId(), c.getSortOrder(), c.getCreatedAt());
+                c.getParentId(), c.getSortOrder(), c.getCreatedAt(),
+                articleRepository.countByCategoryIdAndDeletedFalse(c.getId()));
     }
 }

@@ -20,12 +20,23 @@ const STATUS_VARIANTS: Record<string, 'success' | 'warning' | 'gray'> = {
   ARCHIVED: 'gray',
 };
 
+function normalizeArticle(article: KnowledgeArticle): KnowledgeArticle {
+  const summary = article.summary ?? article.excerpt;
+
+  return {
+    ...article,
+    summary,
+    excerpt: summary,
+  };
+}
+
 export default function Knowledge() {
   const [categories, setCategories] = useState<KnowledgeCategory[]>([]);
   const [articles, setArticles] = useState<KnowledgeArticle[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<KnowledgeCategory | null>(null);
   const [selectedArticle, setSelectedArticle] = useState<KnowledgeArticle | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'DRAFT' | 'PUBLISHED' | 'ARCHIVED'>('ALL');
   const [loading, setLoading] = useState(true);
   const [showCreateCategory, setShowCreateCategory] = useState(false);
   const [showCreateArticle, setShowCreateArticle] = useState(false);
@@ -43,10 +54,25 @@ export default function Knowledge() {
 
   const loadArticles = async (categoryId?: string) => {
     try {
-      const res = await knowledgeApi.getArticles({ categoryId, page: 0, size: 50 }).catch(() => ({ data: { data: { content: [] } } }));
-      setArticles(res.data.data?.content || []);
+      const res = await knowledgeApi.getArticles({
+        categoryId,
+        status: statusFilter === 'ALL' ? undefined : statusFilter,
+        page: 0,
+        size: 50,
+      }).catch(() => ({ data: { data: { content: [] } } }));
+      setArticles((res.data.data?.content || []).map(normalizeArticle));
     } catch {
       setArticles([]);
+    }
+  };
+
+  const fetchArticleDetail = async (articleId: string, fallback?: KnowledgeArticle) => {
+    try {
+      const res = await knowledgeApi.getArticle(articleId);
+      setSelectedArticle(normalizeArticle(res.data.data));
+    } catch {
+      setSelectedArticle(fallback ? normalizeArticle(fallback) : null);
+      toast.error('Failed to load article details');
     }
   };
 
@@ -54,14 +80,27 @@ export default function Knowledge() {
 
   useEffect(() => {
     if (searchQuery) {
-      knowledgeApi.search(searchQuery).then((res) => {
-        setArticles(res.data.data?.content || []);
-        setSelectedCategory(null);
+      knowledgeApi.getArticles({
+        categoryId: selectedCategory?.id,
+        status: statusFilter === 'ALL' ? undefined : statusFilter,
+        page: 0,
+        size: 50,
+      }).then((res) => {
+        const normalized = (res.data.data?.content || []).map(normalizeArticle);
+        const query = searchQuery.trim().toLowerCase();
+
+        setArticles(normalized.filter((article: KnowledgeArticle) => {
+          const haystack = [article.title, article.summary, article.content, article.category?.name]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          return haystack.includes(query);
+        }));
       }).catch(() => setArticles([]));
     } else {
       loadArticles(selectedCategory?.id);
     }
-  }, [searchQuery, selectedCategory]);
+  }, [searchQuery, selectedCategory, statusFilter]);
 
   const handleSelectCategory = (cat: KnowledgeCategory) => {
     setSelectedCategory(cat);
@@ -87,20 +126,30 @@ export default function Knowledge() {
       toast.success('Article published');
       loadArticles(selectedCategory?.id);
       if (selectedArticle?.id === id) {
-        setSelectedArticle((prev) => prev ? { ...prev, status: 'PUBLISHED' } : null);
+        fetchArticleDetail(id, selectedArticle);
       }
     } catch {
       toast.error('Failed to publish article');
     }
   };
 
-  const filteredArticles = searchQuery
-    ? articles
-    : articles.filter((a) => !selectedCategory || a.categoryId === selectedCategory.id);
+  const handleArchive = async (id: string) => {
+    try {
+      await knowledgeApi.archiveArticle(id);
+      toast.success('Article archived');
+      loadArticles(selectedCategory?.id);
+      if (selectedArticle?.id === id) {
+        fetchArticleDetail(id, selectedArticle);
+      }
+    } catch {
+      toast.error('Failed to archive article');
+    }
+  };
+
+  const filteredArticles = articles;
 
   return (
     <div className="p-6 h-full flex flex-col space-y-4">
-      {/* Header */}
       <div className="flex items-center justify-between flex-shrink-0">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Knowledge Base</h1>
@@ -116,20 +165,32 @@ export default function Knowledge() {
         </div>
       </div>
 
-      {/* Search */}
-      <div className="relative flex-shrink-0">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-        <input
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search articles..."
-          className="w-full max-w-md input-field pl-10"
-        />
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between flex-shrink-0">
+        <div className="relative w-full max-w-md">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+          <input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search articles..."
+            className="w-full input-field pl-10"
+          />
+        </div>
+        <select
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value as 'ALL' | 'DRAFT' | 'PUBLISHED' | 'ARCHIVED');
+            setSelectedArticle(null);
+          }}
+          className="input-field w-full md:w-48"
+        >
+          <option value="ALL">All statuses</option>
+          <option value="DRAFT">Draft</option>
+          <option value="PUBLISHED">Published</option>
+          <option value="ARCHIVED">Archived</option>
+        </select>
       </div>
 
-      {/* Three-pane layout */}
       <div className="flex gap-4 flex-1 min-h-0">
-        {/* Categories Pane */}
         <div className="w-56 flex-shrink-0 bg-white rounded-xl border border-gray-100 shadow-sm overflow-y-auto">
           <div className="p-3 border-b border-gray-100">
             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Categories</p>
@@ -141,7 +202,11 @@ export default function Knowledge() {
           ) : (
             <div className="p-2 space-y-0.5">
               <button
-                onClick={() => { setSelectedCategory(null); setSelectedArticle(null); }}
+                onClick={() => {
+                  setSelectedCategory(null);
+                  setSelectedArticle(null);
+                  setEditingArticle(false);
+                }}
                 className={cn(
                   'w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-sm transition-colors text-left',
                   !selectedCategory ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-600 hover:bg-gray-50'
@@ -162,7 +227,6 @@ export default function Knowledge() {
           )}
         </div>
 
-        {/* Articles List Pane */}
         <div className="w-72 flex-shrink-0 bg-white rounded-xl border border-gray-100 shadow-sm overflow-y-auto">
           <div className="p-3 border-b border-gray-100 flex items-center justify-between">
             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
@@ -180,7 +244,10 @@ export default function Knowledge() {
               {filteredArticles.map((article) => (
                 <button
                   key={article.id}
-                  onClick={() => { setSelectedArticle(article); setEditingArticle(false); }}
+                  onClick={() => {
+                    setEditingArticle(false);
+                    fetchArticleDetail(article.id, article);
+                  }}
                   className={cn(
                     'w-full text-left px-3 py-2.5 rounded-lg transition-colors',
                     selectedArticle?.id === article.id ? 'bg-blue-50' : 'hover:bg-gray-50'
@@ -199,7 +266,6 @@ export default function Knowledge() {
           )}
         </div>
 
-        {/* Article Detail Pane */}
         <div className="flex-1 bg-white rounded-xl border border-gray-100 shadow-sm overflow-y-auto">
           {!selectedArticle ? (
             <EmptyState
@@ -216,6 +282,7 @@ export default function Knowledge() {
               onCancelEdit={() => setEditingArticle(false)}
               onDelete={() => handleDeleteArticle(selectedArticle.id)}
               onPublish={() => handlePublish(selectedArticle.id)}
+              onArchive={() => handleArchive(selectedArticle.id)}
               onSaved={(updated) => {
                 setSelectedArticle(updated);
                 setEditingArticle(false);
@@ -230,7 +297,10 @@ export default function Knowledge() {
         open={showCreateCategory}
         categories={categories}
         onClose={() => setShowCreateCategory(false)}
-        onCreated={() => { setShowCreateCategory(false); load(); }}
+        onCreated={() => {
+          setShowCreateCategory(false);
+          load();
+        }}
       />
 
       <CreateArticleModal
@@ -267,28 +337,29 @@ function CategoryItem({ category, selected, onClick }: {
   );
 }
 
-function ArticleDetail({ article, editing, onEdit, onCancelEdit, onDelete, onPublish, onSaved }: {
+function ArticleDetail({ article, editing, onEdit, onCancelEdit, onDelete, onPublish, onArchive, onSaved }: {
   article: KnowledgeArticle;
   editing: boolean;
   onEdit: () => void;
   onCancelEdit: () => void;
   onDelete: () => void;
   onPublish: () => void;
+  onArchive: () => void;
   onSaved: (updated: KnowledgeArticle) => void;
 }) {
   const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm<Record<string, unknown>>({
-    defaultValues: { title: article.title, content: article.content, excerpt: article.excerpt },
+    defaultValues: { title: article.title, content: article.content, summary: article.summary ?? article.excerpt },
   });
 
   useEffect(() => {
-    reset({ title: article.title, content: article.content, excerpt: article.excerpt });
+    reset({ title: article.title, content: article.content, summary: article.summary ?? article.excerpt });
   }, [article, reset]);
 
   const onSubmit = async (data: Record<string, unknown>) => {
     try {
       const res = await knowledgeApi.updateArticle(article.id, data);
       toast.success('Article saved');
-      onSaved(res.data.data);
+      onSaved(normalizeArticle(res.data.data));
     } catch {
       toast.error('Failed to save article');
     }
@@ -335,6 +406,14 @@ function ArticleDetail({ article, editing, onEdit, onCancelEdit, onDelete, onPub
                   <Eye className="w-3.5 h-3.5" /> Publish
                 </button>
               )}
+              {article.status !== 'ARCHIVED' && (
+                <button
+                  onClick={onArchive}
+                  className="flex items-center gap-1 px-2.5 py-1.5 bg-amber-600 text-white text-xs rounded-lg hover:bg-amber-700"
+                >
+                  <FolderOpen className="w-3.5 h-3.5" /> Archive
+                </button>
+              )}
               <button onClick={onEdit} className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg">
                 <Edit2 className="w-4 h-4" />
               </button>
@@ -352,7 +431,7 @@ function ArticleDetail({ article, editing, onEdit, onCancelEdit, onDelete, onPub
           <form id="edit-article-form" onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Excerpt</label>
-              <textarea {...register('excerpt')} className="input-field" rows={2} placeholder="Short summary..." />
+              <textarea {...register('summary')} className="input-field" rows={2} placeholder="Short summary..." />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Content</label>
@@ -361,8 +440,8 @@ function ArticleDetail({ article, editing, onEdit, onCancelEdit, onDelete, onPub
           </form>
         ) : (
           <div className="prose prose-sm max-w-none">
-            {article.excerpt && (
-              <p className="text-gray-500 italic border-l-4 border-blue-200 pl-4 mb-4">{article.excerpt}</p>
+            {(article.summary ?? article.excerpt) && (
+              <p className="text-gray-500 italic border-l-4 border-blue-200 pl-4 mb-4">{article.summary ?? article.excerpt}</p>
             )}
             <div className="text-gray-800 whitespace-pre-wrap text-sm leading-relaxed">
               {article.content || 'No content yet.'}
@@ -422,10 +501,6 @@ function CreateCategoryModal({ open, categories, onClose, onCreated }: {
             ))}
           </select>
         </div>
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Icon (emoji)</label>
-          <input {...register('icon')} className="input-field" placeholder="📚" maxLength={4} />
-        </div>
       </form>
     </Modal>
   );
@@ -441,7 +516,11 @@ function CreateArticleModal({ open, categories, defaultCategoryId, onClose, onCr
 
   const onSubmit = async (data: Record<string, unknown>) => {
     try {
-      await knowledgeApi.createArticle(data);
+      const { status, ...articlePayload } = data;
+      const res = await knowledgeApi.createArticle(articlePayload);
+      if (status === 'PUBLISHED') {
+        await knowledgeApi.publishArticle(res.data.data.id);
+      }
       toast.success('Article created');
       reset();
       onCreated();
@@ -490,7 +569,7 @@ function CreateArticleModal({ open, categories, defaultCategoryId, onClose, onCr
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Excerpt</label>
-          <textarea {...register('excerpt')} className="input-field" rows={2} placeholder="Brief summary..." />
+          <textarea {...register('summary')} className="input-field" rows={2} placeholder="Brief summary..." />
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Content *</label>
