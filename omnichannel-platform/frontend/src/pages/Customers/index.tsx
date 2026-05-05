@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Download, Filter } from 'lucide-react';
+import { Plus, Download, Filter, X } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../hooks';
 import { fetchCustomers, searchCustomers, createCustomer } from '../../store/slices/customerSlice';
 import { Customer, MemberRank, CustomerStage } from '../../types';
@@ -34,6 +34,10 @@ export default function Customers() {
   const [page, setPage] = useState(0);
   const [query, setQuery] = useState('');
   const [showCreate, setShowCreate] = useState(false);
+  const [showFilterPanel, setShowFilterPanel] = useState(false);
+  const [stageFilter, setStageFilter] = useState('');
+  const [rankFilter, setRankFilter] = useState('');
+  const filterRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (query) {
@@ -43,9 +47,36 @@ export default function Customers() {
     }
   }, [dispatch, page, query]);
 
+  useEffect(() => {
+    if (!showFilterPanel) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (filterRef.current && !filterRef.current.contains(event.target as Node)) {
+        setShowFilterPanel(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showFilterPanel]);
+
   const handleSearch = (q: string) => {
     setQuery(q);
     setPage(0);
+  };
+
+  const filteredCustomers = customers.filter((customer) => {
+    const matchesStage = !stageFilter || customer.stage === stageFilter;
+    const matchesRank = !rankFilter || customer.memberRank === rankFilter;
+    return matchesStage && matchesRank;
+  });
+
+  const hasActiveFilters = !!query.trim() || !!stageFilter || !!rankFilter;
+
+  const clearFilters = () => {
+    setQuery('');
+    setStageFilter('');
+    setRankFilter('');
+    setPage(0);
+    setShowFilterPanel(false);
   };
 
   return (
@@ -77,10 +108,88 @@ export default function Customers() {
           onChange={handleSearch}
           className="flex-1 max-w-md"
         />
-        <button className="btn-secondary flex items-center gap-2">
-          <Filter className="w-4 h-4" /> Filter
-        </button>
+        <div className="relative" ref={filterRef}>
+          <button
+            onClick={() => setShowFilterPanel((prev) => !prev)}
+            className={hasActiveFilters ? 'btn-secondary flex items-center gap-2 border-blue-200 text-blue-700' : 'btn-secondary flex items-center gap-2'}
+          >
+            <Filter className="w-4 h-4" /> Filter
+          </button>
+          {showFilterPanel && (
+            <div className="absolute right-0 top-full mt-2 w-64 rounded-xl border border-gray-200 bg-white p-4 shadow-lg z-20 space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-gray-800">Customer filters</span>
+                {hasActiveFilters && (
+                  <button
+                    onClick={clearFilters}
+                    className="text-xs text-blue-600 hover:underline flex items-center gap-1"
+                  >
+                    <X className="w-3 h-3" /> Clear
+                  </button>
+                )}
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Stage</label>
+                <select
+                  value={stageFilter}
+                  onChange={(e) => setStageFilter(e.target.value)}
+                  className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-blue-400"
+                >
+                  <option value="">All stages</option>
+                  <option value="NEW">New</option>
+                  <option value="PROSPECT">Prospect</option>
+                  <option value="LEAD">Lead</option>
+                  <option value="ACTIVE">Active</option>
+                  <option value="LOYAL">Loyal</option>
+                  <option value="VIP">VIP</option>
+                  <option value="CHURNED">Churned</option>
+                  <option value="INACTIVE">Inactive</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Rank</label>
+                <select
+                  value={rankFilter}
+                  onChange={(e) => setRankFilter(e.target.value)}
+                  className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-blue-400"
+                >
+                  <option value="">All ranks</option>
+                  <option value="NONE">None</option>
+                  <option value="BRONZE">Bronze</option>
+                  <option value="SILVER">Silver</option>
+                  <option value="GOLD">Gold</option>
+                  <option value="PLATINUM">Platinum</option>
+                  <option value="DIAMOND">Diamond</option>
+                </select>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
+
+      {hasActiveFilters && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+            Active filters
+          </span>
+          {query.trim() && (
+            <span className="px-2 py-1 rounded-full bg-gray-100 text-gray-700 text-xs font-medium">
+              Search: {query.trim()}
+            </span>
+          )}
+          {stageFilter && (
+            <span className="px-2 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
+              Stage: {stageFilter}
+            </span>
+          )}
+          {rankFilter && (
+            <span className="px-2 py-1 rounded-full bg-amber-50 text-amber-700 text-xs font-medium">
+              Rank: {rankFilter}
+            </span>
+          )}
+          <span className="text-xs text-gray-400">{filteredCustomers.length} result(s)</span>
+        </div>
+      )}
 
       {/* Table */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
@@ -88,7 +197,7 @@ export default function Customers() {
           <div className="flex justify-center py-16">
             <LoadingSpinner size="lg" />
           </div>
-        ) : customers.length === 0 ? (
+        ) : filteredCustomers.length === 0 ? (
           <EmptyState
             icon={<span className="text-3xl">👥</span>}
             title="No customers found"
@@ -126,7 +235,7 @@ export default function Customers() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-50">
-                  {customers.map((customer) => (
+                  {filteredCustomers.map((customer) => (
                     <CustomerRow
                       key={customer.id}
                       customer={customer}
