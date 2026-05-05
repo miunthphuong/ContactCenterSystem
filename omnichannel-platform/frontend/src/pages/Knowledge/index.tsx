@@ -155,7 +155,10 @@ export default function Knowledge() {
       await knowledgeApi.deleteArticle(id);
       toast.success('Article deleted');
       setSelectedArticle(null);
-      loadArticles(selectedCategory?.id);
+      await Promise.all([
+        loadArticles(selectedCategory?.id),
+        load(),
+      ]);
     } catch {
       toast.error('Failed to delete article');
     }
@@ -340,7 +343,10 @@ export default function Knowledge() {
               onSaved={(updated) => {
                 setSelectedArticle(updated);
                 setEditingArticle(false);
-                loadArticles(selectedCategory?.id);
+                Promise.all([
+                  loadArticles(selectedCategory?.id),
+                  load(),
+                ]);
               }}
             />
           )}
@@ -364,7 +370,10 @@ export default function Knowledge() {
         onClose={() => setShowCreateArticle(false)}
         onCreated={() => {
           setShowCreateArticle(false);
-          loadArticles(selectedCategory?.id);
+          Promise.all([
+            loadArticles(selectedCategory?.id),
+            load(),
+          ]);
         }}
       />
     </div>
@@ -374,6 +383,11 @@ export default function Knowledge() {
 type CategoryNode = {
   category: KnowledgeCategory;
   children: CategoryNode[];
+};
+
+type CategoryOption = {
+  id: string;
+  label: string;
 };
 
 function buildCategoryTree(categories: KnowledgeCategory[]): CategoryNode[] {
@@ -397,6 +411,27 @@ function buildCategoryTree(categories: KnowledgeCategory[]): CategoryNode[] {
   });
 
   return roots;
+}
+
+function buildCategoryOptions(categories: KnowledgeCategory[]): CategoryOption[] {
+  const nodes = buildCategoryTree(categories);
+  const options: CategoryOption[] = [];
+
+  const walk = (items: CategoryNode[], level: number) => {
+    items.forEach((item) => {
+      const prefix = level > 0 ? `${'— '.repeat(level)}` : '';
+      options.push({
+        id: item.category.id,
+        label: `${prefix}${item.category.name}`,
+      });
+      if (item.children.length > 0) {
+        walk(item.children, level + 1);
+      }
+    });
+  };
+
+  walk(nodes, 0);
+  return options;
 }
 
 function CategoryTreeItem({
@@ -473,6 +508,8 @@ function ArticleDetail({ article, categories, editing, onEdit, onCancelEdit, onD
   onArchive: () => void;
   onSaved: (updated: KnowledgeArticle) => void;
 }) {
+  const categoryOptions = buildCategoryOptions(categories);
+
   const { register, handleSubmit, reset, control, formState: { isSubmitting } } = useForm<Record<string, unknown>>({
     defaultValues: {
       title: article.title,
@@ -579,8 +616,8 @@ function ArticleDetail({ article, categories, editing, onEdit, onCancelEdit, onD
               <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
               <select {...register('categoryId')} className="input-field">
                 <option value="">Select category</option>
-                {categories.map((cat) => (
-                  <option key={cat.id} value={cat.id}>{cat.name}</option>
+                {categoryOptions.map((cat) => (
+                  <option key={cat.id} value={cat.id}>{cat.label}</option>
                 ))}
               </select>
             </div>
@@ -626,6 +663,8 @@ function ArticleDetail({ article, categories, editing, onEdit, onCancelEdit, onD
 function CreateCategoryModal({ open, categories, onClose, onCreated }: {
   open: boolean; categories: KnowledgeCategory[]; onClose: () => void; onCreated: () => void;
 }) {
+  const categoryOptions = buildCategoryOptions(categories);
+
   const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm<Record<string, unknown>>({
     defaultValues: {
       name: '',
@@ -689,8 +728,8 @@ function CreateCategoryModal({ open, categories, onClose, onCreated }: {
           <label className="block text-sm font-medium text-gray-700 mb-1">Parent Category</label>
           <select {...register('parentId')} className="input-field">
             <option value="">None (root category)</option>
-            {categories.map((cat) => (
-              <option key={cat.id} value={cat.id}>{cat.name}</option>
+            {categoryOptions.map((cat) => (
+              <option key={cat.id} value={cat.id}>{cat.label}</option>
             ))}
           </select>
         </div>
@@ -703,6 +742,8 @@ function CreateArticleModal({ open, categories, defaultCategoryId, onClose, onCr
   open: boolean; categories: KnowledgeCategory[]; defaultCategoryId?: string;
   onClose: () => void; onCreated: () => void;
 }) {
+  const categoryOptions = buildCategoryOptions(categories);
+
   const { register, handleSubmit, reset, control, formState: { isSubmitting } } = useForm<Record<string, unknown>>({
     defaultValues: { categoryId: defaultCategoryId, status: 'DRAFT' },
   });
@@ -763,8 +804,8 @@ function CreateArticleModal({ open, categories, defaultCategoryId, onClose, onCr
             <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
             <select {...register('categoryId')} className="input-field">
               <option value="">Select category</option>
-              {categories.map((cat) => (
-                <option key={cat.id} value={cat.id}>{cat.name}</option>
+              {categoryOptions.map((cat) => (
+                <option key={cat.id} value={cat.id}>{cat.label}</option>
               ))}
             </select>
           </div>
