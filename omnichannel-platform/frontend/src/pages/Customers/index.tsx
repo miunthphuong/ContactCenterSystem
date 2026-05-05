@@ -320,16 +320,55 @@ function CreateCustomerModal({
   open, onClose, onCreated,
 }: { open: boolean; onClose: () => void; onCreated: () => void }) {
   const dispatch = useAppDispatch();
-  const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm();
+  const { register, handleSubmit, reset, setError, formState: { errors, isSubmitting } } = useForm();
 
   const onSubmit = async (data: Record<string, unknown>) => {
+    const phone = typeof data.phone === 'string' ? data.phone.trim() : '';
+    const email = typeof data.email === 'string' ? data.email.trim() : '';
+
+    if (phone) {
+      try {
+        const existingByPhone = await customerApi.getByPhone(phone);
+        if (existingByPhone.data?.data?.id) {
+          setError('phone', { type: 'manual', message: 'Phone number already exists' });
+          toast.error('Phone number already exists');
+          return;
+        }
+      } catch {
+        // Ignore precheck errors and let create endpoint validate.
+      }
+    }
+
+    if (email) {
+      try {
+        const searchResult = await customerApi.search(email, 0, 20);
+        const duplicateEmail = (searchResult.data?.data?.content || []).find(
+          (customer: Customer) => customer.email?.toLowerCase() === email.toLowerCase()
+        );
+        if (duplicateEmail) {
+          setError('email', { type: 'manual', message: 'Email already exists' });
+          toast.error('Email already exists');
+          return;
+        }
+      } catch {
+        // Ignore precheck errors and let create endpoint validate.
+      }
+    }
+
     const result = await dispatch(createCustomer(data));
     if (createCustomer.fulfilled.match(result)) {
       toast.success('Customer created successfully');
       reset();
       onCreated();
     } else {
-      toast.error('Failed to create customer');
+      const backendMessage = typeof result.payload === 'string' ? result.payload : 'Failed to create customer';
+      if (backendMessage.toLowerCase().includes('phone')) {
+        setError('phone', { type: 'manual', message: backendMessage });
+      }
+      if (backendMessage.toLowerCase().includes('email')) {
+        setError('email', { type: 'manual', message: backendMessage });
+      }
+      toast.error(backendMessage);
     }
   };
 
@@ -367,14 +406,23 @@ function CreateCustomerModal({
               className="input-field"
               placeholder="Nguyen Van A"
             />
+            {errors.fullName && (
+              <p className="mt-1 text-xs text-red-600">Full name is required</p>
+            )}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Phone</label>
             <input {...register('phone')} className="input-field" placeholder="0901234567" />
+            {errors.phone && (
+              <p className="mt-1 text-xs text-red-600">{String(errors.phone.message || 'Invalid phone')}</p>
+            )}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
             <input {...register('email')} type="email" className="input-field" placeholder="email@example.com" />
+            {errors.email && (
+              <p className="mt-1 text-xs text-red-600">{String(errors.email.message || 'Invalid email')}</p>
+            )}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Gender</label>
