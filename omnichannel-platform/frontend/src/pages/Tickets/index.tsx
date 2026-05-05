@@ -133,10 +133,10 @@ export default function Tickets() {
     return (
       <button
         onClick={() => toggleListSort(field)}
-        className="flex items-center gap-1 hover:text-gray-700 group"
+        className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-gray-500 hover:text-gray-800 group transition-colors"
       >
         {label}
-        <span className={cn('transition-opacity', isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-40')}>
+        <span className={cn('transition-opacity', isActive ? 'opacity-100 text-blue-600' : 'opacity-0 group-hover:opacity-50')}>
           {isActive && listSortDir === 'desc' ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
         </span>
       </button>
@@ -275,16 +275,16 @@ export default function Tickets() {
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
                     Customer
                   </th>
-                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3 cursor-pointer select-none">
+                  <th className="text-left px-4 py-3">
                     <SortableHeader label="Priority" field="priority" />
                   </th>
-                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3 cursor-pointer select-none">
+                  <th className="text-left px-4 py-3">
                     <SortableHeader label="Status" field="status" />
                   </th>
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
                     Assigned To
                   </th>
-                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3 cursor-pointer select-none">
+                  <th className="text-left px-4 py-3">
                     <SortableHeader label="Created" field="createdAt" />
                   </th>
                 </tr>
