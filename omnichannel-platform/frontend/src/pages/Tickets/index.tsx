@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Filter, RefreshCw, AlertCircle, Clock, CheckCircle2, ChevronUp, ChevronDown } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../hooks';
-import { fetchTickets, createTicket } from '../../store/slices/ticketSlice';
+import { fetchTickets, createTicket, updateTicketStatus } from '../../store/slices/ticketSlice';
 import { Ticket, TicketStatus, TicketPriority, Customer } from '../../types';
 import Avatar from '../../components/common/Avatar';
 import Badge from '../../components/common/Badge';
@@ -371,13 +371,92 @@ function TicketRow({ ticket, onClick }: { ticket: Ticket; onClick: () => void })
 }
 
 function KanbanBoard({ tickets, onTicketClick }: { tickets: Ticket[]; onTicketClick: (id: string) => void }) {
-  const [sortMode, setSortMode] = useState<'severity' | 'date'>('severity');
+  const dispatch = useAppDispatch();
+  const [sortMode, setSortMode] = useState<'severity' | 'date' | 'manual'>('severity');
+  const [draggedTicketId, setDraggedTicketId] = useState<string | null>(null);
+  const [activeDropStatus, setActiveDropStatus] = useState<string | null>(null);
+  const [dropTargetTicketId, setDropTargetTicketId] = useState<string | null>(null);
+  const [manualOrder, setManualOrder] = useState<string[]>([]);
+
+  useEffect(() => {
+    setManualOrder((currentOrder) => {
+      const currentIds = new Set(tickets.map((ticket) => ticket.id));
+      const preserved = currentOrder.filter((id) => currentIds.has(id));
+      const missing = tickets.map((ticket) => ticket.id).filter((id) => !preserved.includes(id));
+      return [...preserved, ...missing];
+    });
+  }, [tickets]);
 
   const sortTickets = (arr: Ticket[]) => {
+    if (sortMode === 'manual') {
+      const orderIndex = new Map(manualOrder.map((id, index) => [id, index]));
+      return [...arr].sort((a, b) => (orderIndex.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (orderIndex.get(b.id) ?? Number.MAX_SAFE_INTEGER));
+    }
     if (sortMode === 'severity') {
       return [...arr].sort((a, b) => (PRIORITY_WEIGHT[b.priority] || 0) - (PRIORITY_WEIGHT[a.priority] || 0));
     }
     return [...arr].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  };
+
+  const seedManualOrderFromCurrentView = () => {
+    const orderedIds = KANBAN_COLUMNS.flatMap((column) => sortTickets(tickets.filter((ticket) => ticket.status === column.status)).map((ticket) => ticket.id));
+    setManualOrder(orderedIds);
+  };
+
+  const reorderManualOrder = (ticketId: string, targetStatus: string, targetTicketId?: string | null) => {
+    const ticketMap = new Map(tickets.map((ticket) => [ticket.id, ticket]));
+    const baseOrder = manualOrder.length > 0 ? manualOrder : KANBAN_COLUMNS.flatMap((column) => sortTickets(tickets.filter((ticket) => ticket.status === column.status)).map((ticket) => ticket.id));
+
+    const nextOrder = baseOrder.filter((id) => id !== ticketId);
+    const targetColumnIds = nextOrder.filter((id) => ticketMap.get(id)?.status === targetStatus);
+
+    if (targetTicketId && targetColumnIds.includes(targetTicketId)) {
+      const targetIndex = nextOrder.indexOf(targetTicketId);
+      nextOrder.splice(targetIndex, 0, ticketId);
+      return nextOrder;
+    }
+
+    const lastTargetId = [...targetColumnIds].pop();
+    if (!lastTargetId) {
+      const firstForeignIndex = nextOrder.findIndex((id) => {
+        const ticket = ticketMap.get(id);
+        return ticket && ticket.status !== targetStatus;
+      });
+      if (firstForeignIndex === -1) {
+        nextOrder.push(ticketId);
+      } else {
+        nextOrder.splice(firstForeignIndex, 0, ticketId);
+      }
+      return nextOrder;
+    }
+
+    const insertAfter = nextOrder.indexOf(lastTargetId);
+    nextOrder.splice(insertAfter + 1, 0, ticketId);
+    return nextOrder;
+  };
+
+  const handleDrop = async (targetStatus: string, targetTicketId?: string | null) => {
+    if (!draggedTicketId) return;
+
+    const draggedTicket = tickets.find((ticket) => ticket.id === draggedTicketId);
+    const nextManualOrder = reorderManualOrder(draggedTicketId, targetStatus, targetTicketId);
+    setManualOrder(nextManualOrder);
+    setSortMode('manual');
+    setDraggedTicketId(null);
+    setActiveDropStatus(null);
+    setDropTargetTicketId(null);
+
+    if (!draggedTicket) return;
+
+    if (draggedTicket.status === targetStatus) return;
+
+    const result = await dispatch(updateTicketStatus({ id: draggedTicket.id, status: targetStatus }));
+    if (updateTicketStatus.rejected.match(result)) {
+      toast.error(typeof result.payload === 'string' ? result.payload : 'Failed to update ticket status');
+      return;
+    }
+
+    toast.success(`Moved ticket to ${targetStatus.replace('_', ' ').toLowerCase()}`);
   };
 
   return (
@@ -385,16 +464,21 @@ function KanbanBoard({ tickets, onTicketClick }: { tickets: Ticket[]; onTicketCl
       <div className="flex items-center gap-2">
         <span className="text-sm text-gray-500">Sort by:</span>
         <div className="flex gap-1 bg-gray-100 rounded-lg p-1">
-          {(['severity', 'date'] as const).map((mode) => (
+          {(['severity', 'date', 'manual'] as const).map((mode) => (
             <button
               key={mode}
-              onClick={() => setSortMode(mode)}
+              onClick={() => {
+                if (mode === 'manual' && manualOrder.length === 0) {
+                  seedManualOrderFromCurrentView();
+                }
+                setSortMode(mode);
+              }}
               className={cn(
                 'px-3 py-1 rounded-md text-xs font-medium transition-colors',
                 sortMode === mode ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-700'
               )}
             >
-              {mode === 'severity' ? 'By Severity' : 'By Date'}
+              {mode === 'severity' ? 'By Severity' : mode === 'date' ? 'By Date' : 'Manual'}
             </button>
           ))}
         </div>
@@ -403,7 +487,39 @@ function KanbanBoard({ tickets, onTicketClick }: { tickets: Ticket[]; onTicketCl
         {KANBAN_COLUMNS.map((col) => {
           const colTickets = sortTickets(tickets.filter((t) => t.status === col.status));
           return (
-            <div key={col.status} className={cn('rounded-xl p-3 min-h-[400px]', col.color)}>
+            <div
+              key={col.status}
+              onDragOver={(event) => {
+                event.preventDefault();
+                if (draggedTicketId) {
+                  const hoveredCard = (event.target as HTMLElement).closest('[data-ticket-card="true"]');
+                  event.dataTransfer.dropEffect = 'move';
+                  setActiveDropStatus(col.status);
+                  if (!hoveredCard) {
+                    setDropTargetTicketId(null);
+                  }
+                }
+              }}
+              onDragLeave={(event) => {
+                const nextTarget = event.relatedTarget as Node | null;
+                if (nextTarget && event.currentTarget.contains(nextTarget)) {
+                  return;
+                }
+                if (activeDropStatus === col.status) {
+                  setActiveDropStatus(null);
+                }
+                setDropTargetTicketId(null);
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                void handleDrop(col.status, dropTargetTicketId);
+              }}
+              className={cn(
+                'rounded-xl p-3 min-h-[400px] transition-all',
+                col.color,
+                activeDropStatus === col.status && draggedTicketId ? 'ring-2 ring-blue-400 ring-offset-2' : ''
+              )}
+            >
               <div className="flex items-center justify-between mb-3">
                 <h3 className="font-medium text-gray-700 text-sm">{col.label}</h3>
                 <span className="text-xs font-bold text-gray-500 bg-white px-2 py-0.5 rounded-full">
@@ -412,7 +528,25 @@ function KanbanBoard({ tickets, onTicketClick }: { tickets: Ticket[]; onTicketCl
               </div>
               <div className="space-y-2">
                 {colTickets.map((ticket) => (
-                  <KanbanCard key={ticket.id} ticket={ticket} onClick={() => onTicketClick(ticket.id)} />
+                  <KanbanCard
+                    key={ticket.id}
+                    ticket={ticket}
+                    isDragging={draggedTicketId === ticket.id}
+                    isDropTarget={dropTargetTicketId === ticket.id}
+                    onClick={() => onTicketClick(ticket.id)}
+                    onDragStart={() => setDraggedTicketId(ticket.id)}
+                    onDragOver={() => {
+                      if (draggedTicketId && draggedTicketId !== ticket.id) {
+                        setActiveDropStatus(col.status);
+                        setDropTargetTicketId(ticket.id);
+                      }
+                    }}
+                    onDragEnd={() => {
+                      setDraggedTicketId(null);
+                      setActiveDropStatus(null);
+                      setDropTargetTicketId(null);
+                    }}
+                  />
                 ))}
               </div>
             </div>
@@ -423,11 +557,43 @@ function KanbanBoard({ tickets, onTicketClick }: { tickets: Ticket[]; onTicketCl
   );
 }
 
-function KanbanCard({ ticket, onClick }: { ticket: Ticket; onClick: () => void }) {
+function KanbanCard({
+  ticket,
+  onClick,
+  onDragStart,
+  onDragOver,
+  onDragEnd,
+  isDragging,
+  isDropTarget,
+}: {
+  ticket: Ticket;
+  onClick: () => void;
+  onDragStart: () => void;
+  onDragOver: () => void;
+  onDragEnd: () => void;
+  isDragging: boolean;
+  isDropTarget: boolean;
+}) {
   return (
     <div
+      data-ticket-card="true"
+      draggable
       onClick={onClick}
-      className="bg-white rounded-lg p-3 shadow-sm border border-gray-100 cursor-pointer hover:shadow-md transition-shadow"
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = 'move';
+        event.dataTransfer.setData('text/plain', ticket.id);
+        onDragStart();
+      }}
+      onDragOver={(event) => {
+        event.preventDefault();
+        onDragOver();
+      }}
+      onDragEnd={onDragEnd}
+      className={cn(
+        'bg-white rounded-lg p-3 shadow-sm border border-gray-100 cursor-pointer hover:shadow-md transition-all',
+        isDragging ? 'opacity-50 scale-[0.98]' : '',
+        isDropTarget ? 'ring-2 ring-blue-300 border-blue-300' : ''
+      )}
     >
       <div className="flex items-start justify-between gap-2 mb-2">
         <p className="text-sm font-medium text-gray-900 line-clamp-2">{ticket.title}</p>
