@@ -42,9 +42,8 @@ const CHANNEL_OPTIONS: { label: string; value: string }[] = [
 
 const CONVERSATION_TYPE_OPTIONS: { label: string; value: string }[] = [
   { label: 'All conversations', value: '' },
-  { label: 'Chatbot only', value: 'CHATBOT' },
-  { label: 'Agent only', value: 'AGENT' },
-  { label: 'Bot + Agent', value: 'BOTH' },
+  { label: 'Chatbot', value: 'CHATBOT' },
+  { label: 'Agent', value: 'AGENT' },
 ];
 
 export default function Conversations() {
@@ -94,14 +93,14 @@ export default function Conversations() {
       const hasAgentMessage = !!c.hasAgentMessage || !!c.assignedAgent;
 
       if (conversationTypeFilter === 'CHATBOT') {
-        return hasBotMessage && !hasAgentMessage;
+        return hasBotMessage;
       }
 
-      if (conversationTypeFilter === 'BOTH') {
-        return hasBotMessage && hasAgentMessage;
+      if (conversationTypeFilter === 'AGENT') {
+        return hasAgentMessage;
       }
 
-      return hasAgentMessage && !hasBotMessage;
+      return true;
     })();
 
     if (!matchesConversationType) return false;
