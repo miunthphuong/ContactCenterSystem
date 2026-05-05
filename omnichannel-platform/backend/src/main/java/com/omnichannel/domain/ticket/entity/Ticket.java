@@ -2,6 +2,7 @@ package com.omnichannel.domain.ticket.entity;
 
 import com.omnichannel.domain.auth.entity.User;
 import com.omnichannel.domain.conversation.entity.Channel;
+import com.omnichannel.domain.conversation.entity.Conversation;
 import com.omnichannel.domain.customer.entity.Customer;
 import com.omnichannel.shared.entity.BaseEntity;
 import jakarta.persistence.*;
@@ -36,7 +37,14 @@ public class Ticket extends BaseEntity {
     @JoinColumn(name = "channel_id")
     private Channel channel;
 
-    private UUID conversationId;
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+            name = "ticket_conversations",
+            joinColumns = @JoinColumn(name = "ticket_id"),
+            inverseJoinColumns = @JoinColumn(name = "conversation_id")
+    )
+    @Builder.Default
+    private List<Conversation> conversations = new ArrayList<>();
 
     @Column(nullable = false, length = 500)
     private String title;

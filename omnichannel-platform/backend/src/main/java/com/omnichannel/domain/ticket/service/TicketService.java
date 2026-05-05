@@ -2,7 +2,9 @@ package com.omnichannel.domain.ticket.service;
 
 import com.omnichannel.domain.auth.entity.User;
 import com.omnichannel.domain.auth.repository.UserRepository;
+import com.omnichannel.domain.conversation.entity.Conversation;
 import com.omnichannel.domain.conversation.repository.ChannelRepository;
+import com.omnichannel.domain.conversation.repository.ConversationRepository;
 import com.omnichannel.domain.customer.entity.Customer;
 import com.omnichannel.domain.customer.repository.CustomerRepository;
 import com.omnichannel.domain.ticket.dto.*;
@@ -39,6 +41,7 @@ public class TicketService {
     private final CustomerRepository customerRepository;
     private final UserRepository userRepository;
     private final ChannelRepository channelRepository;
+    private final ConversationRepository conversationRepository;
 
     private final AtomicLong ticketCounter = new AtomicLong(
             System.currentTimeMillis() % 100000
@@ -94,7 +97,6 @@ public class TicketService {
                 .priority(request.priority() != null ? request.priority() : TicketPriority.MEDIUM)
                 .category(request.category())
                 .subCategory(request.subCategory())
-                .conversationId(request.conversationId())
                 .slaDueAt(request.slaDueAt())
                 .build();
 
@@ -106,6 +108,19 @@ public class TicketService {
         if (request.channelId() != null) {
             channelRepository.findById(request.channelId())
                     .ifPresent(ticket::setChannel);
+        }
+
+        if (request.conversationIds() != null) {
+            for (UUID convId : request.conversationIds()) {
+                Conversation conv = conversationRepository.findById(convId)
+                        .filter(c -> !c.isDeleted())
+                        .orElseThrow(() -> new ResourceNotFoundException("Conversation not found: " + convId));
+                if (conv.getCustomer() == null || !conv.getCustomer().getId().equals(customer.getId())) {
+                    throw new IllegalArgumentException(
+                            "Conversation " + convId + " does not belong to customer " + customer.getId());
+                }
+                ticket.getConversations().add(conv);
+            }
         }
 
         ticket = ticketRepository.save(ticket);
@@ -253,7 +268,7 @@ public class TicketService {
                 t.getAssignedAgent() != null ? t.getAssignedAgent().getFullName() : null,
                 t.getChannel() != null ? t.getChannel().getId() : null,
                 t.getChannel() != null ? t.getChannel().getName() : null,
-                t.getConversationId(),
+                t.getConversations().stream().map(c -> c.getId()).collect(Collectors.toList()),
                 t.getTitle(),
                 t.getDescription(),
                 t.getStatus(),
@@ -268,5 +283,41 @@ public class TicketService {
                 t.getCreatedAt(),
                 t.getUpdatedAt()
         );
+    }
+
+    @Transactional
+    public TicketDto linkConversation(UUID ticketId, UUID conversationId) {
+        Ticket ticket = ticketRepository.findById(ticketId)
+                .filter(t -> !t.isDeleted())
+                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found: " + ticketId));
+
+        Conversation conv = conversationRepository.findById(conversationId)
+                .filter(c -> !c.isDeleted())
+                .orElseThrow(() -> new ResourceNotFoundException("Conversation not found: " + conversationId));
+
+        if (ticket.getCustomer() == null || conv.getCustomer() == null
+                || !ticket.getCustomer().getId().equals(conv.getCustomer().getId())) {
+            throw new IllegalArgumentException(
+                    "Conversation " + conversationId + " does not belong to the same customer as ticket " + ticketId);
+        }
+
+        boolean alreadyLinked = ticket.getConversations().stream()
+                .anyMatch(c -> c.getId().equals(conversationId));
+        if (!alreadyLinked) {
+            ticket.getConversations().add(conv);
+            ticketRepository.save(ticket);
+        }
+        return mapToDto(ticket);
+    }
+
+    @Transactional
+    public TicketDto unlinkConversation(UUID ticketId, UUID conversationId) {
+        Ticket ticket = ticketRepository.findById(ticketId)
+                .filter(t -> !t.isDeleted())
+                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found: " + ticketId));
+
+        ticket.getConversations().removeIf(c -> c.getId().equals(conversationId));
+        ticketRepository.save(ticket);
+        return mapToDto(ticket);
     }
 }

@@ -450,6 +450,9 @@ export default function Tickets() {
                   <th className="text-left px-4 py-3">
                     <SortableHeader label="Created" field="createdAt" />
                   </th>
+                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
+                    Linked Conversations
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
@@ -524,6 +527,15 @@ function TicketRow({ ticket, onClick }: { ticket: Ticket; onClick: () => void })
       </td>
       <td className="px-4 py-3">
         <span className="text-sm text-gray-400">{formatRelativeTime(ticket.createdAt)}</span>
+      </td>
+      <td className="px-4 py-3">
+        {ticket.conversationIds && ticket.conversationIds.length > 0 ? (
+          <span className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded-full font-medium">
+            {ticket.conversationIds.length}
+          </span>
+        ) : (
+          <span className="text-xs text-gray-400">—</span>
+        )}
       </td>
     </tr>
   );

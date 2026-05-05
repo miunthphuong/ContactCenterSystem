@@ -78,7 +78,7 @@ export const conversationApi = {
   getMessages: (id: string, page = 0, size = 50) =>
     api.get(`/conversations/${id}/messages`, { params: { page, size } }),
   getByCustomer: (customerId: string, page = 0, size = 10) =>
-    api.get('/conversations', { params: { customerId, page, size } }),
+    api.get(`/conversations/customer/${customerId}`, { params: { page, size } }),
   create: (data: Record<string, unknown>) => api.post('/conversations', data),
   uploadAttachment: (
     files: File[],
@@ -146,6 +146,10 @@ export const ticketApi = {
     }),
   escalate: (id: string) => api.put(`/tickets/${id}/escalate`),
   getStats: () => api.get('/tickets/stats'),
+  linkConversation: (id: string, conversationId: string) =>
+    api.post(`/tickets/${id}/conversations/${conversationId}`),
+  unlinkConversation: (id: string, conversationId: string) =>
+    api.delete(`/tickets/${id}/conversations/${conversationId}`),
 };
 
 export const campaignApi = {

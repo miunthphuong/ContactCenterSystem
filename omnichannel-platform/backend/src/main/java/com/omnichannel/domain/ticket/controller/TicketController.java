@@ -83,4 +83,18 @@ public class TicketController {
     public ResponseEntity<ApiResponse<Map<String, Object>>> getStats() {
         return ResponseEntity.ok(ApiResponse.ok(ticketService.getStats()));
     }
+
+    @PostMapping("/{id}/conversations/{conversationId}")
+    public ResponseEntity<ApiResponse<TicketDto>> linkConversation(
+            @PathVariable UUID id, @PathVariable UUID conversationId) {
+        return ResponseEntity.ok(ApiResponse.ok("Conversation linked",
+                ticketService.linkConversation(id, conversationId)));
+    }
+
+    @DeleteMapping("/{id}/conversations/{conversationId}")
+    public ResponseEntity<ApiResponse<TicketDto>> unlinkConversation(
+            @PathVariable UUID id, @PathVariable UUID conversationId) {
+        return ResponseEntity.ok(ApiResponse.ok("Conversation unlinked",
+                ticketService.unlinkConversation(id, conversationId)));
+    }
 }

@@ -17,7 +17,7 @@ public record TicketDto(
         String agentName,
         UUID channelId,
         String channelName,
-        UUID conversationId,
+        List<UUID> conversationIds,
         String title,
         String description,
         TicketStatus status,

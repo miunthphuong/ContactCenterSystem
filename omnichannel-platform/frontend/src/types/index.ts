@@ -119,7 +119,10 @@ export interface Message {
 export interface Conversation {
   id: string;
   customer: Customer;
+  customerId?: string;
   channel: Channel;
+  channelName?: string;
+  channelType?: string;
   assignedAgent?: User;
   status: ConversationStatus;
   priority: string;
@@ -166,6 +169,7 @@ export interface Ticket {
   createdAt: string;
   updatedAt?: string;
   comments?: TicketComment[];
+  conversationIds?: string[];
 }
 
 // Campaign

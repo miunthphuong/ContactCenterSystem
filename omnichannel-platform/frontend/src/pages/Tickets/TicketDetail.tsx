@@ -2,17 +2,18 @@ import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Send, CheckCircle2, XCircle,
-  Clock, User, Tag, MessageSquare,
+  Clock, User, Tag, MessageSquare, Link2,
 } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../hooks';
-import { fetchTicketById, updateTicketStatus, addTicketComment } from '../../store/slices/ticketSlice';
-import { TicketStatus } from '../../types';
+import { fetchTicketById, updateTicketStatus, addTicketComment, setSelectedTicket } from '../../store/slices/ticketSlice';
+import { TicketStatus, Conversation } from '../../types';
 import Avatar from '../../components/common/Avatar';
 import Badge from '../../components/common/Badge';
 import StatusBadge from '../../components/common/StatusBadge';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { formatDateTime, formatRelativeTime } from '../../utils/format';
 import { cn } from '../../utils/cn';
+import { ticketApi, conversationApi } from '../../services/api';
 import toast from 'react-hot-toast';
 
 const PRIORITY_COLORS: Record<string, 'danger' | 'warning' | 'info' | 'gray'> = {
@@ -50,9 +51,77 @@ export default function TicketDetail() {
   const [isInternal, setIsInternal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
+  // Linked conversations state
+  const [customerConversations, setCustomerConversations] = useState<Conversation[]>([]);
+  const [linkLoading, setLinkLoading] = useState(false);
+
   useEffect(() => {
     if (id) dispatch(fetchTicketById(id));
   }, [dispatch, id]);
+
+  // Fetch all conversations for the same customer to offer linkable options
+  useEffect(() => {
+    const customerId = ticket?.customerId;
+    if (!customerId) return;
+    conversationApi.getByCustomer(customerId, 0, 50)
+      .then((r) => {
+        const list: Conversation[] = r.data?.data?.content ?? r.data?.content ?? [];
+        setCustomerConversations(list);
+      })
+      .catch(() => {});
+  }, [ticket?.customerId]);
+
+  const handleLink = async (conversationId: string) => {
+    if (!id || !ticket) return;
+    if (ticket.conversationIds?.includes(conversationId)) return;
+
+    const previousTicket = ticket;
+    const optimisticConversationIds = [...(ticket.conversationIds || []), conversationId];
+    dispatch(setSelectedTicket({ ...ticket, conversationIds: optimisticConversationIds }));
+
+    setLinkLoading(true);
+    try {
+      const response = await ticketApi.linkConversation(id, conversationId);
+      const updatedTicket = response?.data?.data;
+      if (updatedTicket) {
+        dispatch(setSelectedTicket(updatedTicket));
+      }
+      toast.success('Conversation linked');
+    } catch (e: unknown) {
+      const error = e as any;
+      dispatch(setSelectedTicket(previousTicket));
+      const msg = error?.response?.data?.message || error?.message || 'Failed to link conversation';
+      toast.error(msg);
+    } finally {
+      setLinkLoading(false);
+    }
+  };
+
+  const handleUnlink = async (conversationId: string) => {
+    if (!id || !ticket) return;
+    if (!ticket.conversationIds?.includes(conversationId)) return;
+
+    const previousTicket = ticket;
+    const optimisticConversationIds = (ticket.conversationIds || []).filter((cid) => cid !== conversationId);
+    dispatch(setSelectedTicket({ ...ticket, conversationIds: optimisticConversationIds }));
+
+    setLinkLoading(true);
+    try {
+      const response = await ticketApi.unlinkConversation(id, conversationId);
+      const updatedTicket = response?.data?.data;
+      if (updatedTicket) {
+        dispatch(setSelectedTicket(updatedTicket));
+      }
+      toast.success('Conversation unlinked');
+    } catch (e: unknown) {
+      const error = e as any;
+      dispatch(setSelectedTicket(previousTicket));
+      const msg = error?.response?.data?.message || error?.message || 'Failed to unlink conversation';
+      toast.error(msg);
+    } finally {
+      setLinkLoading(false);
+    }
+  };
 
   const handleStatusChange = (status: string) => {
     if (!id) return;
@@ -320,6 +389,59 @@ export default function TicketDetail() {
               </div>
             </div>
           )}
+
+          {/* Linked Conversations */}
+          <div className="card">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <Link2 className="w-4 h-4 text-gray-400" />
+                <h3 className="font-medium text-gray-900">Linked Conversations</h3>
+                {ticket.conversationIds && ticket.conversationIds.length > 0 && (
+                  <span className="text-xs bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full font-medium">
+                    {ticket.conversationIds.length}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Checkbox list of all customer conversations */}
+            {customerConversations.length === 0 ? (
+              <p className="text-xs text-gray-400 text-center py-3">No conversations for this customer</p>
+            ) : (
+              <div className="space-y-2 max-h-64 overflow-y-auto">
+                {customerConversations.map((conv) => {
+                  const isLinked = ticket.conversationIds?.includes(conv.id) ?? false;
+                  const handleToggle = () => {
+                    if (isLinked) {
+                      handleUnlink(conv.id);
+                    } else {
+                      handleLink(conv.id);
+                    }
+                  };
+                  return (
+                    <label
+                      key={conv.id}
+                      className="flex items-start gap-3 p-2 rounded-lg hover:bg-gray-50 cursor-pointer transition-colors"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isLinked}
+                        onChange={handleToggle}
+                        disabled={linkLoading}
+                        className="mt-1 w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer disabled:opacity-50"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className={cn('text-sm font-medium truncate', isLinked ? 'text-blue-600' : 'text-gray-800')}>
+                          {conv.subject || `Conversation ${conv.id.slice(0, 8)}…`}
+                        </p>
+                        <p className="text-xs text-gray-400">{conv.status} · {conv.channelName || conv.channelType}</p>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </div>
