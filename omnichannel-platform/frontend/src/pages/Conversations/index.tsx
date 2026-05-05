@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Filter, Plus, RefreshCw, X } from 'lucide-react';
+import { Bot, Filter, Plus, RefreshCw, User, X } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../hooks';
 import { fetchConversationById, fetchConversations, setActiveConversation } from '../../store/slices/conversationSlice';
 import { Conversation, ConversationStatus, Channel, ChannelType, Customer } from '../../types';
@@ -42,8 +42,9 @@ const CHANNEL_OPTIONS: { label: string; value: string }[] = [
 
 const CONVERSATION_TYPE_OPTIONS: { label: string; value: string }[] = [
   { label: 'All conversations', value: '' },
-  { label: 'Chatbot conversation', value: 'CHATBOT' },
-  { label: 'Agent conversation', value: 'AGENT' },
+  { label: 'Chatbot only', value: 'CHATBOT' },
+  { label: 'Agent only', value: 'AGENT' },
+  { label: 'Bot + Agent', value: 'BOTH' },
 ];
 
 export default function Conversations() {
@@ -86,9 +87,23 @@ export default function Conversations() {
   }, [showFilterPanel]);
 
   const filtered = conversations.filter((c) => {
-    const matchesConversationType = conversationTypeFilter
-      ? (conversationTypeFilter === 'AGENT' ? !!c.assignedAgent : !c.assignedAgent)
-      : true;
+    const matchesConversationType = (() => {
+      if (!conversationTypeFilter) return true;
+
+      const hasBotMessage = !!c.hasBotMessage;
+      const hasAgentMessage = !!c.hasAgentMessage || !!c.assignedAgent;
+
+      if (conversationTypeFilter === 'CHATBOT') {
+        return hasBotMessage && !hasAgentMessage;
+      }
+
+      if (conversationTypeFilter === 'BOTH') {
+        return hasBotMessage && hasAgentMessage;
+      }
+
+      return hasAgentMessage && !hasBotMessage;
+    })();
+
     if (!matchesConversationType) return false;
 
     if (!searchQuery) return true;
@@ -469,6 +484,9 @@ function ConversationItem({
   active: boolean;
   onClick: () => void;
 }) {
+  const hasBotExecution = !!conv.hasBotMessage;
+  const hasAgentExecution = !!conv.hasAgentMessage || !!conv.assignedAgent;
+
   return (
     <button
       onClick={onClick}
@@ -498,6 +516,16 @@ function ConversationItem({
         </p>
         <div className="flex items-center gap-1.5 mt-1">
           <StatusBadge status={conv.status as ConversationStatus} />
+          {hasBotExecution && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700">
+              <Bot className="h-3 w-3" /> Bot
+            </span>
+          )}
+          {hasAgentExecution && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700">
+              <User className="h-3 w-3" /> Agent
+            </span>
+          )}
           {conv.unreadCount > 0 && (
             <span className="px-1.5 py-0.5 bg-blue-600 text-white text-[10px] font-bold rounded-full">
               {conv.unreadCount}

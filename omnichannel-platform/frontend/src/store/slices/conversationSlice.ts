@@ -188,13 +188,30 @@ const conversationSlice = createSlice({
     },
     addIncomingMessage(state, action: PayloadAction<Message>) {
       state.messages.push(action.payload);
+      const isBotMessage = action.payload.senderType === 'BOT';
+      const isAgentMessage = action.payload.senderType === 'AGENT';
       const conv = state.conversations.find((c) => c.id === action.payload.conversationId);
       if (conv) {
         bumpConversationWithLatestMessage(state, action.payload);
+        if (isBotMessage) {
+          conv.hasBotMessage = true;
+        }
+        if (isAgentMessage) {
+          conv.hasAgentMessage = true;
+        }
         if (
           state.activeConversation?.id !== action.payload.conversationId
         ) {
           conv.unreadCount = (conv.unreadCount || 0) + 1;
+        }
+      }
+
+      if (state.activeConversation?.id === action.payload.conversationId) {
+        if (isBotMessage) {
+          state.activeConversation.hasBotMessage = true;
+        }
+        if (isAgentMessage) {
+          state.activeConversation.hasAgentMessage = true;
         }
       }
     },
@@ -233,9 +250,30 @@ const conversationSlice = createSlice({
       })
       .addCase(fetchMessages.fulfilled, (state, action) => {
         state.messagesLoading = false;
-        state.messages = [...action.payload].sort(
+        const sortedMessages = [...action.payload].sort(
           (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
         );
+        state.messages = sortedMessages;
+
+        const hasBotMessage = sortedMessages.some((m) => m.senderType === 'BOT');
+        const hasAgentMessage = sortedMessages.some((m) => m.senderType === 'AGENT');
+
+        if (state.activeConversation) {
+          state.activeConversation = {
+            ...state.activeConversation,
+            hasBotMessage,
+            hasAgentMessage,
+          };
+
+          const idx = state.conversations.findIndex((c) => c.id === state.activeConversation?.id);
+          if (idx !== -1) {
+            state.conversations[idx] = {
+              ...state.conversations[idx],
+              hasBotMessage,
+              hasAgentMessage,
+            };
+          }
+        }
       })
       .addCase(fetchMessages.rejected, (state) => {
         state.messagesLoading = false;
@@ -243,11 +281,27 @@ const conversationSlice = createSlice({
       .addCase(sendMessage.fulfilled, (state, action) => {
         state.messages.push(action.payload);
         bumpConversationWithLatestMessage(state, action.payload);
+        const isAgentMessage = action.payload.senderType === 'AGENT';
+        const isBotMessage = action.payload.senderType === 'BOT';
+
+        if (isAgentMessage || isBotMessage) {
+          const convIdx = state.conversations.findIndex((c) => c.id === action.payload.conversationId);
+          if (convIdx !== -1) {
+            state.conversations[convIdx] = {
+              ...state.conversations[convIdx],
+              hasBotMessage: isBotMessage ? true : state.conversations[convIdx].hasBotMessage,
+              hasAgentMessage: isAgentMessage ? true : state.conversations[convIdx].hasAgentMessage,
+            };
+          }
+        }
+
         if (state.activeConversation?.id === action.payload.conversationId) {
           state.activeConversation = {
             ...state.activeConversation,
             lastMessageContent: action.payload.content,
             lastMessageAt: action.payload.createdAt,
+            hasBotMessage: isBotMessage ? true : state.activeConversation.hasBotMessage,
+            hasAgentMessage: isAgentMessage ? true : state.activeConversation.hasAgentMessage,
           };
         }
       })

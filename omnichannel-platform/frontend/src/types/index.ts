@@ -130,6 +130,8 @@ export interface Conversation {
   lastMessageContent?: string;
   lastMessageAt?: string;
   unreadCount: number;
+  hasBotMessage?: boolean;
+  hasAgentMessage?: boolean;
   createdAt: string;
 }
 

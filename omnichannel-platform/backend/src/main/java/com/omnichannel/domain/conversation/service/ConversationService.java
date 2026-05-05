@@ -231,6 +231,12 @@ public class ConversationService {
     }
 
     private ConversationDto mapToDto(Conversation c) {
+        List<Message> conversationMessages = c.getMessages();
+        boolean hasBotMessage = conversationMessages != null
+            && conversationMessages.stream().anyMatch(m -> m.getSenderType() == SenderType.BOT);
+        boolean hasAgentMessage = conversationMessages != null
+            && conversationMessages.stream().anyMatch(m -> m.getSenderType() == SenderType.AGENT);
+
         return new ConversationDto(
                 c.getId(),
                 c.getCustomer() != null ? c.getCustomer().getId() : null,
@@ -247,7 +253,9 @@ public class ConversationService {
                 c.getLastMessageContent(),
                 c.getLastMessageAt(),
                 c.getUnreadCount(),
-                c.getMessages() != null ? c.getMessages().size() : 0L,
+                conversationMessages != null ? conversationMessages.size() : 0L,
+                hasBotMessage,
+                hasAgentMessage,
                 c.getCreatedAt(),
                 c.getUpdatedAt()
         );

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, KeyboardEvent, ChangeEvent } from 'react';
 import {
   Send, Paperclip, MoreVertical, UserPlus,
-  CheckCircle, XCircle, Phone, Video, Bot, FileText, Image as ImageIcon, FileSpreadsheet,
+  CheckCircle, XCircle, Phone, Video, Bot, User as UserIcon, FileText, Image as ImageIcon, FileSpreadsheet,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAppDispatch, useAppSelector } from '../../hooks';
@@ -367,6 +367,8 @@ export default function ChatWindow() {
   if (!activeConversation) return null;
 
   const groupedMessages = groupMessagesByDate(messages);
+  const hasBotExecution = !!activeConversation.hasBotMessage;
+  const hasAgentExecution = !!activeConversation.hasAgentMessage || !!activeConversation.assignedAgent;
 
   return (
     <div className="flex flex-col h-full">
@@ -384,6 +386,16 @@ export default function ChatWindow() {
               size="sm"
               showLabel
             />
+            {hasBotExecution && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700">
+                <Bot className="h-3 w-3" /> Bot
+              </span>
+            )}
+            {hasAgentExecution && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700">
+                <UserIcon className="h-3 w-3" /> Agent
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-2">
             <StatusBadge status={activeConversation.status} />

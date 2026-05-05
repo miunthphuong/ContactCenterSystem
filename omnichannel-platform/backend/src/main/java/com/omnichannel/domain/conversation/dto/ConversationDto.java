@@ -23,6 +23,8 @@ public record ConversationDto(
         LocalDateTime lastMessageAt,
         int unreadCount,
         long messageCount,
+        boolean hasBotMessage,
+        boolean hasAgentMessage,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {}
