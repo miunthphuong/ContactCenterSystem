@@ -40,6 +40,12 @@ const CHANNEL_OPTIONS: { label: string; value: string }[] = [
   { label: 'Lazada', value: 'LAZADA' },
 ];
 
+const CONVERSATION_TYPE_OPTIONS: { label: string; value: string }[] = [
+  { label: 'All conversations', value: '' },
+  { label: 'Chatbot conversation', value: 'CHATBOT' },
+  { label: 'Agent conversation', value: 'AGENT' },
+];
+
 export default function Conversations() {
   const dispatch = useAppDispatch();
   const { conversations, activeConversation, loading } = useAppSelector(
@@ -47,6 +53,7 @@ export default function Conversations() {
   );
   const [statusFilter, setStatusFilter] = useState('');
   const [channelFilter, setChannelFilter] = useState('');
+  const [conversationTypeFilter, setConversationTypeFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [showFilterPanel, setShowFilterPanel] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -79,6 +86,11 @@ export default function Conversations() {
   }, [showFilterPanel]);
 
   const filtered = conversations.filter((c) => {
+    const matchesConversationType = conversationTypeFilter
+      ? (conversationTypeFilter === 'AGENT' ? !!c.assignedAgent : !c.assignedAgent)
+      : true;
+    if (!matchesConversationType) return false;
+
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
     return (
@@ -88,9 +100,10 @@ export default function Conversations() {
     );
   });
 
-  const hasActiveFilters = !!channelFilter || !!statusFilter || !!searchQuery.trim();
+  const hasActiveFilters = !!channelFilter || !!statusFilter || !!conversationTypeFilter || !!searchQuery.trim();
   const activeChannelLabel = CHANNEL_OPTIONS.find((opt) => opt.value === channelFilter)?.label;
   const activeStatusLabel = STATUS_FILTERS.find((opt) => opt.value === statusFilter)?.label;
+  const activeConversationTypeLabel = CONVERSATION_TYPE_OPTIONS.find((opt) => opt.value === conversationTypeFilter)?.label;
   const canCreateConversation = !!newCustomerId && !!newChannelId && !creatingConversation && !loadingCreateOptions;
 
   const handleSelect = (conv: Conversation) => {
@@ -107,6 +120,7 @@ export default function Conversations() {
   const handleClearFilters = () => {
     setStatusFilter('');
     setChannelFilter('');
+    setConversationTypeFilter('');
     setSearchQuery('');
     setShowFilterPanel(false);
   };
@@ -199,7 +213,7 @@ export default function Conversations() {
                 {showFilterPanel && (
                   <div className="absolute right-0 top-full mt-1 w-56 bg-white border border-gray-200 rounded-xl shadow-lg z-50 p-3">
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-semibold text-gray-700">Filter by Channel</span>
+                      <span className="text-xs font-semibold text-gray-700">Filters</span>
                       {hasActiveFilters && (
                         <button
                           onClick={handleClearFilters}
@@ -209,6 +223,32 @@ export default function Conversations() {
                         </button>
                       )}
                     </div>
+                    <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-1">
+                      Conversation type
+                    </p>
+                    <div className="space-y-0.5 mb-3">
+                      {CONVERSATION_TYPE_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.value}
+                          onClick={() => {
+                            setConversationTypeFilter(opt.value);
+                            setShowFilterPanel(false);
+                          }}
+                          className={cn(
+                            'w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors',
+                            conversationTypeFilter === opt.value
+                              ? 'bg-violet-50 text-violet-700 font-medium'
+                              : 'text-gray-600 hover:bg-gray-50'
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-1">
+                      Channel
+                    </p>
                     <div className="space-y-0.5">
                       {CHANNEL_OPTIONS.map((opt) => (
                         <button
@@ -253,6 +293,11 @@ export default function Conversations() {
               {channelFilter && (
                 <span className="px-2 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-medium">
                   Channel: {activeChannelLabel}
+                </span>
+              )}
+              {conversationTypeFilter && (
+                <span className="px-2 py-1 rounded-full bg-violet-50 text-violet-700 text-xs font-medium">
+                  Type: {activeConversationTypeLabel}
                 </span>
               )}
               {searchQuery.trim() && (
@@ -442,6 +487,7 @@ function ConversationItem({
         <div className="flex items-center justify-between">
           <span className="text-sm font-medium text-gray-900 truncate">
             {conv.customer?.fullName || 'Unknown'}
+            {conv.customer?.phone ? ` (${conv.customer.phone})` : ''}
           </span>
           <span className="text-xs text-gray-400 ml-1 flex-shrink-0">
             {formatRelativeTime(conv.lastMessageAt || conv.createdAt)}

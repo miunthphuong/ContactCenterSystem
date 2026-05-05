@@ -377,6 +377,7 @@ export default function ChatWindow() {
           <div className="flex items-center gap-2">
             <span className="font-semibold text-gray-900">
               {activeConversation.customer?.fullName || 'Unknown'}
+              {activeConversation.customer?.phone ? ` (${activeConversation.customer.phone})` : ''}
             </span>
             <ChannelIcon
               type={activeConversation.channel?.type as ChannelType}
