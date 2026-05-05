@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
+import toast from 'react-hot-toast';
 import { Filter, Plus, RefreshCw, X } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../hooks';
-import { fetchConversations, setActiveConversation } from '../../store/slices/conversationSlice';
-import { Conversation, ConversationStatus, ChannelType } from '../../types';
+import { fetchConversationById, fetchConversations, setActiveConversation } from '../../store/slices/conversationSlice';
+import { Conversation, ConversationStatus, Channel, ChannelType, Customer } from '../../types';
 import Avatar from '../../components/common/Avatar';
 import StatusBadge from '../../components/common/StatusBadge';
 import ChannelIcon from '../../components/common/ChannelIcon';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import EmptyState from '../../components/common/EmptyState';
+import Modal from '../../components/common/Modal';
 import SearchInput from '../../components/common/SearchInput';
 import ChatWindow from './ChatWindow';
+import { channelApi, conversationApi, customerApi } from '../../services/api';
 import { formatRelativeTime, truncate } from '../../utils/format';
 import { cn } from '../../utils/cn';
 
@@ -45,6 +48,14 @@ export default function Conversations() {
   const [channelFilter, setChannelFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [showFilterPanel, setShowFilterPanel] = useState(false);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [channels, setChannels] = useState<Channel[]>([]);
+  const [loadingCreateOptions, setLoadingCreateOptions] = useState(false);
+  const [creatingConversation, setCreatingConversation] = useState(false);
+  const [newCustomerId, setNewCustomerId] = useState('');
+  const [newChannelId, setNewChannelId] = useState('');
+  const [newSubject, setNewSubject] = useState('');
   const filterRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -76,7 +87,10 @@ export default function Conversations() {
     );
   });
 
-  const hasActiveFilters = !!channelFilter;
+  const hasActiveFilters = !!channelFilter || !!statusFilter || !!searchQuery.trim();
+  const activeChannelLabel = CHANNEL_OPTIONS.find((opt) => opt.value === channelFilter)?.label;
+  const activeStatusLabel = STATUS_FILTERS.find((opt) => opt.value === statusFilter)?.label;
+  const canCreateConversation = !!newCustomerId && !!newChannelId && !creatingConversation && !loadingCreateOptions;
 
   const handleSelect = (conv: Conversation) => {
     dispatch(setActiveConversation(conv));
@@ -90,8 +104,62 @@ export default function Conversations() {
   };
 
   const handleClearFilters = () => {
+    setStatusFilter('');
     setChannelFilter('');
+    setSearchQuery('');
     setShowFilterPanel(false);
+  };
+
+  const handleOpenCreateModal = async () => {
+    setShowCreateModal(true);
+    setNewCustomerId('');
+    setNewChannelId('');
+    setNewSubject('');
+    if (customers.length > 0 && channels.length > 0) return;
+
+    try {
+      setLoadingCreateOptions(true);
+      const [customerRes, channelRes] = await Promise.all([
+        customerApi.getAll(0, 100),
+        channelApi.getAll(),
+      ]);
+      setCustomers(customerRes.data.data?.content || []);
+      setChannels((channelRes.data.data || []).filter((channel: Channel) => channel.active));
+    } catch {
+      toast.error('Failed to load customers or channels');
+    } finally {
+      setLoadingCreateOptions(false);
+    }
+  };
+
+  const handleCreateConversation = async () => {
+    if (!canCreateConversation) {
+      return;
+    }
+
+    try {
+      setCreatingConversation(true);
+      const res = await conversationApi.create({
+        customerId: newCustomerId,
+        channelId: newChannelId,
+        subject: newSubject.trim() || undefined,
+        priority: 'MEDIUM',
+      });
+      const createdId = res.data.data?.id as string | undefined;
+      await dispatch(fetchConversations({ status: statusFilter || undefined, channelType: channelFilter || undefined }));
+      if (createdId) {
+        await dispatch(fetchConversationById(createdId));
+      }
+      setShowCreateModal(false);
+      setNewCustomerId('');
+      setNewChannelId('');
+      setNewSubject('');
+      toast.success('Conversation created');
+    } catch {
+      toast.error('Failed to create conversation');
+    } finally {
+      setCreatingConversation(false);
+    }
   };
 
   return (
@@ -162,11 +230,38 @@ export default function Conversations() {
                   </div>
                 )}
               </div>
-              <button className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
+              <button
+                onClick={handleOpenCreateModal}
+                className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                title="Create a new conversation"
+              >
                 <Plus className="w-4 h-4" />
               </button>
             </div>
           </div>
+          {hasActiveFilters && (
+            <div className="flex flex-wrap items-center gap-2 mb-3">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+                Active filters
+              </span>
+              {statusFilter && (
+                <span className="px-2 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-medium">
+                  Status: {activeStatusLabel}
+                </span>
+              )}
+              {channelFilter && (
+                <span className="px-2 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-medium">
+                  Channel: {activeChannelLabel}
+                </span>
+              )}
+              {searchQuery.trim() && (
+                <span className="px-2 py-1 rounded-full bg-gray-100 text-gray-700 text-xs font-medium">
+                  Search: {searchQuery.trim()}
+                </span>
+              )}
+              <span className="text-xs text-gray-400">{filtered.length} result(s)</span>
+            </div>
+          )}
           <SearchInput
             placeholder="Search conversations..."
             onChange={setSearchQuery}
@@ -229,6 +324,92 @@ export default function Conversations() {
           />
         )}
       </div>
+
+      <Modal
+        open={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        title="Create Conversation"
+        size="md"
+        footer={(
+          <>
+            <button
+              onClick={() => setShowCreateModal(false)}
+              className="px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleCreateConversation}
+              disabled={!canCreateConversation}
+              className="px-4 py-2 text-sm font-medium bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              {creatingConversation ? 'Creating...' : 'Create'}
+            </button>
+          </>
+        )}
+      >
+        {loadingCreateOptions ? (
+          <div className="flex justify-center py-10">
+            <LoadingSpinner />
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Customer</label>
+              <select
+                value={newCustomerId}
+                onChange={(e) => setNewCustomerId(e.target.value)}
+                className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-blue-400"
+              >
+                <option value="">Select customer</option>
+                {customers.map((customer) => (
+                  <option key={customer.id} value={customer.id}>
+                    {customer.fullName}{customer.phone ? ` • ${customer.phone}` : ''}
+                  </option>
+                ))}
+              </select>
+              {!newCustomerId && (
+                <p className="mt-1.5 text-xs text-amber-600">Please choose a customer.</p>
+              )}
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Channel</label>
+              <select
+                value={newChannelId}
+                onChange={(e) => setNewChannelId(e.target.value)}
+                className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-blue-400"
+              >
+                <option value="">Select channel</option>
+                {channels.map((channel) => (
+                  <option key={channel.id} value={channel.id}>
+                    {channel.name} • {channel.type}
+                  </option>
+                ))}
+              </select>
+              {!newChannelId && (
+                <p className="mt-1.5 text-xs text-amber-600">Please choose a channel.</p>
+              )}
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1.5">Subject</label>
+              <input
+                value={newSubject}
+                onChange={(e) => setNewSubject(e.target.value)}
+                placeholder="Optional conversation subject"
+                className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm outline-none focus:border-blue-400"
+              />
+            </div>
+            <p className="text-xs text-gray-400">
+              The + button now creates a new conversation manually with a selected customer and channel.
+            </p>
+            {!canCreateConversation && (
+              <p className="text-xs text-gray-500">
+                Select both required fields to enable the Create button.
+              </p>
+            )}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
