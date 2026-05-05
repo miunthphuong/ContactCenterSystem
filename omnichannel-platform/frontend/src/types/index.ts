@@ -132,7 +132,7 @@ export interface Conversation {
 
 // Ticket
 export type TicketStatus = 'OPEN' | 'IN_PROGRESS' | 'PENDING' | 'ESCALATED' | 'RESOLVED' | 'CLOSED';
-export type TicketPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT' | 'CRITICAL';
+export type TicketPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
 
 export interface TicketComment {
   id: string;

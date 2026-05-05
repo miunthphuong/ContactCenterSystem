@@ -16,11 +16,23 @@ import { cn } from '../../utils/cn';
 import toast from 'react-hot-toast';
 
 const PRIORITY_COLORS: Record<string, 'danger' | 'warning' | 'info' | 'gray'> = {
-  CRITICAL: 'danger',
+  URGENT: 'danger',
   HIGH: 'danger',
   MEDIUM: 'warning',
   LOW: 'info',
 };
+
+function PriorityBadge({ priority, className }: { priority: string; className?: string }) {
+  if (priority === 'URGENT') {
+    return (
+      <span className={cn('inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-red-700 text-white', className)}>
+        {priority}
+      </span>
+    );
+  }
+  const variant = PRIORITY_COLORS[priority] || 'gray';
+  return <Badge variant={variant} className={className}>{priority}</Badge>;
+}
 
 const STATUS_ACTIONS: { label: string; status: string; variant: string; icon: React.ReactNode }[] = [
   { label: 'In Progress', status: 'IN_PROGRESS', variant: 'btn-primary', icon: <Clock className="w-4 h-4" /> },
@@ -74,7 +86,7 @@ export default function TicketDetail() {
 
   if (!ticket) return null;
 
-  const priorityVariant = PRIORITY_COLORS[ticket.priority] || 'gray';
+  // priority badge is rendered via PriorityBadge component
   const availableActions = STATUS_ACTIONS.filter((a) => a.status !== ticket.status);
 
   return (
@@ -92,8 +104,7 @@ export default function TicketDetail() {
             <div>
               <div className="flex items-center gap-2 mb-1">
                 <span className="text-sm font-mono text-gray-400">#{ticket.ticketNumber}</span>
-                <Badge variant={priorityVariant}>{ticket.priority}</Badge>
-                <StatusBadge status={ticket.status as TicketStatus} />
+                <PriorityBadge priority={ticket.priority} />                <StatusBadge status={ticket.status as TicketStatus} />
               </div>
               <h1 className="text-xl font-bold text-gray-900">{ticket.title}</h1>
               <p className="text-sm text-gray-500 mt-0.5">
@@ -249,7 +260,7 @@ export default function TicketDetail() {
             <DetailRow label="Status" value={<StatusBadge status={ticket.status as TicketStatus} />} />
             <DetailRow
               label="Priority"
-              value={<Badge variant={priorityVariant}>{ticket.priority}</Badge>}
+              value={<PriorityBadge priority={ticket.priority} />}
             />
             {ticket.category && <DetailRow label="Category" value={ticket.category} />}
             {(ticket.assignedAgent || ticket.agentName) && (

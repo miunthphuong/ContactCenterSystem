@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Filter, RefreshCw, AlertCircle, Clock, CheckCircle2 } from 'lucide-react';
+import { Plus, Filter, RefreshCw, AlertCircle, Clock, CheckCircle2, ChevronUp, ChevronDown } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../hooks';
 import { fetchTickets, createTicket } from '../../store/slices/ticketSlice';
 import { Ticket, TicketStatus, TicketPriority, Customer } from '../../types';
@@ -27,11 +27,25 @@ const STATUS_FILTERS: { label: string; value: string; icon?: React.ReactNode }[]
 ];
 
 const PRIORITY_COLORS: Record<string, 'danger' | 'warning' | 'info' | 'gray'> = {
-  CRITICAL: 'danger',
+  URGENT: 'danger',
   HIGH: 'danger',
   MEDIUM: 'warning',
   LOW: 'info',
 };
+
+const PRIORITY_WEIGHT: Record<string, number> = { URGENT: 4, HIGH: 3, MEDIUM: 2, LOW: 1 };
+
+function PriorityBadge({ priority, className }: { priority: string; className?: string }) {
+  if (priority === 'URGENT') {
+    return (
+      <span className={cn('inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-red-700 text-white', className)}>
+        {priority}
+      </span>
+    );
+  }
+  const variant = PRIORITY_COLORS[priority] || 'gray';
+  return <Badge variant={variant} className={className}>{priority}</Badge>;
+}
 
 const VIEW_MODES = ['List', 'Kanban'] as const;
 type ViewMode = typeof VIEW_MODES[number];
@@ -54,6 +68,8 @@ export default function Tickets() {
   const [showCreate, setShowCreate] = useState(false);
   const [showAdvancedFilter, setShowAdvancedFilter] = useState(false);
   const [priorityFilter, setPriorityFilter] = useState('');
+  const [listSortField, setListSortField] = useState<'priority' | 'status' | 'createdAt' | ''>('');
+  const [listSortDir, setListSortDir] = useState<'asc' | 'desc'>('asc');
 
   useEffect(() => {
     dispatch(fetchTickets({ status: statusFilter || undefined, page: page }));
@@ -75,13 +91,57 @@ export default function Tickets() {
     return matchesStatus && matchesPriority && matchesSearch;
   });
 
-  const finalFiltered = searchQuery
+  const baseFiltered = searchQuery
     ? filtered
     : tickets.filter((t) => {
       const matchesStatus = !statusFilter || t.status === statusFilter;
       const matchesPriority = !priorityFilter || t.priority === priorityFilter;
       return matchesStatus && matchesPriority;
     });
+
+  const finalFiltered = listSortField
+    ? [...baseFiltered].sort((a, b) => {
+        let aVal: number | string;
+        let bVal: number | string;
+        if (listSortField === 'priority') {
+          aVal = PRIORITY_WEIGHT[a.priority] || 0;
+          bVal = PRIORITY_WEIGHT[b.priority] || 0;
+        } else if (listSortField === 'status') {
+          aVal = a.status;
+          bVal = b.status;
+        } else {
+          aVal = a.createdAt || '';
+          bVal = b.createdAt || '';
+        }
+        if (aVal < bVal) return listSortDir === 'asc' ? -1 : 1;
+        if (aVal > bVal) return listSortDir === 'asc' ? 1 : -1;
+        return 0;
+      })
+    : baseFiltered;
+
+  const toggleListSort = (field: 'priority' | 'status' | 'createdAt') => {
+    if (listSortField === field) {
+      setListSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setListSortField(field);
+      setListSortDir('asc');
+    }
+  };
+
+  function SortableHeader({ label, field }: { label: string; field: 'priority' | 'status' | 'createdAt' }) {
+    const isActive = listSortField === field;
+    return (
+      <button
+        onClick={() => toggleListSort(field)}
+        className="flex items-center gap-1 hover:text-gray-700 group"
+      >
+        {label}
+        <span className={cn('transition-opacity', isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-40')}>
+          {isActive && listSortDir === 'desc' ? <ChevronDown className="w-3 h-3" /> : <ChevronUp className="w-3 h-3" />}
+        </span>
+      </button>
+    );
+  }
 
   return (
     <div className="p-6 space-y-4">
@@ -152,7 +212,6 @@ export default function Tickets() {
               <option value="LOW">Low</option>
               <option value="MEDIUM">Medium</option>
               <option value="HIGH">High</option>
-              <option value="CRITICAL">Critical</option>
               <option value="URGENT">Urgent</option>
             </select>
           </div>
@@ -216,17 +275,17 @@ export default function Tickets() {
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
                     Customer
                   </th>
-                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
-                    Priority
+                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3 cursor-pointer select-none">
+                    <SortableHeader label="Priority" field="priority" />
                   </th>
-                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
-                    Status
+                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3 cursor-pointer select-none">
+                    <SortableHeader label="Status" field="status" />
                   </th>
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
                     Assigned To
                   </th>
-                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
-                    Created
+                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3 cursor-pointer select-none">
+                    <SortableHeader label="Created" field="createdAt" />
                   </th>
                 </tr>
               </thead>
@@ -266,7 +325,6 @@ export default function Tickets() {
 }
 
 function TicketRow({ ticket, onClick }: { ticket: Ticket; onClick: () => void }) {
-  const priorityVariant = PRIORITY_COLORS[ticket.priority] || 'gray';
   return (
     <tr onClick={onClick} className="hover:bg-gray-50 transition-colors cursor-pointer">
       <td className="px-4 py-3">
@@ -284,7 +342,7 @@ function TicketRow({ ticket, onClick }: { ticket: Ticket; onClick: () => void })
         )}
       </td>
       <td className="px-4 py-3">
-        <Badge variant={priorityVariant}>{ticket.priority}</Badge>
+        <PriorityBadge priority={ticket.priority} />
       </td>
       <td className="px-4 py-3">
         <StatusBadge status={ticket.status as TicketStatus} />
@@ -307,32 +365,59 @@ function TicketRow({ ticket, onClick }: { ticket: Ticket; onClick: () => void })
 }
 
 function KanbanBoard({ tickets, onTicketClick }: { tickets: Ticket[]; onTicketClick: (id: string) => void }) {
+  const [sortMode, setSortMode] = useState<'severity' | 'date'>('severity');
+
+  const sortTickets = (arr: Ticket[]) => {
+    if (sortMode === 'severity') {
+      return [...arr].sort((a, b) => (PRIORITY_WEIGHT[b.priority] || 0) - (PRIORITY_WEIGHT[a.priority] || 0));
+    }
+    return [...arr].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  };
+
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-      {KANBAN_COLUMNS.map((col) => {
-        const colTickets = tickets.filter((t) => t.status === col.status);
-        return (
-          <div key={col.status} className={cn('rounded-xl p-3 min-h-[400px]', col.color)}>
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="font-medium text-gray-700 text-sm">{col.label}</h3>
-              <span className="text-xs font-bold text-gray-500 bg-white px-2 py-0.5 rounded-full">
-                {colTickets.length}
-              </span>
+    <div className="space-y-3">
+      <div className="flex items-center gap-2">
+        <span className="text-sm text-gray-500">Sort by:</span>
+        <div className="flex gap-1 bg-gray-100 rounded-lg p-1">
+          {(['severity', 'date'] as const).map((mode) => (
+            <button
+              key={mode}
+              onClick={() => setSortMode(mode)}
+              className={cn(
+                'px-3 py-1 rounded-md text-xs font-medium transition-colors',
+                sortMode === mode ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-700'
+              )}
+            >
+              {mode === 'severity' ? 'By Severity' : 'By Date'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+        {KANBAN_COLUMNS.map((col) => {
+          const colTickets = sortTickets(tickets.filter((t) => t.status === col.status));
+          return (
+            <div key={col.status} className={cn('rounded-xl p-3 min-h-[400px]', col.color)}>
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="font-medium text-gray-700 text-sm">{col.label}</h3>
+                <span className="text-xs font-bold text-gray-500 bg-white px-2 py-0.5 rounded-full">
+                  {colTickets.length}
+                </span>
+              </div>
+              <div className="space-y-2">
+                {colTickets.map((ticket) => (
+                  <KanbanCard key={ticket.id} ticket={ticket} onClick={() => onTicketClick(ticket.id)} />
+                ))}
+              </div>
             </div>
-            <div className="space-y-2">
-              {colTickets.map((ticket) => (
-                <KanbanCard key={ticket.id} ticket={ticket} onClick={() => onTicketClick(ticket.id)} />
-              ))}
-            </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </div>
   );
 }
 
 function KanbanCard({ ticket, onClick }: { ticket: Ticket; onClick: () => void }) {
-  const priorityVariant = PRIORITY_COLORS[ticket.priority] || 'gray';
   return (
     <div
       onClick={onClick}
@@ -340,7 +425,7 @@ function KanbanCard({ ticket, onClick }: { ticket: Ticket; onClick: () => void }
     >
       <div className="flex items-start justify-between gap-2 mb-2">
         <p className="text-sm font-medium text-gray-900 line-clamp-2">{ticket.title}</p>
-        <Badge variant={priorityVariant} className="flex-shrink-0 text-[10px]">{ticket.priority}</Badge>
+        <PriorityBadge priority={ticket.priority} className="flex-shrink-0 text-[10px]" />
       </div>
       <p className="text-xs text-gray-400 mb-2">#{ticket.ticketNumber}</p>
       {(ticket.customer || ticket.customerName) && (
@@ -390,14 +475,11 @@ function CreateTicketModal({ open, onClose, onCreated }: {
       return;
     }
 
-    const normalizedPriority = data.priority === 'CRITICAL' ? 'URGENT' : data.priority;
-
     const payload: Record<string, unknown> = {
       ...data,
       title,
       description: description || undefined,
       category: data.category || undefined,
-      priority: normalizedPriority,
     };
 
     const result = await dispatch(createTicket(payload));
