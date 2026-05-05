@@ -3,8 +3,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 import {
   Brain, ArrowLeft, Trash2, CheckCircle, AlertTriangle, Info,
   TrendingUp, TrendingDown, Minus, BarChart3, MessageSquare, Ticket, Users, Star,
+  Megaphone, Target, Radio,
+  Activity,
 } from 'lucide-react';
-import { AIAnalysis, AIAnalysisTab, AIInsightSeverity } from '../../types';
+import { AIAnalysis, AIAnalysisTab, AIInsightSeverity, AICampaignSuggestion } from '../../types';
 import { loadAnalysisById, deleteAnalysis } from '../../utils/aiAnalysisStore';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { cn } from '../../utils/cn';
@@ -38,6 +40,64 @@ const SEVERITY_STYLE: Record<AIInsightSeverity, { icon: React.ReactNode; border:
     badge: 'bg-amber-100 text-amber-700',
   },
 };
+
+const PRIORITY_STYLE: Record<AICampaignSuggestion['priority'], { label: string; bg: string; text: string; dot: string }> = {
+  high:   { label: 'Ưu tiên cao',   bg: 'bg-red-50',    text: 'text-red-600',    dot: 'bg-red-500' },
+  medium: { label: 'Ưu tiên vừa',   bg: 'bg-amber-50',  text: 'text-amber-600',  dot: 'bg-amber-500' },
+  low:    { label: 'Ưu tiên thấp',  bg: 'bg-blue-50',   text: 'text-blue-600',   dot: 'bg-blue-400' },
+};
+
+function CampaignCard({ campaign }: { campaign: AICampaignSuggestion }) {
+  const style = PRIORITY_STYLE[campaign.priority];
+  return (
+    <div className={cn('rounded-xl border p-4 flex flex-col gap-2', style.bg, 'border-gray-200')}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Megaphone className={cn('w-4 h-4 flex-shrink-0', style.text)} />
+          <p className="font-semibold text-gray-900 text-sm leading-snug">{campaign.name}</p>
+        </div>
+        <span className={cn('flex-shrink-0 flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full', style.text, 'bg-white border border-gray-200')}>
+          <span className={cn('w-1.5 h-1.5 rounded-full', style.dot)} />
+          {style.label}
+        </span>
+      </div>
+      <p className="text-sm text-gray-700 leading-relaxed">{campaign.objective}</p>
+      <div className="flex flex-wrap gap-3 mt-1">
+        <span className="flex items-center gap-1 text-xs text-gray-500">
+          <Radio className="w-3 h-3" />
+          <span className="font-medium">Kênh:</span> {campaign.channel}
+        </span>
+        <span className="flex items-center gap-1 text-xs text-gray-500">
+          <Target className="w-3 h-3" />
+          <span className="font-medium">Đối tượng:</span> {campaign.target}
+        </span>
+      </div>
+      {campaign.expectedImpact && campaign.expectedImpact.length > 0 && (
+        <div className="mt-2 pt-2 border-t border-gray-200">
+          <div className="flex items-center gap-1 mb-2">
+            <Activity className="w-3 h-3 text-indigo-500" />
+            <span className="text-xs font-semibold text-indigo-600">Dự đoán hiệu quả</span>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            {campaign.expectedImpact.map((impact, idx) => (
+              <div key={idx} className="flex items-center justify-between text-xs">
+                <span className="text-gray-500">{impact.metric}</span>
+                <span className={cn(
+                  'font-bold flex items-center gap-0.5',
+                  impact.isPositive ? 'text-emerald-600' : 'text-red-500'
+                )}>
+                  {impact.direction === 'up' ? <TrendingUp className="w-3 h-3" /> : impact.direction === 'down' ? <TrendingDown className="w-3 h-3" /> : <Minus className="w-3 h-3" />}
+                  {impact.change}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 
 const SCORE_COLOR = (score: number) =>
   score >= 85 ? '#16a34a' : score >= 70 ? '#2563eb' : score >= 55 ? '#ca8a04' : '#dc2626';
@@ -246,6 +306,22 @@ export default function AIAnalysisDetail() {
           ))}
         </ol>
       </div>
+
+      {/* Campaign Suggestions */}
+      {analysis.campaignSuggestions && analysis.campaignSuggestions.length > 0 && (
+        <div className="card">
+          <div className="flex items-center gap-2 mb-4">
+            <Megaphone className="w-5 h-5 text-orange-500" />
+            <h2 className="font-semibold text-gray-900">Gợi ý chiến dịch kinh doanh</h2>
+            <span className="ml-auto text-xs text-gray-400 italic">Dựa trên dữ liệu phân tích</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {analysis.campaignSuggestions.map((c, i) => (
+              <CampaignCard key={i} campaign={c} />
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Footer actions */}
       <div className="flex items-center justify-between pt-2">

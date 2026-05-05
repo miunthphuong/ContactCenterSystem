@@ -354,6 +354,22 @@ export interface AIKpi {
   status: 'good' | 'warning' | 'bad';
 }
 
+export interface AICampaignMetricImpact {
+  metric: string;
+  change: string;        // e.g. "+12%", "-5%", "+0.3 điểm"
+  direction: 'up' | 'down' | 'neutral';
+  isPositive: boolean;   // true nếu thay đổi là tốt (up revenue = good, up churn = bad)
+}
+
+export interface AICampaignSuggestion {
+  name: string;
+  objective: string;
+  channel: string;
+  target: string;
+  priority: 'high' | 'medium' | 'low';
+  expectedImpact: AICampaignMetricImpact[];
+}
+
 export interface AIAnalysis {
   id: string;
   title: string;
@@ -365,6 +381,7 @@ export interface AIAnalysis {
   insights: AIInsight[];
   recommendations: string[];
   kpis: AIKpi[];
+  campaignSuggestions: AICampaignSuggestion[];
   overallScore: number;
   scoreLabel: AIScoreLabel;
 }

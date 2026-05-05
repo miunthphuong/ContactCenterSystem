@@ -1,4 +1,4 @@
-import { AIAnalysis, AIAnalysisTab, AIInsight, AIKpi, AIScoreLabel } from '../types';
+import { AIAnalysis, AIAnalysisTab, AICampaignSuggestion, AICampaignMetricImpact, AIInsight, AIKpi, AIScoreLabel } from '../types';
 
 function uid(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -79,6 +79,57 @@ export function generateOverviewAnalysis(input: OverviewInput): AIAnalysis {
     csatScore < 4.5 ? 'Khảo sát chi tiết các trường hợp khách hàng không hài lòng để xác định điểm cải thiện cụ thể.' : 'Chia sẻ best practices từ agent có điểm CSAT cao để nâng chất toàn team.',
   ];
 
+  const campaignSuggestions: AICampaignSuggestion[] = [
+    {
+      name: 'Chiến dịch upsell khách hàng hài lòng',
+      objective: `Tận dụng CSAT ${csatScore.toFixed(1)}/5 để giới thiệu sản phẩm/gói cao cấp hơn đến khách hàng đã đánh giá tích cực`,
+      channel: topChannel?.name ?? 'Multi-channel',
+      target: 'Khách hàng đánh giá 4–5 sao trong 30 ngày qua',
+      priority: 'high',
+      expectedImpact: [
+        { metric: 'Doanh thu trung bình/KH', change: '+18–25%', direction: 'up', isPositive: true },
+        { metric: 'Tỷ lệ giữ chân KH', change: '+10%', direction: 'up', isPositive: true },
+        { metric: 'Giá trị đơn hàng TB', change: '+22%', direction: 'up', isPositive: true },
+      ],
+    },
+    {
+      name: 'Chiến dịch tái kích hoạt khách hàng không hoạt động',
+      objective: 'Kéo lại khách hàng chưa tương tác trong 30+ ngày bằng ưu đãi cá nhân hóa và thông điệp nhắc nhớ',
+      channel: 'Email + SMS',
+      target: 'Khách hàng Inactive/Churned trong hệ thống',
+      priority: 'high',
+      expectedImpact: [
+        { metric: 'KH quay lại hoạt động', change: '+12–18%', direction: 'up', isPositive: true },
+        { metric: 'Tỷ lệ rời bỏ (Churn)', change: '-15%', direction: 'down', isPositive: true },
+        { metric: 'Doanh thu phục hồi', change: '+10%', direction: 'up', isPositive: true },
+      ],
+    },
+    {
+      name: 'Chiến dịch giới thiệu bạn bè (Referral)',
+      objective: 'Tăng tệp khách hàng mới qua chương trình referral với phần thưởng hấp dẫn cho cả người giới thiệu và người được giới thiệu',
+      channel: 'Zalo OA + Facebook',
+      target: 'Khách hàng Loyal & VIP đang hoạt động',
+      priority: 'medium',
+      expectedImpact: [
+        { metric: 'Khách hàng mới', change: '+15–20%', direction: 'up', isPositive: true },
+        { metric: 'Chi phí thu hút KH (CAC)', change: '-28%', direction: 'down', isPositive: true },
+        { metric: 'Tỷ lệ chuyển đổi', change: '+18%', direction: 'up', isPositive: true },
+      ],
+    },
+    {
+      name: `Chiến dịch nội dung chủ lực trên ${topChannel?.name ?? 'kênh chính'}`,
+      objective: `Đẩy mạnh nội dung tư vấn, video demo sản phẩm trên ${topChannel?.name ?? 'kênh chính'} — kênh chiếm tỷ trọng lưu lượng cao nhất`,
+      channel: topChannel?.name ?? 'Multi-channel',
+      target: 'Khách hàng tiềm năng trong độ tuổi 25–45',
+      priority: 'medium',
+      expectedImpact: [
+        { metric: 'Tương tác kênh', change: '+25%', direction: 'up', isPositive: true },
+        { metric: 'Lượng hội thoại inbound', change: '+15%', direction: 'up', isPositive: true },
+        { metric: 'Tỷ lệ lead chuyển đổi', change: '+12%', direction: 'up', isPositive: true },
+      ],
+    },
+  ];
+
   return {
     id: uid(),
     title: `Phân tích Tổng quan — ${DATE_RANGE_LABELS[dateRange]}`,
@@ -90,6 +141,7 @@ export function generateOverviewAnalysis(input: OverviewInput): AIAnalysis {
     insights,
     recommendations,
     kpis,
+    campaignSuggestions,
     overallScore: score,
     scoreLabel: scoreLabel(score),
   };
@@ -171,6 +223,59 @@ export function generateConversationsAnalysis(input: ConversationsInput): AIAnal
     `Tăng cường monitoring kênh ${topChannel?.name} vào giờ cao điểm để đảm bảo trải nghiệm khách hàng nhất quán.`,
   ];
 
+  const campaignSuggestions: AICampaignSuggestion[] = [
+    {
+      name: botPct < 40 ? 'Chiến dịch ra mắt chatbot mới' : 'Chiến dịch mở rộng phạm vi chatbot',
+      objective: botPct < 40
+        ? 'Giới thiệu luồng tư vấn tự động qua chatbot cho các câu hỏi phổ biến nhất, giảm tải agent'
+        : 'Mở rộng kịch bản chatbot sang các use case mới để tăng tỷ lệ tự xử lý lên 50%+',
+      channel: topChannel?.name ?? 'Zalo OA',
+      target: 'Khách hàng mới và khách hàng thường xuyên liên hệ agent',
+      priority: botPct < 40 ? 'high' : 'medium',
+      expectedImpact: [
+        { metric: 'Tỷ lệ bot tự xử lý', change: '+15–20%', direction: 'up', isPositive: true },
+        { metric: 'Tải công việc của agent', change: '-25%', direction: 'down', isPositive: true },
+        { metric: 'Thời gian phản hồi đầu tiên', change: '-40%', direction: 'down', isPositive: true },
+      ],
+    },
+    {
+      name: 'Chiến dịch flash promotion qua chatbot',
+      objective: 'Tận dụng chatbot để phân phối ưu đãi giới hạn thời gian, tăng conversion rate nhanh chóng',
+      channel: topChannel?.name ?? 'Facebook Messenger',
+      target: 'Khách hàng đang tương tác trong 7 ngày qua',
+      priority: 'high',
+      expectedImpact: [
+        { metric: 'Tỷ lệ chuyển đổi', change: '+18–22%', direction: 'up', isPositive: true },
+        { metric: 'Doanh thu ngắn hạn', change: '+15%', direction: 'up', isPositive: true },
+        { metric: 'Lượng tương tác chatbot', change: '+30%', direction: 'up', isPositive: true },
+      ],
+    },
+    {
+      name: 'Chiến dịch thu thập phản hồi sau hội thoại',
+      objective: 'Gửi khảo sát tự động ngay sau mỗi hội thoại để thu thập insight liên tục, cải thiện chất lượng dịch vụ',
+      channel: 'Zalo OA + Email',
+      target: 'Tất cả khách hàng đã hoàn thành hội thoại',
+      priority: 'medium',
+      expectedImpact: [
+        { metric: 'Tỷ lệ phản hồi CSAT', change: '+35%', direction: 'up', isPositive: true },
+        { metric: 'Chất lượng dữ liệu insight', change: '+40%', direction: 'up', isPositive: true },
+        { metric: 'Điểm CSAT (dài hạn)', change: '+0.2 điểm', direction: 'up', isPositive: true },
+      ],
+    },
+    {
+      name: 'Chiến dịch cross-channel engagement',
+      objective: 'Khuyến khích khách hàng chỉ dùng 1 kênh thử trải nghiệm các kênh khác bằng ưu đãi đặc biệt',
+      channel: 'Multi-channel',
+      target: 'Khách hàng chỉ sử dụng 1 kênh liên hệ trong 30 ngày qua',
+      priority: 'low',
+      expectedImpact: [
+        { metric: 'Độ phủ kênh/KH', change: '+30%', direction: 'up', isPositive: true },
+        { metric: 'Tần suất tương tác', change: '+20%', direction: 'up', isPositive: true },
+        { metric: 'Rủi ro single-channel', change: '-25%', direction: 'down', isPositive: true },
+      ],
+    },
+  ];
+
   const totalTrendResolved = trendData.reduce((s, d) => s + d.resolved, 0);
   const totalTrendConv = trendData.reduce((s, d) => s + d.conversations, 0);
 
@@ -185,6 +290,7 @@ export function generateConversationsAnalysis(input: ConversationsInput): AIAnal
     insights,
     recommendations,
     kpis,
+    campaignSuggestions,
     overallScore: score,
     scoreLabel: scoreLabel(score),
   };
@@ -252,6 +358,59 @@ export function generateTicketsAnalysis(input: TicketsInput): AIAnalysis {
     'Triển khai cảnh báo tự động khi ticket sắp vi phạm SLA để agent có thể ưu tiên kịp thời.',
   ];
 
+  const campaignSuggestions: AICampaignSuggestion[] = [
+    {
+      name: openCount >= 50 ? 'Chiến dịch proactive support khẩn cấp' : 'Chiến dịch chăm sóc chủ động',
+      objective: openCount >= 50
+        ? 'Chủ động liên hệ khách hàng có ticket mở > 24h để cập nhật tiến độ, tránh leo thang và tăng CSAT'
+        : 'Thông báo chủ động về cập nhật sản phẩm/dịch vụ để ngăn chặn ticket phát sinh',
+      channel: 'Email + SMS',
+      target: openCount >= 50 ? 'Khách hàng có ticket đang mở trên 24h' : 'Khách hàng sử dụng sản phẩm phiên bản cũ',
+      priority: openCount >= 50 ? 'high' : 'medium',
+      expectedImpact: [
+        { metric: 'Điểm CSAT', change: '+0.3 điểm', direction: 'up', isPositive: true },
+        { metric: 'Tỷ lệ leo thang ticket', change: '-20%', direction: 'down', isPositive: true },
+        { metric: 'Tuân thủ SLA', change: '+5%', direction: 'up', isPositive: true },
+      ],
+    },
+    {
+      name: 'Chiến dịch self-service education',
+      objective: 'Hướng dẫn khách hàng sử dụng knowledge base, video hướng dẫn và FAQ để tự giải quyết vấn đề thông thường, giảm lượng ticket',
+      channel: 'Email + Zalo OA',
+      target: 'Khách hàng thường xuyên tạo ticket cho các vấn đề phổ biến',
+      priority: 'high',
+      expectedImpact: [
+        { metric: 'Lượng ticket mới', change: '-18–25%', direction: 'down', isPositive: true },
+        { metric: 'Giờ agent tiết kiệm', change: '+20h/tuần', direction: 'up', isPositive: true },
+        { metric: 'Thời gian xử lý TB', change: '-15%', direction: 'down', isPositive: true },
+      ],
+    },
+    {
+      name: 'Chiến dịch loyalty sau xử lý ticket thành công',
+      objective: 'Gửi voucher/điểm thưởng cảm ơn trong 2h sau khi ticket được giải quyết để tăng retention và CSAT',
+      channel: 'Zalo OA + SMS',
+      target: 'Khách hàng vừa được đóng ticket thành công',
+      priority: resolutionRate >= 85 ? 'medium' : 'high',
+      expectedImpact: [
+        { metric: 'Điểm CSAT', change: '+0.2–0.4 điểm', direction: 'up', isPositive: true },
+        { metric: 'Tỷ lệ giữ chân sau ticket', change: '+12%', direction: 'up', isPositive: true },
+        { metric: 'Mức độ mua lại', change: '+15%', direction: 'up', isPositive: true },
+      ],
+    },
+    {
+      name: 'Chiến dịch satisfaction recovery',
+      objective: 'Gửi ưu đãi đặc biệt và lời xin lỗi cá nhân hóa cho khách hàng bị ảnh hưởng bởi SLA breach hoặc ticket xử lý chậm',
+      channel: 'Phone + Email',
+      target: 'Khách hàng có ticket vi phạm SLA trong kỳ',
+      priority: 'medium',
+      expectedImpact: [
+        { metric: 'Tỷ lệ rời bỏ (Churn)', change: '-18%', direction: 'down', isPositive: true },
+        { metric: 'Mức độ tin tưởng thương hiệu', change: '+20%', direction: 'up', isPositive: true },
+        { metric: 'NPS', change: '+8 điểm', direction: 'up', isPositive: true },
+      ],
+    },
+  ];
+
   return {
     id: uid(),
     title: `Phân tích Tickets — ${DATE_RANGE_LABELS[dateRange]}`,
@@ -263,6 +422,7 @@ export function generateTicketsAnalysis(input: TicketsInput): AIAnalysis {
     insights,
     recommendations,
     kpis,
+    campaignSuggestions,
     overallScore: score,
     scoreLabel: scoreLabel(score),
   };
@@ -333,6 +493,59 @@ export function generateAgentsAnalysis(input: AgentsInput): AIAnalysis {
     'Xem xét tăng cường nhân lực cho những giờ cao điểm dựa trên phân tích phân bổ hội thoại theo giờ.',
   ];
 
+  const campaignSuggestions: AICampaignSuggestion[] = [
+    {
+      name: 'Chiến dịch VIP customer care cá nhân hóa',
+      objective: `Phân công agent có CSAT cao nhất (${topAgent?.name ?? 'top agent'}) phụ trách nhóm khách hàng VIP để tối đa hóa trải nghiệm và giá trị khách hàng`,
+      channel: 'Phone + Zalo',
+      target: 'Khách hàng VIP & Loyalty hạng cao nhất',
+      priority: 'high',
+      expectedImpact: [
+        { metric: 'Giữ chân KH VIP', change: '+15%', direction: 'up', isPositive: true },
+        { metric: 'Doanh thu từ KH VIP', change: '+20%', direction: 'up', isPositive: true },
+        { metric: 'CSAT nhóm VIP', change: '+0.4 điểm', direction: 'up', isPositive: true },
+      ],
+    },
+    {
+      name: 'Chiến dịch chăm sóc định kỳ theo agent phụ trách',
+      objective: 'Mỗi agent chủ động liên hệ định kỳ 15 ngày/lần với khách hàng trong portfolio của mình — tăng gắn kết và cơ hội upsell',
+      channel: 'Phone + Chat',
+      target: 'Toàn bộ khách hàng Active được phân công cho agent',
+      priority: 'high',
+      expectedImpact: [
+        { metric: 'Giá trị vòng đời KH (CLV)', change: '+18%', direction: 'up', isPositive: true },
+        { metric: 'Tỷ lệ upsell', change: '+12%', direction: 'up', isPositive: true },
+        { metric: 'Tỷ lệ rời bỏ', change: '-10%', direction: 'down', isPositive: true },
+      ],
+    },
+    {
+      name: needsHelp.length > 0 ? 'Chiến dịch thực hành qua tình huống thực tế' : 'Chiến dịch upsell qua agent chất lượng cao',
+      objective: needsHelp.length > 0
+        ? `Cho ${needsHelp.map(a => a.name).join(', ')} phụ trách thêm nhóm khách hàng mới để rèn kỹ năng thực tế dưới sự giám sát`
+        : `Giao cho agent có CSAT ≥ ${topAgent?.csat}/5 dẫn dắt các cuộc gọi upsell/cross-sell cho khách hàng tiềm năng`,
+      channel: 'Phone + Chat',
+      target: needsHelp.length > 0 ? 'Khách hàng New & Potential stage' : 'Khách hàng Active có lịch sử mua hàng 60 ngày qua',
+      priority: 'medium',
+      expectedImpact: [
+        { metric: needsHelp.length > 0 ? 'CSAT agent cần hỗ trợ' : 'Tỷ lệ upsell thành công', change: needsHelp.length > 0 ? '+0.3 điểm' : '+15%', direction: 'up', isPositive: true },
+        { metric: 'Doanh thu tăng thêm', change: '+12%', direction: 'up', isPositive: true },
+        { metric: 'Hài lòng khách hàng', change: '+0.2 điểm CSAT', direction: 'up', isPositive: true },
+      ],
+    },
+    {
+      name: 'Chiến dịch thu thập NPS sau tương tác agent',
+      objective: 'Đo lường chính xác chất lượng từng agent bằng NPS tự động gửi trong 1h sau khi kết thúc hội thoại',
+      channel: 'SMS + Email',
+      target: 'Tất cả khách hàng vừa kết thúc hội thoại với agent',
+      priority: 'medium',
+      expectedImpact: [
+        { metric: 'Dữ liệu chất lượng agent', change: '+50%', direction: 'up', isPositive: true },
+        { metric: 'Điểm NPS toàn team', change: '+8–10 điểm', direction: 'up', isPositive: true },
+        { metric: 'Tốc độ cải thiện agent', change: '+25%', direction: 'up', isPositive: true },
+      ],
+    },
+  ];
+
   return {
     id: uid(),
     title: `Phân tích Hiệu suất Agent — ${DATE_RANGE_LABELS[dateRange]}`,
@@ -344,6 +557,7 @@ export function generateAgentsAnalysis(input: AgentsInput): AIAnalysis {
     insights,
     recommendations,
     kpis,
+    campaignSuggestions,
     overallScore: score,
     scoreLabel: scoreLabel(score),
   };
@@ -410,6 +624,63 @@ export function generateCSATAnalysis(input: CSATInput): AIAnalysis {
     trend < 0 ? 'Họp team khẩn cấp để xác định nguyên nhân xu hướng CSAT đang giảm và có kế hoạch hành động ngay.' : 'Chia sẻ kết quả CSAT tích cực với team để động viên và duy trì tinh thần.',
   ];
 
+  const campaignSuggestions: AICampaignSuggestion[] = [
+    {
+      name: 'Chiến dịch loyalty reward cho khách hàng 5 sao',
+      objective: 'Gửi voucher, điểm thưởng và nội dung exclusive cho khách hàng đã đánh giá 5 sao để tăng retention và khuyến khích trở thành brand ambassador',
+      channel: 'Zalo OA + Email',
+      target: `Khách hàng đánh giá CSAT 5 sao trong ${DATE_RANGE_LABELS[dateRange]}`,
+      priority: 'high',
+      expectedImpact: [
+        { metric: 'Tỷ lệ giữ chân KH', change: '+18%', direction: 'up', isPositive: true },
+        { metric: 'KH trở thành brand ambassador', change: '+25%', direction: 'up', isPositive: true },
+        { metric: 'Tỷ lệ referral hữu cơ', change: '+15%', direction: 'up', isPositive: true },
+      ],
+    },
+    {
+      name: lowDays.length > 2 ? 'Chiến dịch win-back khẩn cấp' : 'Chiến dịch nâng cấp trải nghiệm',
+      objective: lowDays.length > 2
+        ? `Tiếp cận khách hàng tương tác vào ngày CSAT thấp (${lowDays.map(d => d.date).join(', ')}) với ưu đãi đặc biệt và cam kết cải thiện dịch vụ`
+        : 'Gửi nội dung hướng dẫn sử dụng nâng cao và tips độc quyền để tăng giá trị cảm nhận từ khách hàng',
+      channel: 'Email + Phone',
+      target: lowDays.length > 0 ? 'Khách hàng tương tác trong ngày CSAT < 4.0' : 'Khách hàng CSAT 3–4 sao',
+      priority: lowDays.length > 2 ? 'high' : 'medium',
+      expectedImpact: [
+        { metric: 'Điểm CSAT', change: '+0.3–0.5 điểm', direction: 'up', isPositive: true },
+        { metric: 'KH phục hồi hài lòng', change: '+20%', direction: 'up', isPositive: true },
+        { metric: 'Doanh thu phục hồi', change: '+15%', direction: 'up', isPositive: true },
+      ],
+    },
+    {
+      name: 'Chiến dịch tăng tỷ lệ phản hồi khảo sát',
+      objective: totalResponses < 300
+        ? 'Gamification khảo sát: tặng điểm thưởng khi hoàn thành CSAT survey, mục tiêu tăng tỷ lệ phản hồi lên 40%+'
+        : 'Chuyển khảo sát sang dạng tương tác nhanh (emoji rating) trên Zalo để tăng engagement',
+      channel: 'SMS + Zalo OA',
+      target: 'Khách hàng chưa phản hồi khảo sát sau hội thoại',
+      priority: totalResponses < 300 ? 'high' : 'medium',
+      expectedImpact: [
+        { metric: 'Tỷ lệ hoàn thành khảo sát', change: '+30–40%', direction: 'up', isPositive: true },
+        { metric: 'Độ tin cậy dữ liệu', change: '+40%', direction: 'up', isPositive: true },
+        { metric: 'Chất lượng insight', change: '+35%', direction: 'up', isPositive: true },
+      ],
+    },
+    {
+      name: trend < 0 ? 'Chiến dịch service recovery toàn diện' : 'Chiến dịch testimonial & social proof',
+      objective: trend < 0
+        ? 'Liên hệ toàn bộ khách hàng trong 7 ngày qua để thu thập phản hồi trực tiếp và xử lý ngay các vấn đề tồn đọng'
+        : 'Thu thập testimonial từ khách hàng hài lòng và chia sẻ trên các kênh mạng xã hội để thu hút khách hàng mới',
+      channel: trend < 0 ? 'Phone + Email' : 'Facebook + Website',
+      target: trend < 0 ? 'Toàn bộ khách hàng tương tác trong kỳ' : 'Khách hàng CSAT ≥ 4.5 đồng ý chia sẻ',
+      priority: trend < 0 ? 'high' : 'medium',
+      expectedImpact: [
+        { metric: trend < 0 ? 'CSAT phục hồi' : 'KH mới từ social', change: trend < 0 ? '+0.4 điểm' : '+20%', direction: 'up', isPositive: true },
+        { metric: trend < 0 ? 'Tỷ lệ rời bỏ' : 'Tỷ lệ chuyển đổi', change: trend < 0 ? '-20%' : '+12%', direction: trend < 0 ? 'down' : 'up', isPositive: true },
+        { metric: 'Mức tin tưởng thương hiệu', change: '+25%', direction: 'up', isPositive: true },
+      ],
+    },
+  ];
+
   return {
     id: uid(),
     title: `Phân tích CSAT — ${DATE_RANGE_LABELS[dateRange]}`,
@@ -421,6 +692,7 @@ export function generateCSATAnalysis(input: CSATInput): AIAnalysis {
     insights,
     recommendations,
     kpis,
+    campaignSuggestions,
     overallScore: score,
     scoreLabel: scoreLabel(score),
   };
