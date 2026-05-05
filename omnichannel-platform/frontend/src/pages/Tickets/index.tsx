@@ -16,7 +16,7 @@ import { formatRelativeTime, truncate } from '../../utils/format';
 import { cn } from '../../utils/cn';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
-import { customerApi, authApi } from '../../services/api';
+import { customerApi, authApi, conversationApi } from '../../services/api';
 import { getTicketDefaultPageSize, getTicketPageSizeOptions } from '../../utils/adminSettings';
 
 const STATUS_FILTERS: { label: string; value: string; icon?: React.ReactNode }[] = [
@@ -80,6 +80,7 @@ export default function Tickets() {
   const [agents, setAgents] = useState<Array<{ id: string; fullName: string }>>([]);
   const [listSortField, setListSortField] = useState<'customer' | 'assignedTo' | 'priority' | 'status' | 'createdAt' | ''>('');
   const [listSortDir, setListSortDir] = useState<'asc' | 'desc'>('asc');
+  const [conversationSubjects, setConversationSubjects] = useState<Record<string, string>>({});
 
   useEffect(() => {
     const options = getTicketPageSizeOptions();
@@ -91,6 +92,37 @@ export default function Tickets() {
   useEffect(() => {
     dispatch(fetchTickets({ status: statusFilter || undefined, page, size: pageSize }));
   }, [dispatch, statusFilter, page, pageSize]);
+
+  useEffect(() => {
+    const ids = Array.from(new Set(tickets.flatMap((ticket) => ticket.conversationIds || [])));
+    const missingIds = ids.filter((conversationId) => !conversationSubjects[conversationId]);
+    if (missingIds.length === 0) return;
+
+    let active = true;
+    Promise.all(missingIds.map(async (conversationId) => {
+      try {
+        const response = await conversationApi.getById(conversationId);
+        const data = response?.data?.data ?? response?.data;
+        const subject = (data?.subject as string | undefined)?.trim();
+        return [conversationId, subject || `Conversation ${conversationId.slice(0, 8)}...`] as const;
+      } catch {
+        return [conversationId, `Conversation ${conversationId.slice(0, 8)}...`] as const;
+      }
+    })).then((entries) => {
+      if (!active) return;
+      setConversationSubjects((prev) => {
+        const next = { ...prev };
+        entries.forEach(([conversationId, subject]) => {
+          next[conversationId] = subject;
+        });
+        return next;
+      });
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [tickets, conversationSubjects]);
 
   const handlePageSizeChange = (size: number) => {
     setPageSize(size);
@@ -461,6 +493,8 @@ export default function Tickets() {
                     key={ticket.id}
                     ticket={ticket}
                     onClick={() => navigate(`/tickets/${ticket.id}`)}
+                    onConversationClick={(conversationId) => navigate(`/conversations?id=${conversationId}`)}
+                    conversationSubjects={conversationSubjects}
                   />
                 ))}
               </tbody>
@@ -492,7 +526,17 @@ export default function Tickets() {
   );
 }
 
-function TicketRow({ ticket, onClick }: { ticket: Ticket; onClick: () => void }) {
+function TicketRow({
+  ticket,
+  onClick,
+  onConversationClick,
+  conversationSubjects,
+}: {
+  ticket: Ticket;
+  onClick: () => void;
+  onConversationClick: (conversationId: string) => void;
+  conversationSubjects: Record<string, string>;
+}) {
   return (
     <tr onClick={onClick} className="hover:bg-gray-50 transition-colors cursor-pointer">
       <td className="px-4 py-3">
@@ -530,9 +574,27 @@ function TicketRow({ ticket, onClick }: { ticket: Ticket; onClick: () => void })
       </td>
       <td className="px-4 py-3">
         {ticket.conversationIds && ticket.conversationIds.length > 0 ? (
-          <span className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded-full font-medium">
-            {ticket.conversationIds.length}
-          </span>
+          <div className="flex flex-wrap gap-1.5 max-w-[240px]">
+            {ticket.conversationIds.slice(0, 3).map((conversationId) => (
+              <button
+                key={conversationId}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onConversationClick(conversationId);
+                }}
+                className="text-xs px-2 py-1 rounded-full bg-blue-50 text-blue-700 hover:bg-blue-100 font-medium"
+                title={conversationSubjects[conversationId] || conversationId}
+              >
+                {truncate(conversationSubjects[conversationId] || conversationId, 24)}
+              </button>
+            ))}
+            {ticket.conversationIds.length > 3 && (
+              <span className="text-xs px-2 py-1 rounded-full bg-gray-100 text-gray-500 font-medium">
+                +{ticket.conversationIds.length - 3}
+              </span>
+            )}
+          </div>
         ) : (
           <span className="text-xs text-gray-400">—</span>
         )}
