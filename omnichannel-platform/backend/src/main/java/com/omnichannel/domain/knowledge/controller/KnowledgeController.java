@@ -31,8 +31,10 @@ public class KnowledgeController {
     public ResponseEntity<ApiResponse<PageResponse<ArticleDto>>> getAllArticles(
             @RequestParam(required = false) ArticleStatus status,
             @RequestParam(required = false) UUID categoryId,
+            @RequestParam(defaultValue = "true") boolean includeDescendants,
             Pageable pageable) {
-        return ResponseEntity.ok(ApiResponse.ok(knowledgeService.getAllArticles(status, categoryId, pageable)));
+        return ResponseEntity.ok(ApiResponse.ok(
+                knowledgeService.getAllArticles(status, categoryId, includeDescendants, pageable)));
     }
 
     @GetMapping("/articles/{id}")
@@ -46,8 +48,10 @@ public class KnowledgeController {
             @RequestParam String q,
             @RequestParam(required = false) ArticleStatus status,
             @RequestParam(required = false) UUID categoryId,
+            @RequestParam(defaultValue = "true") boolean includeDescendants,
             Pageable pageable) {
-        return ResponseEntity.ok(ApiResponse.ok(knowledgeService.searchArticles(q, status, categoryId, pageable)));
+        return ResponseEntity.ok(ApiResponse.ok(
+                knowledgeService.searchArticles(q, status, categoryId, includeDescendants, pageable)));
     }
 
     @PostMapping("/articles")

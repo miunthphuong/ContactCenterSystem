@@ -41,6 +41,7 @@ export default function Knowledge() {
   const [showCreateCategory, setShowCreateCategory] = useState(false);
   const [showCreateArticle, setShowCreateArticle] = useState(false);
   const [editingArticle, setEditingArticle] = useState(false);
+  const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
 
   const load = async () => {
     setLoading(true);
@@ -57,6 +58,7 @@ export default function Knowledge() {
       const res = await knowledgeApi.getArticles({
         categoryId,
         status: statusFilter === 'ALL' ? undefined : statusFilter,
+        includeDescendants: true,
         page: 0,
         size: 50,
       }).catch(() => ({ data: { data: { content: [] } } }));
@@ -83,6 +85,7 @@ export default function Knowledge() {
       knowledgeApi.getArticles({
         categoryId: selectedCategory?.id,
         status: statusFilter === 'ALL' ? undefined : statusFilter,
+        includeDescendants: true,
         page: 0,
         size: 50,
       }).then((res) => {
@@ -147,6 +150,15 @@ export default function Knowledge() {
   };
 
   const filteredArticles = articles;
+
+  const toggleCategoryCollapse = (categoryId: string) => {
+    setCollapsedCategories((prev) => ({
+      ...prev,
+      [categoryId]: !prev[categoryId],
+    }));
+  };
+
+  const categoryNodes = buildCategoryTree(categories);
 
   return (
     <div className="p-6 h-full flex flex-col space-y-4">
@@ -215,12 +227,15 @@ export default function Knowledge() {
                 <BookOpen className="w-4 h-4 flex-shrink-0" />
                 All Articles
               </button>
-              {categories.map((cat) => (
-                <CategoryItem
-                  key={cat.id}
-                  category={cat}
-                  selected={selectedCategory?.id === cat.id}
-                  onClick={handleSelectCategory}
+              {categoryNodes.map((node) => (
+                <CategoryTreeItem
+                  key={node.category.id}
+                  node={node}
+                  level={0}
+                  selectedCategoryId={selectedCategory?.id}
+                  collapsedMap={collapsedCategories}
+                  onToggleCollapse={toggleCategoryCollapse}
+                  onSelectCategory={handleSelectCategory}
                 />
               ))}
             </div>
@@ -317,23 +332,94 @@ export default function Knowledge() {
   );
 }
 
-function CategoryItem({ category, selected, onClick }: {
-  category: KnowledgeCategory; selected: boolean; onClick: (cat: KnowledgeCategory) => void;
+type CategoryNode = {
+  category: KnowledgeCategory;
+  children: CategoryNode[];
+};
+
+function buildCategoryTree(categories: KnowledgeCategory[]): CategoryNode[] {
+  const byId = new Map<string, CategoryNode>();
+  const roots: CategoryNode[] = [];
+
+  categories.forEach((category) => {
+    byId.set(category.id, { category, children: [] });
+  });
+
+  categories.forEach((category) => {
+    const node = byId.get(category.id);
+    if (!node) return;
+
+    if (category.parentId && byId.has(category.parentId)) {
+      byId.get(category.parentId)?.children.push(node);
+      return;
+    }
+
+    roots.push(node);
+  });
+
+  return roots;
+}
+
+function CategoryTreeItem({
+  node,
+  level,
+  selectedCategoryId,
+  collapsedMap,
+  onToggleCollapse,
+  onSelectCategory,
+}: {
+  node: CategoryNode;
+  level: number;
+  selectedCategoryId?: string;
+  collapsedMap: Record<string, boolean>;
+  onToggleCollapse: (categoryId: string) => void;
+  onSelectCategory: (category: KnowledgeCategory) => void;
 }) {
+  const { category, children } = node;
+  const hasChildren = children.length > 0;
+  const isCollapsed = collapsedMap[category.id] ?? false;
+  const selected = selectedCategoryId === category.id;
+
   return (
-    <button
-      onClick={() => onClick(category)}
-      className={cn(
-        'w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-sm transition-colors text-left',
-        selected ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-600 hover:bg-gray-50'
-      )}
-    >
-      <FolderOpen className="w-4 h-4 flex-shrink-0" />
-      <span className="truncate">{category.name}</span>
-      {category.articleCount !== undefined && (
-        <span className="ml-auto text-xs text-gray-400">{category.articleCount}</span>
-      )}
-    </button>
+    <div>
+      <button
+        onClick={() => onSelectCategory(category)}
+        className={cn(
+          'w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-sm transition-colors text-left',
+          selected ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-600 hover:bg-gray-50'
+        )}
+        style={{ paddingLeft: `${10 + level * 16}px` }}
+      >
+        <span
+          className={cn('w-4 h-4 flex items-center justify-center flex-shrink-0', !hasChildren && 'opacity-0')}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (hasChildren) onToggleCollapse(category.id);
+          }}
+        >
+          {hasChildren ? (
+            isCollapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />
+          ) : null}
+        </span>
+        <FolderOpen className="w-4 h-4 flex-shrink-0" />
+        <span className="truncate">{category.name}</span>
+        {category.articleCount !== undefined && (
+          <span className="ml-auto text-xs text-gray-400">{category.articleCount}</span>
+        )}
+      </button>
+
+      {!isCollapsed && children.map((child) => (
+        <CategoryTreeItem
+          key={child.category.id}
+          node={child}
+          level={level + 1}
+          selectedCategoryId={selectedCategoryId}
+          collapsedMap={collapsedMap}
+          onToggleCollapse={onToggleCollapse}
+          onSelectCategory={onSelectCategory}
+        />
+      ))}
+    </div>
   );
 }
 
@@ -456,11 +542,34 @@ function ArticleDetail({ article, editing, onEdit, onCancelEdit, onDelete, onPub
 function CreateCategoryModal({ open, categories, onClose, onCreated }: {
   open: boolean; categories: KnowledgeCategory[]; onClose: () => void; onCreated: () => void;
 }) {
-  const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm();
+  const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm<Record<string, unknown>>({
+    defaultValues: {
+      name: '',
+      description: '',
+      parentId: '',
+    },
+  });
+
+  useEffect(() => {
+    if (open) {
+      reset({
+        name: '',
+        description: '',
+        parentId: '',
+      });
+    }
+  }, [open, reset]);
 
   const onSubmit = async (data: Record<string, unknown>) => {
     try {
-      await knowledgeApi.createCategory(data);
+      const parentId = typeof data.parentId === 'string' ? data.parentId.trim() : '';
+      const payload = {
+        name: data.name,
+        description: data.description,
+        parentId: parentId || undefined,
+      };
+
+      await knowledgeApi.createCategory(payload);
       toast.success('Category created');
       reset();
       onCreated();
