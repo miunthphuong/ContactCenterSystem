@@ -3,7 +3,6 @@ package com.omnichannel.domain.knowledge.controller;
 import com.omnichannel.domain.knowledge.dto.ArticleDto;
 import com.omnichannel.domain.knowledge.dto.CategoryDto;
 import com.omnichannel.domain.knowledge.dto.CreateArticleRequest;
-import com.omnichannel.domain.knowledge.entity.ArticleStatus;
 import com.omnichannel.domain.knowledge.service.KnowledgeService;
 import com.omnichannel.shared.dto.ApiResponse;
 import com.omnichannel.shared.dto.PageResponse;
@@ -28,13 +27,8 @@ public class KnowledgeController {
     // ---- Articles ----
 
     @GetMapping("/articles")
-    public ResponseEntity<ApiResponse<PageResponse<ArticleDto>>> getAllArticles(
-            @RequestParam(required = false) ArticleStatus status,
-            @RequestParam(required = false) UUID categoryId,
-            @RequestParam(defaultValue = "true") boolean includeDescendants,
-            Pageable pageable) {
-        return ResponseEntity.ok(ApiResponse.ok(
-                knowledgeService.getAllArticles(status, categoryId, includeDescendants, pageable)));
+    public ResponseEntity<ApiResponse<PageResponse<ArticleDto>>> getAllArticles(Pageable pageable) {
+        return ResponseEntity.ok(ApiResponse.ok(knowledgeService.getAllArticles(pageable)));
     }
 
     @GetMapping("/articles/{id}")
@@ -45,22 +39,16 @@ public class KnowledgeController {
 
     @GetMapping("/articles/search")
     public ResponseEntity<ApiResponse<PageResponse<ArticleDto>>> searchArticles(
-            @RequestParam String q,
-            @RequestParam(required = false) ArticleStatus status,
-            @RequestParam(required = false) UUID categoryId,
-            @RequestParam(defaultValue = "true") boolean includeDescendants,
-            Pageable pageable) {
-        return ResponseEntity.ok(ApiResponse.ok(
-                knowledgeService.searchArticles(q, status, categoryId, includeDescendants, pageable)));
+            @RequestParam String q, Pageable pageable) {
+        return ResponseEntity.ok(ApiResponse.ok(knowledgeService.searchArticles(q, pageable)));
     }
 
     @PostMapping("/articles")
     public ResponseEntity<ApiResponse<ArticleDto>> createArticle(
             @Valid @RequestBody CreateArticleRequest request,
             @AuthenticationPrincipal UserDetails userDetails) {
-        String authorEmail = userDetails != null ? userDetails.getUsername() : null;
         return ResponseEntity.ok(ApiResponse.ok("Article created",
-            knowledgeService.createArticle(request, authorEmail)));
+                knowledgeService.createArticle(request, userDetails.getUsername())));
     }
 
     @PutMapping("/articles/{id}")

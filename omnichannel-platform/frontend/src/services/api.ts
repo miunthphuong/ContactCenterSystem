@@ -206,13 +206,13 @@ export const loyaltyApi = {
 };
 
 export const knowledgeApi = {
-  getArticles: (params: { page?: number; size?: number; status?: string; categoryId?: string; includeDescendants?: boolean } = {}) =>
+  getArticles: (params: { page?: number; size?: number; status?: string; categoryId?: string } = {}) =>
     api.get('/knowledge/articles', { params: { page: 0, size: 50, ...params } }),
   getArticle: (id: string) => api.get(`/knowledge/articles/${id}`),
-  search: (q: string, page = 0, status?: string, categoryId?: string, includeDescendants = true) =>
-    api.get('/knowledge/articles/search', { params: { q, page, status, categoryId, includeDescendants } }),
-  searchArticles: (q: string, status?: string, categoryId?: string, includeDescendants = true) =>
-    api.get('/knowledge/articles/search', { params: { q, status, categoryId, includeDescendants } }),
+  search: (q: string, page = 0, size = 10) =>
+    api.get('/knowledge/articles/search', { params: { q, page, size } }),
+  searchArticles: (q: string) =>
+    api.get('/knowledge/articles/search', { params: { q } }),
   createArticle: (data: Record<string, unknown>) =>
     api.post('/knowledge/articles', data),
   updateArticle: (id: string, data: Record<string, unknown>) =>

@@ -3,19 +3,17 @@ import {
   BookOpen, Plus, ChevronRight, ChevronDown, Search,
   FileText, Eye, Edit2, Trash2, FolderOpen, Save, X,
 } from 'lucide-react';
-import ReactQuill from 'react-quill';
-import DOMPurify from 'dompurify';
 import { knowledgeApi } from '../../services/api';
 import { KnowledgeCategory, KnowledgeArticle } from '../../types';
 import Badge from '../../components/common/Badge';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
+import Pagination from '../../components/common/Pagination';
 import { formatRelativeTime } from '../../utils/format';
 import { cn } from '../../utils/cn';
-import { Controller, useForm } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
-import 'react-quill/dist/quill.snow.css';
 
 const STATUS_VARIANTS: Record<string, 'success' | 'warning' | 'gray'> = {
   PUBLISHED: 'success',
@@ -23,63 +21,20 @@ const STATUS_VARIANTS: Record<string, 'success' | 'warning' | 'gray'> = {
   ARCHIVED: 'gray',
 };
 
-const EDITOR_MODULES = {
-  toolbar: [
-    [{ header: [1, 2, 3, false] }],
-    ['bold', 'italic', 'underline', 'strike'],
-    [{ list: 'ordered' }, { list: 'bullet' }],
-    ['blockquote', 'code-block'],
-    [{ color: [] }, { background: [] }],
-    ['link', 'clean'],
-  ],
-};
-
-const EDITOR_FORMATS = [
-  'header',
-  'bold',
-  'italic',
-  'underline',
-  'strike',
-  'list',
-  'bullet',
-  'blockquote',
-  'code-block',
-  'color',
-  'background',
-  'link',
-];
-
-function normalizeArticle(article: KnowledgeArticle): KnowledgeArticle {
-  const summary = article.summary ?? article.excerpt;
-
-  return {
-    ...article,
-    summary,
-    excerpt: summary,
-  };
-}
-
-function sanitizeArticleContent(content?: string): string {
-  if (!content) return '';
-
-  const looksLikeHtml = /<\/?[a-z][\s\S]*>/i.test(content);
-  const htmlContent = looksLikeHtml ? content : content.replace(/\n/g, '<br />');
-
-  return DOMPurify.sanitize(htmlContent);
-}
-
 export default function Knowledge() {
   const [categories, setCategories] = useState<KnowledgeCategory[]>([]);
   const [articles, setArticles] = useState<KnowledgeArticle[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<KnowledgeCategory | null>(null);
   const [selectedArticle, setSelectedArticle] = useState<KnowledgeArticle | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'DRAFT' | 'PUBLISHED' | 'ARCHIVED'>('ALL');
   const [loading, setLoading] = useState(true);
   const [showCreateCategory, setShowCreateCategory] = useState(false);
   const [showCreateArticle, setShowCreateArticle] = useState(false);
   const [editingArticle, setEditingArticle] = useState(false);
-  const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
+  const [totalPages, setTotalPages] = useState(0);
+  const [totalElements, setTotalElements] = useState(0);
 
   const load = async () => {
     setLoading(true);
@@ -91,28 +46,25 @@ export default function Knowledge() {
     }
   };
 
-  const loadArticles = async (categoryId?: string) => {
+  const loadArticles = async (categoryId?: string, currentPage = page, currentSize = pageSize) => {
     try {
       const res = await knowledgeApi.getArticles({
         categoryId,
-        status: statusFilter === 'ALL' ? undefined : statusFilter,
-        includeDescendants: true,
-        page: 0,
-        size: 50,
-      }).catch(() => ({ data: { data: { content: [] } } }));
-      setArticles((res.data.data?.content || []).map(normalizeArticle));
+        page: currentPage,
+        size: currentSize,
+      }).catch(() => ({ data: { data: { content: [], totalPages: 0, totalElements: 0, number: 0 } } }));
+
+      const paged = res.data.data || {};
+      setArticles(paged.content || []);
+      setTotalPages(paged.totalPages || 0);
+      setTotalElements(paged.totalElements || 0);
+      if (typeof paged.number === 'number' && paged.number !== currentPage) {
+        setPage(paged.number);
+      }
     } catch {
       setArticles([]);
-    }
-  };
-
-  const fetchArticleDetail = async (articleId: string, fallback?: KnowledgeArticle) => {
-    try {
-      const res = await knowledgeApi.getArticle(articleId);
-      setSelectedArticle(normalizeArticle(res.data.data));
-    } catch {
-      setSelectedArticle(fallback ? normalizeArticle(fallback) : null);
-      toast.error('Failed to load article details');
+      setTotalPages(0);
+      setTotalElements(0);
     }
   };
 
@@ -120,31 +72,46 @@ export default function Knowledge() {
 
   useEffect(() => {
     if (searchQuery) {
-      knowledgeApi.getArticles({
-        categoryId: selectedCategory?.id,
-        status: statusFilter === 'ALL' ? undefined : statusFilter,
-        includeDescendants: true,
-        page: 0,
-        size: 50,
-      }).then((res) => {
-        const normalized = (res.data.data?.content || []).map(normalizeArticle);
-        const query = searchQuery.trim().toLowerCase();
-
-        setArticles(normalized.filter((article: KnowledgeArticle) => {
-          const haystack = [article.title, article.summary, article.content, article.category?.name]
-            .filter(Boolean)
-            .join(' ')
-            .toLowerCase();
-          return haystack.includes(query);
-        }));
-      }).catch(() => setArticles([]));
+      knowledgeApi.search(searchQuery, page, pageSize).then((res) => {
+        const paged = res.data.data || {};
+        setArticles(paged.content || []);
+        setTotalPages(paged.totalPages || 0);
+        setTotalElements(paged.totalElements || 0);
+        setSelectedCategory(null);
+      }).catch(() => {
+        setArticles([]);
+        setTotalPages(0);
+        setTotalElements(0);
+      });
     } else {
-      loadArticles(selectedCategory?.id);
+      loadArticles(selectedCategory?.id, page, pageSize);
     }
-  }, [searchQuery, selectedCategory, statusFilter]);
+  }, [searchQuery, selectedCategory, page, pageSize]);
 
   const handleSelectCategory = (cat: KnowledgeCategory) => {
+    setSearchQuery('');
+    setPage(0);
     setSelectedCategory(cat);
+    setSelectedArticle(null);
+    setEditingArticle(false);
+  };
+
+  const handlePageChange = (nextPage: number) => {
+    setPage(nextPage);
+    setSelectedArticle(null);
+    setEditingArticle(false);
+  };
+
+  const handlePageSizeChange = (size: number) => {
+    setPageSize(size);
+    setPage(0);
+    setSelectedArticle(null);
+    setEditingArticle(false);
+  };
+
+  const handleSearchChange = (value: string) => {
+    setSearchQuery(value);
+    setPage(0);
     setSelectedArticle(null);
     setEditingArticle(false);
   };
@@ -155,10 +122,7 @@ export default function Knowledge() {
       await knowledgeApi.deleteArticle(id);
       toast.success('Article deleted');
       setSelectedArticle(null);
-      await Promise.all([
-        loadArticles(selectedCategory?.id),
-        load(),
-      ]);
+      loadArticles(selectedCategory?.id);
     } catch {
       toast.error('Failed to delete article');
     }
@@ -170,39 +134,16 @@ export default function Knowledge() {
       toast.success('Article published');
       loadArticles(selectedCategory?.id);
       if (selectedArticle?.id === id) {
-        fetchArticleDetail(id, selectedArticle);
+        setSelectedArticle((prev) => prev ? { ...prev, status: 'PUBLISHED' } : null);
       }
     } catch {
       toast.error('Failed to publish article');
     }
   };
 
-  const handleArchive = async (id: string) => {
-    try {
-      await knowledgeApi.archiveArticle(id);
-      toast.success('Article archived');
-      loadArticles(selectedCategory?.id);
-      if (selectedArticle?.id === id) {
-        fetchArticleDetail(id, selectedArticle);
-      }
-    } catch {
-      toast.error('Failed to archive article');
-    }
-  };
-
-  const filteredArticles = articles;
-
-  const toggleCategoryCollapse = (categoryId: string) => {
-    setCollapsedCategories((prev) => ({
-      ...prev,
-      [categoryId]: !prev[categoryId],
-    }));
-  };
-
-  const categoryNodes = buildCategoryTree(categories);
-
   return (
     <div className="p-6 h-full flex flex-col space-y-4">
+      {/* Header */}
       <div className="flex items-center justify-between flex-shrink-0">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Knowledge Base</h1>
@@ -218,32 +159,20 @@ export default function Knowledge() {
         </div>
       </div>
 
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between flex-shrink-0">
-        <div className="relative w-full max-w-md">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-          <input
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search articles..."
-            className="w-full input-field pl-10"
-          />
-        </div>
-        <select
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value as 'ALL' | 'DRAFT' | 'PUBLISHED' | 'ARCHIVED');
-            setSelectedArticle(null);
-          }}
-          className="input-field w-full md:w-48"
-        >
-          <option value="ALL">All statuses</option>
-          <option value="DRAFT">Draft</option>
-          <option value="PUBLISHED">Published</option>
-          <option value="ARCHIVED">Archived</option>
-        </select>
+      {/* Search */}
+      <div className="relative flex-shrink-0">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+        <input
+          value={searchQuery}
+          onChange={(e) => handleSearchChange(e.target.value)}
+          placeholder="Search articles..."
+          className="w-full max-w-md input-field pl-10"
+        />
       </div>
 
+      {/* Three-pane layout */}
       <div className="flex gap-4 flex-1 min-h-0">
+        {/* Categories Pane */}
         <div className="w-56 flex-shrink-0 bg-white rounded-xl border border-gray-100 shadow-sm overflow-y-auto">
           <div className="p-3 border-b border-gray-100">
             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Categories</p>
@@ -256,6 +185,8 @@ export default function Knowledge() {
             <div className="p-2 space-y-0.5">
               <button
                 onClick={() => {
+                  setSearchQuery('');
+                  setPage(0);
                   setSelectedCategory(null);
                   setSelectedArticle(null);
                   setEditingArticle(false);
@@ -268,60 +199,68 @@ export default function Knowledge() {
                 <BookOpen className="w-4 h-4 flex-shrink-0" />
                 All Articles
               </button>
-              {categoryNodes.map((node) => (
-                <CategoryTreeItem
-                  key={node.category.id}
-                  node={node}
-                  level={0}
-                  selectedCategoryId={selectedCategory?.id}
-                  collapsedMap={collapsedCategories}
-                  onToggleCollapse={toggleCategoryCollapse}
-                  onSelectCategory={handleSelectCategory}
+              {categories.map((cat) => (
+                <CategoryItem
+                  key={cat.id}
+                  category={cat}
+                  selected={selectedCategory?.id === cat.id}
+                  onClick={handleSelectCategory}
                 />
               ))}
             </div>
           )}
         </div>
 
-        <div className="w-72 flex-shrink-0 bg-white rounded-xl border border-gray-100 shadow-sm overflow-y-auto">
+        {/* Articles List Pane */}
+        <div className="w-72 flex-shrink-0 bg-white rounded-xl border border-gray-100 shadow-sm flex flex-col min-h-0">
           <div className="p-3 border-b border-gray-100 flex items-center justify-between">
             <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
               {selectedCategory ? selectedCategory.name : 'All Articles'}
             </p>
-            <span className="text-xs text-gray-400">{filteredArticles.length}</span>
+            <span className="text-xs text-gray-400">{totalElements}</span>
           </div>
-          {filteredArticles.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-gray-400">
-              <FileText className="w-8 h-8 mb-2" />
-              <p className="text-sm">No articles</p>
-            </div>
-          ) : (
-            <div className="p-2 space-y-0.5">
-              {filteredArticles.map((article) => (
-                <button
-                  key={article.id}
-                  onClick={() => {
-                    setEditingArticle(false);
-                    fetchArticleDetail(article.id, article);
-                  }}
-                  className={cn(
-                    'w-full text-left px-3 py-2.5 rounded-lg transition-colors',
-                    selectedArticle?.id === article.id ? 'bg-blue-50' : 'hover:bg-gray-50'
-                  )}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="text-sm font-medium text-gray-900 line-clamp-2">{article.title}</p>
-                    <Badge variant={STATUS_VARIANTS[article.status] || 'gray'} className="flex-shrink-0 text-[10px]">
-                      {article.status}
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-gray-400 mt-1">{formatRelativeTime(article.updatedAt)}</p>
-                </button>
-              ))}
-            </div>
-          )}
+          <div className="flex-1 overflow-y-auto">
+            {articles.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-12 text-gray-400">
+                <FileText className="w-8 h-8 mb-2" />
+                <p className="text-sm">No articles</p>
+              </div>
+            ) : (
+              <div className="p-2 space-y-0.5">
+                {articles.map((article) => (
+                  <button
+                    key={article.id}
+                    onClick={() => { setSelectedArticle(article); setEditingArticle(false); }}
+                    className={cn(
+                      'w-full text-left px-3 py-2.5 rounded-lg transition-colors',
+                      selectedArticle?.id === article.id ? 'bg-blue-50' : 'hover:bg-gray-50'
+                    )}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-sm font-medium text-gray-900 line-clamp-2">{article.title}</p>
+                      <Badge variant={STATUS_VARIANTS[article.status] || 'gray'} className="flex-shrink-0 text-[10px]">
+                        {article.status}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-gray-400 mt-1">{formatRelativeTime(article.updatedAt)}</p>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            totalElements={totalElements}
+            size={pageSize}
+            onPageChange={handlePageChange}
+            pageSizeOptions={[10, 20, 30, 50]}
+            onPageSizeChange={handlePageSizeChange}
+            compact
+          />
         </div>
 
+        {/* Article Detail Pane */}
         <div className="flex-1 bg-white rounded-xl border border-gray-100 shadow-sm overflow-y-auto">
           {!selectedArticle ? (
             <EmptyState
@@ -333,20 +272,15 @@ export default function Knowledge() {
           ) : (
             <ArticleDetail
               article={selectedArticle}
-              categories={categories}
               editing={editingArticle}
               onEdit={() => setEditingArticle(true)}
               onCancelEdit={() => setEditingArticle(false)}
               onDelete={() => handleDeleteArticle(selectedArticle.id)}
               onPublish={() => handlePublish(selectedArticle.id)}
-              onArchive={() => handleArchive(selectedArticle.id)}
               onSaved={(updated) => {
                 setSelectedArticle(updated);
                 setEditingArticle(false);
-                Promise.all([
-                  loadArticles(selectedCategory?.id),
-                  load(),
-                ]);
+                loadArticles(selectedCategory?.id);
               }}
             />
           )}
@@ -357,10 +291,7 @@ export default function Knowledge() {
         open={showCreateCategory}
         categories={categories}
         onClose={() => setShowCreateCategory(false)}
-        onCreated={() => {
-          setShowCreateCategory(false);
-          load();
-        }}
+        onCreated={() => { setShowCreateCategory(false); load(); }}
       />
 
       <CreateArticleModal
@@ -370,175 +301,55 @@ export default function Knowledge() {
         onClose={() => setShowCreateArticle(false)}
         onCreated={() => {
           setShowCreateArticle(false);
-          Promise.all([
-            loadArticles(selectedCategory?.id),
-            load(),
-          ]);
+          loadArticles(selectedCategory?.id);
         }}
       />
     </div>
   );
 }
 
-type CategoryNode = {
-  category: KnowledgeCategory;
-  children: CategoryNode[];
-};
-
-type CategoryOption = {
-  id: string;
-  label: string;
-};
-
-function buildCategoryTree(categories: KnowledgeCategory[]): CategoryNode[] {
-  const byId = new Map<string, CategoryNode>();
-  const roots: CategoryNode[] = [];
-
-  categories.forEach((category) => {
-    byId.set(category.id, { category, children: [] });
-  });
-
-  categories.forEach((category) => {
-    const node = byId.get(category.id);
-    if (!node) return;
-
-    if (category.parentId && byId.has(category.parentId)) {
-      byId.get(category.parentId)?.children.push(node);
-      return;
-    }
-
-    roots.push(node);
-  });
-
-  return roots;
-}
-
-function buildCategoryOptions(categories: KnowledgeCategory[]): CategoryOption[] {
-  const nodes = buildCategoryTree(categories);
-  const options: CategoryOption[] = [];
-
-  const walk = (items: CategoryNode[], level: number) => {
-    items.forEach((item) => {
-      const prefix = level > 0 ? `${'— '.repeat(level)}` : '';
-      options.push({
-        id: item.category.id,
-        label: `${prefix}${item.category.name}`,
-      });
-      if (item.children.length > 0) {
-        walk(item.children, level + 1);
-      }
-    });
-  };
-
-  walk(nodes, 0);
-  return options;
-}
-
-function CategoryTreeItem({
-  node,
-  level,
-  selectedCategoryId,
-  collapsedMap,
-  onToggleCollapse,
-  onSelectCategory,
-}: {
-  node: CategoryNode;
-  level: number;
-  selectedCategoryId?: string;
-  collapsedMap: Record<string, boolean>;
-  onToggleCollapse: (categoryId: string) => void;
-  onSelectCategory: (category: KnowledgeCategory) => void;
+function CategoryItem({ category, selected, onClick }: {
+  category: KnowledgeCategory; selected: boolean; onClick: (cat: KnowledgeCategory) => void;
 }) {
-  const { category, children } = node;
-  const hasChildren = children.length > 0;
-  const isCollapsed = collapsedMap[category.id] ?? false;
-  const selected = selectedCategoryId === category.id;
-
   return (
-    <div>
-      <button
-        onClick={() => onSelectCategory(category)}
-        className={cn(
-          'w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-sm transition-colors text-left',
-          selected ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-600 hover:bg-gray-50'
-        )}
-        style={{ paddingLeft: `${10 + level * 16}px` }}
-      >
-        <span
-          className={cn('w-4 h-4 flex items-center justify-center flex-shrink-0', !hasChildren && 'opacity-0')}
-          onClick={(e) => {
-            e.stopPropagation();
-            if (hasChildren) onToggleCollapse(category.id);
-          }}
-        >
-          {hasChildren ? (
-            isCollapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />
-          ) : null}
-        </span>
-        <FolderOpen className="w-4 h-4 flex-shrink-0" />
-        <span className="truncate">{category.name}</span>
-        {category.articleCount !== undefined && (
-          <span className="ml-auto text-xs text-gray-400">{category.articleCount}</span>
-        )}
-      </button>
-
-      {!isCollapsed && children.map((child) => (
-        <CategoryTreeItem
-          key={child.category.id}
-          node={child}
-          level={level + 1}
-          selectedCategoryId={selectedCategoryId}
-          collapsedMap={collapsedMap}
-          onToggleCollapse={onToggleCollapse}
-          onSelectCategory={onSelectCategory}
-        />
-      ))}
-    </div>
+    <button
+      onClick={() => onClick(category)}
+      className={cn(
+        'w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-sm transition-colors text-left',
+        selected ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-600 hover:bg-gray-50'
+      )}
+    >
+      <FolderOpen className="w-4 h-4 flex-shrink-0" />
+      <span className="truncate">{category.name}</span>
+      {category.articleCount !== undefined && (
+        <span className="ml-auto text-xs text-gray-400">{category.articleCount}</span>
+      )}
+    </button>
   );
 }
 
-function ArticleDetail({ article, categories, editing, onEdit, onCancelEdit, onDelete, onPublish, onArchive, onSaved }: {
+function ArticleDetail({ article, editing, onEdit, onCancelEdit, onDelete, onPublish, onSaved }: {
   article: KnowledgeArticle;
-  categories: KnowledgeCategory[];
   editing: boolean;
   onEdit: () => void;
   onCancelEdit: () => void;
   onDelete: () => void;
   onPublish: () => void;
-  onArchive: () => void;
   onSaved: (updated: KnowledgeArticle) => void;
 }) {
-  const categoryOptions = buildCategoryOptions(categories);
-
-  const { register, handleSubmit, reset, control, formState: { isSubmitting } } = useForm<Record<string, unknown>>({
-    defaultValues: {
-      title: article.title,
-      content: article.content,
-      summary: article.summary ?? article.excerpt,
-      categoryId: article.categoryId ?? '',
-    },
+  const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm<Record<string, unknown>>({
+    defaultValues: { title: article.title, content: article.content, excerpt: article.excerpt },
   });
 
   useEffect(() => {
-    reset({
-      title: article.title,
-      content: article.content,
-      summary: article.summary ?? article.excerpt,
-      categoryId: article.categoryId ?? '',
-    });
+    reset({ title: article.title, content: article.content, excerpt: article.excerpt });
   }, [article, reset]);
 
   const onSubmit = async (data: Record<string, unknown>) => {
     try {
-      const categoryId = typeof data.categoryId === 'string' ? data.categoryId.trim() : '';
-      const payload = {
-        ...data,
-        categoryId: categoryId || undefined,
-      };
-
-      const res = await knowledgeApi.updateArticle(article.id, payload);
+      const res = await knowledgeApi.updateArticle(article.id, data);
       toast.success('Article saved');
-      onSaved(normalizeArticle(res.data.data));
+      onSaved(res.data.data);
     } catch {
       toast.error('Failed to save article');
     }
@@ -585,14 +396,6 @@ function ArticleDetail({ article, categories, editing, onEdit, onCancelEdit, onD
                   <Eye className="w-3.5 h-3.5" /> Publish
                 </button>
               )}
-              {article.status !== 'ARCHIVED' && (
-                <button
-                  onClick={onArchive}
-                  className="flex items-center gap-1 px-2.5 py-1.5 bg-amber-600 text-white text-xs rounded-lg hover:bg-amber-700"
-                >
-                  <FolderOpen className="w-3.5 h-3.5" /> Archive
-                </button>
-              )}
               <button onClick={onEdit} className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg">
                 <Edit2 className="w-4 h-4" />
               </button>
@@ -610,49 +413,21 @@ function ArticleDetail({ article, categories, editing, onEdit, onCancelEdit, onD
           <form id="edit-article-form" onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Excerpt</label>
-              <textarea {...register('summary')} className="input-field" rows={2} placeholder="Short summary..." />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
-              <select {...register('categoryId')} className="input-field">
-                <option value="">Select category</option>
-                {categoryOptions.map((cat) => (
-                  <option key={cat.id} value={cat.id}>{cat.label}</option>
-                ))}
-              </select>
+              <textarea {...register('excerpt')} className="input-field" rows={2} placeholder="Short summary..." />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Content</label>
-              <Controller
-                name="content"
-                control={control}
-                rules={{ required: true }}
-                render={({ field }) => (
-                  <ReactQuill
-                    theme="snow"
-                    value={typeof field.value === 'string' ? field.value : ''}
-                    onChange={field.onChange}
-                    modules={EDITOR_MODULES}
-                    formats={EDITOR_FORMATS}
-                    className="bg-white kb-article-editor"
-                  />
-                )}
-              />
+              <textarea {...register('content', { required: true })} className="input-field font-mono text-sm" rows={20} />
             </div>
           </form>
         ) : (
           <div className="prose prose-sm max-w-none">
-            {(article.summary ?? article.excerpt) && (
-              <p className="text-gray-500 italic border-l-4 border-blue-200 pl-4 mb-4">{article.summary ?? article.excerpt}</p>
+            {article.excerpt && (
+              <p className="text-gray-500 italic border-l-4 border-blue-200 pl-4 mb-4">{article.excerpt}</p>
             )}
-            {article.content ? (
-              <div
-                className="text-gray-800 text-sm leading-relaxed"
-                dangerouslySetInnerHTML={{ __html: sanitizeArticleContent(article.content) }}
-              />
-            ) : (
-              <div className="text-gray-500 text-sm">No content yet.</div>
-            )}
+            <div className="text-gray-800 whitespace-pre-wrap text-sm leading-relaxed">
+              {article.content || 'No content yet.'}
+            </div>
           </div>
         )}
       </div>
@@ -663,36 +438,11 @@ function ArticleDetail({ article, categories, editing, onEdit, onCancelEdit, onD
 function CreateCategoryModal({ open, categories, onClose, onCreated }: {
   open: boolean; categories: KnowledgeCategory[]; onClose: () => void; onCreated: () => void;
 }) {
-  const categoryOptions = buildCategoryOptions(categories);
-
-  const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm<Record<string, unknown>>({
-    defaultValues: {
-      name: '',
-      description: '',
-      parentId: '',
-    },
-  });
-
-  useEffect(() => {
-    if (open) {
-      reset({
-        name: '',
-        description: '',
-        parentId: '',
-      });
-    }
-  }, [open, reset]);
+  const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm();
 
   const onSubmit = async (data: Record<string, unknown>) => {
     try {
-      const parentId = typeof data.parentId === 'string' ? data.parentId.trim() : '';
-      const payload = {
-        name: data.name,
-        description: data.description,
-        parentId: parentId || undefined,
-      };
-
-      await knowledgeApi.createCategory(payload);
+      await knowledgeApi.createCategory(data);
       toast.success('Category created');
       reset();
       onCreated();
@@ -728,10 +478,14 @@ function CreateCategoryModal({ open, categories, onClose, onCreated }: {
           <label className="block text-sm font-medium text-gray-700 mb-1">Parent Category</label>
           <select {...register('parentId')} className="input-field">
             <option value="">None (root category)</option>
-            {categoryOptions.map((cat) => (
-              <option key={cat.id} value={cat.id}>{cat.label}</option>
+            {categories.map((cat) => (
+              <option key={cat.id} value={cat.id}>{cat.name}</option>
             ))}
           </select>
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Icon (emoji)</label>
+          <input {...register('icon')} className="input-field" placeholder="📚" maxLength={4} />
         </div>
       </form>
     </Modal>
@@ -742,40 +496,18 @@ function CreateArticleModal({ open, categories, defaultCategoryId, onClose, onCr
   open: boolean; categories: KnowledgeCategory[]; defaultCategoryId?: string;
   onClose: () => void; onCreated: () => void;
 }) {
-  const categoryOptions = buildCategoryOptions(categories);
-
-  const { register, handleSubmit, reset, control, formState: { isSubmitting } } = useForm<Record<string, unknown>>({
+  const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm<Record<string, unknown>>({
     defaultValues: { categoryId: defaultCategoryId, status: 'DRAFT' },
   });
 
-  useEffect(() => {
-    if (open) {
-      reset({ categoryId: defaultCategoryId ?? '', status: 'DRAFT', title: '', summary: '', content: '' });
-    }
-  }, [open, defaultCategoryId, reset]);
-
   const onSubmit = async (data: Record<string, unknown>) => {
     try {
-      const { status, ...articlePayload } = data;
-
-      const categoryId = typeof articlePayload.categoryId === 'string' ? articlePayload.categoryId.trim() : '';
-      const payload = {
-        ...articlePayload,
-        title: typeof articlePayload.title === 'string' ? articlePayload.title.trim() : articlePayload.title,
-        summary: typeof articlePayload.summary === 'string' ? articlePayload.summary.trim() : articlePayload.summary,
-        categoryId: categoryId || undefined,
-      };
-
-      const res = await knowledgeApi.createArticle(payload);
-      if (status === 'PUBLISHED') {
-        await knowledgeApi.publishArticle(res.data.data.id);
-      }
+      await knowledgeApi.createArticle(data);
       toast.success('Article created');
       reset();
       onCreated();
-    } catch (error: any) {
-      const apiMessage = error?.response?.data?.message;
-      toast.error(apiMessage || 'Failed to create article');
+    } catch {
+      toast.error('Failed to create article');
     }
   };
 
@@ -804,8 +536,8 @@ function CreateArticleModal({ open, categories, defaultCategoryId, onClose, onCr
             <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
             <select {...register('categoryId')} className="input-field">
               <option value="">Select category</option>
-              {categoryOptions.map((cat) => (
-                <option key={cat.id} value={cat.id}>{cat.label}</option>
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>{cat.name}</option>
               ))}
             </select>
           </div>
@@ -819,25 +551,11 @@ function CreateArticleModal({ open, categories, defaultCategoryId, onClose, onCr
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Excerpt</label>
-          <textarea {...register('summary')} className="input-field" rows={2} placeholder="Brief summary..." />
+          <textarea {...register('excerpt')} className="input-field" rows={2} placeholder="Brief summary..." />
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Content *</label>
-          <Controller
-            name="content"
-            control={control}
-            rules={{ required: true }}
-            render={({ field }) => (
-              <ReactQuill
-                theme="snow"
-                value={typeof field.value === 'string' ? field.value : ''}
-                onChange={field.onChange}
-                modules={EDITOR_MODULES}
-                formats={EDITOR_FORMATS}
-                className="bg-white kb-article-editor"
-              />
-            )}
-          />
+          <textarea {...register('content', { required: true })} className="input-field font-mono text-sm" rows={10} placeholder="Article content..." />
         </div>
       </form>
     </Modal>

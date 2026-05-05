@@ -10,6 +10,5 @@ public record CategoryDto(
         String description,
         UUID parentId,
         int sortOrder,
-        LocalDateTime createdAt,
-        long articleCount
+        LocalDateTime createdAt
 ) {}

@@ -19,11 +19,3 @@
   .card { @apply bg-white rounded-xl shadow-sm border border-gray-100 p-6; }
   .badge { @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium; }
 }
-
-.kb-article-editor .ql-editor {
-  min-height: 240px;
-}
-
-.kb-article-editor .ql-container {
-  font-size: 0.95rem;
-}

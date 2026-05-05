@@ -9,10 +9,11 @@ interface PaginationProps {
   onPageChange: (page: number) => void;
   pageSizeOptions?: number[];
   onPageSizeChange?: (size: number) => void;
+  compact?: boolean;
 }
 
 export default function Pagination({
-  page, totalPages, totalElements, size, onPageChange, pageSizeOptions, onPageSizeChange,
+  page, totalPages, totalElements, size, onPageChange, pageSizeOptions, onPageSizeChange, compact = false,
 }: PaginationProps) {
   if (totalPages <= 1 && !pageSizeOptions?.length) return null;
 
@@ -35,19 +36,38 @@ export default function Pagination({
     return pages;
   };
 
+  const getCompactPages = () => {
+    if (totalPages <= 3) {
+      return Array.from({ length: totalPages }, (_, i) => i);
+    }
+    if (page <= 1) return [0, 1, 2];
+    if (page >= totalPages - 2) return [totalPages - 3, totalPages - 2, totalPages - 1];
+    return [page - 1, page, page + 1];
+  };
+
+  const pagesToRender = compact ? getCompactPages() : getPages();
+
   return (
-    <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100">
-      <div className="flex items-center gap-3">
-        <p className="text-sm text-gray-500">
-          Showing {from}–{to} of {totalElements} results
-        </p>
+    <div className={cn(
+      'flex items-center justify-between border-t border-gray-100',
+      compact ? 'px-2 py-2 gap-2' : 'px-4 py-3'
+    )}>
+      <div className={cn('flex items-center', compact ? 'gap-2' : 'gap-3')}>
+        {!compact && (
+          <p className="text-sm text-gray-500">
+            Showing {from}–{to} of {totalElements} results
+          </p>
+        )}
         {pageSizeOptions?.length && onPageSizeChange && (
-          <label className="flex items-center gap-2 text-sm text-gray-500">
-            <span>Per page</span>
+          <label className={cn('flex items-center text-sm text-gray-500', compact ? 'gap-1' : 'gap-2')}>
+            <span>{compact ? 'Rows' : 'Per page'}</span>
             <select
               value={size}
               onChange={(e) => onPageSizeChange(Number(e.target.value))}
-              className="rounded-lg border border-gray-200 bg-white px-2 py-1 text-sm text-gray-700 outline-none focus:border-blue-400"
+              className={cn(
+                'rounded-lg border border-gray-200 bg-white text-sm text-gray-700 outline-none focus:border-blue-400',
+                compact ? 'px-1.5 py-1 w-16' : 'px-2 py-1'
+              )}
             >
               {pageSizeOptions.map((option) => (
                 <option key={option} value={option}>
@@ -58,17 +78,20 @@ export default function Pagination({
           </label>
         )}
       </div>
-      <div className="flex items-center gap-1">
+      <div className={cn('flex items-center', compact ? 'gap-0.5' : 'gap-1')}>
         {totalPages > 1 && (
           <>
             <button
               onClick={() => onPageChange(page - 1)}
               disabled={page === 0}
-              className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              className={cn(
+                'rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors',
+                compact ? 'p-1' : 'p-1.5'
+              )}
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            {getPages().map((p, i) =>
+            {pagesToRender.map((p, i) =>
               p === '...' ? (
                 <span key={`ellipsis-${i}`} className="px-2 text-gray-400">…</span>
               ) : (
@@ -76,7 +99,8 @@ export default function Pagination({
                   key={p}
                   onClick={() => onPageChange(p as number)}
                   className={cn(
-                    'w-8 h-8 rounded-lg text-sm font-medium transition-colors',
+                    'rounded-lg text-sm font-medium transition-colors',
+                    compact ? 'w-7 h-7' : 'w-8 h-8',
                     page === p
                       ? 'bg-blue-600 text-white'
                       : 'text-gray-600 hover:bg-gray-100'
@@ -89,7 +113,10 @@ export default function Pagination({
             <button
               onClick={() => onPageChange(page + 1)}
               disabled={page >= totalPages - 1}
-              className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              className={cn(
+                'rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors',
+                compact ? 'p-1' : 'p-1.5'
+              )}
             >
               <ChevronRight className="w-4 h-4" />
             </button>
