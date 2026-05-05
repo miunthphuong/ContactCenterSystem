@@ -17,6 +17,7 @@ import { cn } from '../../utils/cn';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
 import { customerApi, authApi } from '../../services/api';
+import { getTicketDefaultPageSize, getTicketPageSizeOptions } from '../../utils/adminSettings';
 
 const STATUS_FILTERS: { label: string; value: string; icon?: React.ReactNode }[] = [
   { label: 'All', value: '' },
@@ -62,6 +63,8 @@ export default function Tickets() {
   const navigate = useNavigate();
   const { tickets, loading, totalPages, totalElements } = useAppSelector((s) => s.tickets);
   const [page, setPage] = useState(0);
+  const [pageSizeOptions, setPageSizeOptions] = useState(() => getTicketPageSizeOptions());
+  const [pageSize, setPageSize] = useState(() => getTicketDefaultPageSize());
   const [statusFilter, setStatusFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('List');
@@ -79,8 +82,20 @@ export default function Tickets() {
   const [listSortDir, setListSortDir] = useState<'asc' | 'desc'>('asc');
 
   useEffect(() => {
-    dispatch(fetchTickets({ status: statusFilter || undefined, page: page }));
-  }, [dispatch, statusFilter, page]);
+    const options = getTicketPageSizeOptions();
+    const defaultSize = getTicketDefaultPageSize();
+    setPageSizeOptions(options);
+    setPageSize((current) => (options.includes(current) ? current : defaultSize));
+  }, []);
+
+  useEffect(() => {
+    dispatch(fetchTickets({ status: statusFilter || undefined, page, size: pageSize }));
+  }, [dispatch, statusFilter, page, pageSize]);
+
+  const handlePageSizeChange = (size: number) => {
+    setPageSize(size);
+    setPage(0);
+  };
 
   useEffect(() => {
     if (!showAdvancedFilter || agents.length > 0) return;
@@ -220,7 +235,7 @@ export default function Tickets() {
         </div>
         <div className="flex gap-2">
           <button
-            onClick={() => dispatch(fetchTickets({ status: statusFilter || undefined, page: page }))}
+            onClick={() => dispatch(fetchTickets({ status: statusFilter || undefined, page, size: pageSize }))}
             className="btn-secondary flex items-center gap-2"
           >
             <RefreshCw className="w-4 h-4" />
@@ -451,8 +466,10 @@ export default function Tickets() {
               page={page}
               totalPages={totalPages}
               totalElements={totalElements}
-              size={20}
+              size={pageSize}
               onPageChange={setPage}
+              pageSizeOptions={pageSizeOptions}
+              onPageSizeChange={handlePageSizeChange}
             />
           </div>
         </>

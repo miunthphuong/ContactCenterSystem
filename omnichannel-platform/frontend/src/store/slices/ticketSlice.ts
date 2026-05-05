@@ -21,11 +21,11 @@ const initialState: TicketState = {
 export const fetchTickets = createAsyncThunk(
   'tickets/fetchAll',
   async (
-    { page = 0, status }: { page?: number; status?: string },
+    { page = 0, size = 20, status }: { page?: number; size?: number; status?: string },
     { rejectWithValue }
   ) => {
     try {
-      const res = await ticketApi.getAll({ page, size: 20, status });
+      const res = await ticketApi.getAll({ page, size, status });
       return res.data.data;
     } catch (err: unknown) {
       const error = err as { response?: { data?: { message?: string } } };

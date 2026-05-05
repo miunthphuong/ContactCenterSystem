@@ -17,6 +17,10 @@ import {
   parsePageSizeOptionsInput,
   setCustomerDefaultPageSize,
   setCustomerPageSizeOptions,
+  getTicketDefaultPageSize,
+  getTicketPageSizeOptions,
+  setTicketDefaultPageSize,
+  setTicketPageSizeOptions,
 } from '../../utils/adminSettings';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
@@ -109,6 +113,8 @@ function GeneralSettings() {
       language: 'vi',
       customerPageSizeOptions: formatPageSizeOptions(getCustomerPageSizeOptions()),
       customerDefaultPageSize: String(getCustomerDefaultPageSize()),
+      ticketPageSizeOptions: formatPageSizeOptions(getTicketPageSizeOptions()),
+      ticketDefaultPageSize: String(getTicketDefaultPageSize()),
       attachmentMaxFileSizeMb: '100',
       attachmentMaxFilesPerUpload: '10',
     },
@@ -117,12 +123,22 @@ function GeneralSettings() {
   const pageSizeOptionsInput = watch('customerPageSizeOptions');
   const parsedPageSizeOptions = parsePageSizeOptionsInput(pageSizeOptionsInput || '');
 
+  const ticketPageSizeOptionsInput = watch('ticketPageSizeOptions');
+  const parsedTicketPageSizeOptions = parsePageSizeOptionsInput(ticketPageSizeOptionsInput || '');
+
   useEffect(() => {
     const currentDefault = String(getCustomerDefaultPageSize());
     if (!parsedPageSizeOptions.map(String).includes(watch('customerDefaultPageSize'))) {
       setValue('customerDefaultPageSize', parsedPageSizeOptions.map(String).includes(currentDefault) ? currentDefault : String(parsedPageSizeOptions[0]));
     }
   }, [parsedPageSizeOptions, setValue, watch]);
+
+  useEffect(() => {
+    const currentDefault = String(getTicketDefaultPageSize());
+    if (!parsedTicketPageSizeOptions.map(String).includes(watch('ticketDefaultPageSize'))) {
+      setValue('ticketDefaultPageSize', parsedTicketPageSizeOptions.map(String).includes(currentDefault) ? currentDefault : String(parsedTicketPageSizeOptions[0]));
+    }
+  }, [parsedTicketPageSizeOptions, setValue, watch]);
 
   useEffect(() => {
     attachmentSettingsApi.getSettings()
@@ -143,12 +159,17 @@ function GeneralSettings() {
     const options = parsePageSizeOptionsInput(data.customerPageSizeOptions || '');
     setCustomerPageSizeOptions(options);
     setCustomerDefaultPageSize(Number(data.customerDefaultPageSize));
+    const ticketOptions = parsePageSizeOptionsInput(data.ticketPageSizeOptions || '');
+    setTicketPageSizeOptions(ticketOptions);
+    setTicketDefaultPageSize(Number(data.ticketDefaultPageSize));
     await attachmentSettingsApi.updateSettings({
       maxFileSizeMb: Number(data.attachmentMaxFileSizeMb),
       maxFilesPerUpload: Number(data.attachmentMaxFilesPerUpload),
     });
     setValue('customerPageSizeOptions', formatPageSizeOptions(options));
     setValue('customerDefaultPageSize', String(getCustomerDefaultPageSize()));
+    setValue('ticketPageSizeOptions', formatPageSizeOptions(ticketOptions));
+    setValue('ticketDefaultPageSize', String(getTicketDefaultPageSize()));
     toast.success('Settings saved');
   };
 
@@ -207,6 +228,32 @@ function GeneralSettings() {
               ))}
             </select>
             <p className="mt-1 text-xs text-gray-500">The Customers page will use this value first, and users can still switch within the allowed list.</p>
+          </div>
+        </div>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Ticket List"
+        description="Configure the page size options shown on the Tickets page for admins and agents."
+      >
+        <div className="space-y-4 max-w-xl">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Allowed page sizes</label>
+            <input
+              {...register('ticketPageSizeOptions')}
+              className="input-field"
+              placeholder="10, 20, 30, 50"
+            />
+            <p className="mt-1 text-xs text-gray-500">Use comma-separated numbers. Example: 10, 20, 30, 50</p>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Default page size</label>
+            <select {...register('ticketDefaultPageSize')} className="input-field max-w-xs">
+              {parsedTicketPageSizeOptions.map((size) => (
+                <option key={size} value={String(size)}>{size} items</option>
+              ))}
+            </select>
+            <p className="mt-1 text-xs text-gray-500">The Tickets page will use this value first, and users can still switch within the allowed list.</p>
           </div>
         </div>
       </SettingsSection>
