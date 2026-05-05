@@ -9,16 +9,36 @@ import { useAppSelector, useAppDispatch } from '../hooks';
 import { toggleSidebar } from '../store/slices/uiSlice';
 import Avatar from '../components/common/Avatar';
 
-const navItems = [
-  { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-  { to: '/conversations', icon: MessageSquare, label: 'Conversations' },
-  { to: '/customers', icon: Users, label: 'Customers' },
-  { to: '/tickets', icon: Ticket, label: 'Tickets' },
-  { to: '/campaigns', icon: Megaphone, label: 'Campaigns' },
-  { to: '/loyalty', icon: Gift, label: 'Loyalty' },
-  { to: '/knowledge', icon: BookOpen, label: 'Knowledge Base' },
-  { to: '/reports', icon: BarChart3, label: 'Reports', end: true },
-  { to: '/reports/analyses', icon: Brain, label: 'AI Analyses' },
+const navSections = [
+  {
+    title: 'Overview',
+    items: [
+      { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+    ],
+  },
+  {
+    title: 'Operations',
+    items: [
+      { to: '/customers', icon: Users, label: 'Customers' },
+      { to: '/conversations', icon: MessageSquare, label: 'Conversations' },
+      { to: '/tickets', icon: Ticket, label: 'Tickets' },
+    ],
+  },
+  {
+    title: 'Growth',
+    items: [
+      { to: '/campaigns', icon: Megaphone, label: 'Campaigns' },
+      { to: '/loyalty', icon: Gift, label: 'Loyalty' },
+    ],
+  },
+  {
+    title: 'Insights',
+    items: [
+      { to: '/knowledge', icon: BookOpen, label: 'Knowledge Base' },
+      { to: '/reports', icon: BarChart3, label: 'Reports', end: true },
+      { to: '/reports/analyses', icon: Brain, label: 'AI Analyses' },
+    ],
+  },
 ];
 
 export default function Sidebar() {
@@ -54,31 +74,44 @@ export default function Sidebar() {
 
       {/* Navigation */}
       <nav className="flex-1 py-4 overflow-y-auto">
-        <ul className="space-y-1 px-2">
-          {navItems.map(({ to, icon: Icon, label, end }) => (
-            <li key={to}>
-              <NavLink
-                to={to}
-                end={end}
-                className={({ isActive }) =>
-                  cn(
-                    'flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-150 group',
-                    isActive
-                      ? 'bg-white/20 text-white'
-                      : 'text-white/70 hover:bg-white/10 hover:text-white',
-                    collapsed && 'justify-center px-2'
-                  )
-                }
-                title={collapsed ? label : undefined}
-              >
-                <Icon className="w-5 h-5 flex-shrink-0" />
-                {!collapsed && (
-                  <span className="text-sm font-medium truncate">{label}</span>
-                )}
-              </NavLink>
-            </li>
+        <div className="px-2 space-y-4">
+          {navSections.map(({ title, items }) => (
+            <div key={title}>
+              {!collapsed && (
+                <div className="px-3 mb-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/35">
+                    {title}
+                  </p>
+                </div>
+              )}
+              <ul className="space-y-1">
+                {items.map(({ to, icon: Icon, label, end }) => (
+                  <li key={to}>
+                    <NavLink
+                      to={to}
+                      end={end}
+                      className={({ isActive }) =>
+                        cn(
+                          'flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-150 group',
+                          isActive
+                            ? 'bg-white/20 text-white'
+                            : 'text-white/70 hover:bg-white/10 hover:text-white',
+                          collapsed && 'justify-center px-2'
+                        )
+                      }
+                      title={collapsed ? label : undefined}
+                    >
+                      <Icon className="w-5 h-5 flex-shrink-0" />
+                      {!collapsed && (
+                        <span className="text-sm font-medium truncate">{label}</span>
+                      )}
+                    </NavLink>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ))}
-        </ul>
+        </div>
       </nav>
 
       {/* Bottom: Settings + User */}
