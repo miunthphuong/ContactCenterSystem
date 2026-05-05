@@ -1,17 +1,21 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid,
   Tooltip, Legend, ResponsiveContainer, PieChart, Pie, Cell,
   AreaChart, Area,
 } from 'recharts';
 import {
-  TrendingUp, MessageSquare, Ticket, Users, Star, Clock, Download, Bot, Zap,
+  TrendingUp, MessageSquare, Ticket, Users, Star, Clock, Bot, Zap, Brain, ListOrdered,
 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { analyticsApi } from '../../services/api';
 import StatsCard from '../../components/common/StatsCard';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { formatNumber } from '../../utils/format';
 import { cn } from '../../utils/cn';
+import { generateAnalysis } from '../../utils/aiAnalysisEngine';
+import { saveAnalysis, loadAllAnalyses } from '../../utils/aiAnalysisStore';
 
 const TABS = ['Overview', 'Conversations', 'Tickets', 'Agents', 'CSAT'] as const;
 type Tab = typeof TABS[number];
@@ -102,14 +106,21 @@ function generateBotAgentStats() {
 
 
 export default function Reports() {
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<Tab>('Overview');
   const [dateRange, setDateRange] = useState('7');
   const [stats, setStats] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
+  const [analysing, setAnalysing] = useState(false);
+  const [analysisCount, setAnalysisCount] = useState(0);
   const [trendData, setTrendData] = useState<ReturnType<typeof generateTrend>>([]);
   const [agentData] = useState(generateAgentData);
   const [botAgentTrendData, setBotAgentTrendData] = useState<ReturnType<typeof generateBotAgentTrendData>>([]);
   const [botAgentStats] = useState(generateBotAgentStats);
+
+  useEffect(() => {
+    setAnalysisCount(loadAllAnalyses().length);
+  }, []);
 
   useEffect(() => {
     setLoading(true);
@@ -144,6 +155,32 @@ export default function Reports() {
     responses: Math.floor(Math.random() * 50 + 10),
   }));
 
+  const handleAIAnalysis = async () => {
+    setAnalysing(true);
+    try {
+      // Simulate AI processing delay
+      await new Promise((resolve) => setTimeout(resolve, 1800));
+      const analysis = generateAnalysis(activeTab as Parameters<typeof generateAnalysis>[0], {
+        stats,
+        trendData,
+        channelData,
+        botAgentTrendData,
+        botAgentStats,
+        agentData,
+        csatData,
+        dateRange,
+      });
+      saveAnalysis(analysis);
+      setAnalysisCount((c) => c + 1);
+      toast.success('Phân tích AI hoàn tất! Đang mở kết quả...', { duration: 2000 });
+      setTimeout(() => navigate(`/reports/analyses/${analysis.id}`), 600);
+    } catch {
+      toast.error('Có lỗi khi phân tích. Vui lòng thử lại.');
+    } finally {
+      setAnalysing(false);
+    }
+  };
+
   return (
     <div className="p-6 space-y-4">
       {/* Header */}
@@ -168,8 +205,43 @@ export default function Reports() {
               </button>
             ))}
           </div>
-          <button className="btn-secondary flex items-center gap-2">
-            <Download className="w-4 h-4" /> Export
+          <button
+            onClick={() => navigate('/reports/analyses')}
+            className="btn-secondary flex items-center gap-2 relative"
+            title="Xem lịch sử phân tích AI"
+          >
+            <ListOrdered className="w-4 h-4" />
+            Danh sách
+            {analysisCount > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-purple-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center">
+                {analysisCount > 99 ? '99+' : analysisCount}
+              </span>
+            )}
+          </button>
+          <button
+            onClick={handleAIAnalysis}
+            disabled={analysing}
+            className={cn(
+              'flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all',
+              analysing
+                ? 'bg-purple-100 text-purple-400 cursor-not-allowed'
+                : 'bg-purple-600 hover:bg-purple-700 text-white shadow-sm'
+            )}
+          >
+            {analysing ? (
+              <>
+                <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+                </svg>
+                Đang phân tích...
+              </>
+            ) : (
+              <>
+                <Brain className="w-4 h-4" />
+                Phân tích AI
+              </>
+            )}
           </button>
         </div>
       </div>

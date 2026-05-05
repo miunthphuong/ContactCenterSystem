@@ -12,6 +12,8 @@ import Campaigns from './pages/Campaigns';
 import Loyalty from './pages/Loyalty';
 import Knowledge from './pages/Knowledge';
 import Reports from './pages/Reports';
+import AIAnalyses from './pages/Reports/AIAnalyses';
+import AIAnalysisDetail from './pages/Reports/AIAnalysisDetail';
 import Settings from './pages/Settings';
 import LoadingSpinner from './components/common/LoadingSpinner';
 import { useAppSelector, useAppDispatch } from './hooks';
@@ -61,6 +63,8 @@ export default function App() {
         <Route path="loyalty" element={<Loyalty />} />
         <Route path="knowledge" element={<Knowledge />} />
         <Route path="reports" element={<Reports />} />
+        <Route path="reports/analyses" element={<AIAnalyses />} />
+        <Route path="reports/analyses/:id" element={<AIAnalysisDetail />} />
         <Route path="settings" element={<Settings />} />
       </Route>
 

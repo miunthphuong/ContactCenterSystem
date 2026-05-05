@@ -335,3 +335,36 @@ export interface Notification {
   read: boolean;
   createdAt?: string;
 }
+
+// AI Analysis
+export type AIAnalysisTab = 'Overview' | 'Conversations' | 'Tickets' | 'Agents' | 'CSAT';
+export type AIInsightSeverity = 'positive' | 'neutral' | 'warning';
+export type AIScoreLabel = 'Excellent' | 'Good' | 'Average' | 'Needs Attention';
+
+export interface AIInsight {
+  category: string;
+  description: string;
+  severity: AIInsightSeverity;
+}
+
+export interface AIKpi {
+  label: string;
+  value: string | number;
+  trend: string;
+  status: 'good' | 'warning' | 'bad';
+}
+
+export interface AIAnalysis {
+  id: string;
+  title: string;
+  tab: AIAnalysisTab;
+  dateRange: string;
+  dateRangeLabel: string;
+  createdAt: string;
+  summary: string;
+  insights: AIInsight[];
+  recommendations: string[];
+  kpis: AIKpi[];
+  overallScore: number;
+  scoreLabel: AIScoreLabel;
+}

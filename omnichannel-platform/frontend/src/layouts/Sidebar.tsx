@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, MessageSquare, Users, Ticket, Megaphone,
   Gift, BookOpen, BarChart3, Settings, ChevronLeft, ChevronRight,
-  Bot,
+  Bot, Brain,
 } from 'lucide-react';
 import { cn } from '../utils/cn';
 import { useAppSelector, useAppDispatch } from '../hooks';
@@ -18,6 +18,7 @@ const navItems = [
   { to: '/loyalty', icon: Gift, label: 'Loyalty' },
   { to: '/knowledge', icon: BookOpen, label: 'Knowledge Base' },
   { to: '/reports', icon: BarChart3, label: 'Reports' },
+  { to: '/reports/analyses', icon: Brain, label: 'AI Analyses' },
 ];
 
 export default function Sidebar() {
