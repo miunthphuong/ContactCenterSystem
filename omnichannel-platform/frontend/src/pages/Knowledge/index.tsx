@@ -32,7 +32,7 @@ export default function Knowledge() {
   const [showCreateArticle, setShowCreateArticle] = useState(false);
   const [editingArticle, setEditingArticle] = useState(false);
   const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(5);
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
 
@@ -254,7 +254,7 @@ export default function Knowledge() {
             totalElements={totalElements}
             size={pageSize}
             onPageChange={handlePageChange}
-            pageSizeOptions={[10, 20, 30, 50]}
+            pageSizeOptions={[5, 10, 20, 30]}
             onPageSizeChange={handlePageSizeChange}
             compact
           />
