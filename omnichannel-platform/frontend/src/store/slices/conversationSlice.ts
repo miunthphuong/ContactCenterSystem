@@ -131,13 +131,26 @@ export const sendMessage = createAsyncThunk(
       conversationId,
       content,
       messageType = 'TEXT',
-    }: { conversationId: string; content: string; messageType?: string },
+      fileUrl,
+      fileName,
+      fileSize,
+    }: {
+      conversationId: string;
+      content: string;
+      messageType?: string;
+      fileUrl?: string;
+      fileName?: string;
+      fileSize?: number;
+    },
     { rejectWithValue }
   ) => {
     try {
       const res = await conversationApi.sendMessage(conversationId, {
         content,
         messageType,
+        fileUrl,
+        fileName,
+        fileSize,
       });
       return res.data.data as Message;
     } catch (err: unknown) {

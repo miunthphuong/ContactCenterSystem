@@ -2,15 +2,18 @@ package com.omnichannel.domain.conversation.controller;
 
 import com.omnichannel.domain.conversation.dto.*;
 import com.omnichannel.domain.conversation.entity.ConversationStatus;
+import com.omnichannel.domain.conversation.service.ConversationAttachmentService;
 import com.omnichannel.domain.conversation.service.ConversationService;
 import com.omnichannel.shared.dto.ApiResponse;
 import com.omnichannel.shared.dto.PageResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -23,6 +26,7 @@ import java.util.UUID;
 public class ConversationController {
 
     private final ConversationService conversationService;
+    private final ConversationAttachmentService conversationAttachmentService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<PageResponse<ConversationDto>>> getAll(
@@ -68,6 +72,17 @@ public class ConversationController {
                 request.fileSize()
         );
         return ResponseEntity.ok(ApiResponse.ok("Message sent", conversationService.sendMessage(req, userDetails.getUsername())));
+    }
+
+    @PostMapping("/attachments")
+    public ResponseEntity<ApiResponse<List<AttachmentUploadResponse>>> uploadAttachment(
+            @RequestParam("files") List<MultipartFile> files) {
+        return ResponseEntity.ok(ApiResponse.ok("Attachment uploaded", conversationAttachmentService.upload(files)));
+    }
+
+    @GetMapping("/attachments/{objectKey}")
+    public ResponseEntity<InputStreamResource> getAttachment(@PathVariable String objectKey) {
+        return conversationAttachmentService.download(objectKey);
     }
 
     @PutMapping("/{id}/assign")

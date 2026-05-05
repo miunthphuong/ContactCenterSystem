@@ -50,6 +50,7 @@ public class SecurityConfig {
                                 "/v1/auth/login",
                                 "/v1/auth/refresh",
                                 "/v1/surveys",
+                            "/v1/conversations/attachments/**",
                                 "/v1/webhook/**",
                                 "/ws/**",
                                 "/swagger-ui/**",

@@ -87,7 +87,13 @@ app:
     allowed-origin-patterns: "http://localhost:*,http://127.0.0.1:*"
   upload:
     max-file-size: 10MB
-    allowed-types: image/jpeg,image/png,image/gif,application/pdf,video/mp4
+    allowed-types: image/jpeg,image/png,image/gif,image/webp,application/pdf,text/plain,video/mp4,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+  storage:
+    minio:
+      endpoint: ${MINIO_ENDPOINT:http://minio:9000}
+      access-key: ${MINIO_ACCESS_KEY:minioadmin}
+      secret-key: ${MINIO_SECRET_KEY:minioadmin123}
+      bucket: ${MINIO_BUCKET:conversation-attachments}
 
 management:
   health:

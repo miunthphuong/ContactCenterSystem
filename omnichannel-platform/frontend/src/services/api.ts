@@ -80,6 +80,26 @@ export const conversationApi = {
   getByCustomer: (customerId: string, page = 0, size = 10) =>
     api.get('/conversations', { params: { customerId, page, size } }),
   create: (data: Record<string, unknown>) => api.post('/conversations', data),
+  uploadAttachment: (
+    files: File[],
+    onProgress?: (percent: number) => void
+  ) => {
+    const formData = new FormData();
+    files.forEach((file) => formData.append('files', file));
+    return api.post('/conversations/attachments', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: (event) => {
+        if (!onProgress) return;
+        const total = event.total ?? 0;
+        if (total <= 0) {
+          onProgress(0);
+          return;
+        }
+        const percent = Math.min(100, Math.round((event.loaded / total) * 100));
+        onProgress(percent);
+      },
+    });
+  },
   sendMessage: (id: string, data: Record<string, unknown>) =>
     api.post(`/conversations/${id}/messages`, data),
   assign: (id: string, agentId: string) =>
@@ -88,6 +108,12 @@ export const conversationApi = {
     api.put(`/conversations/${id}/status`, { status }),
   markAsRead: (id: string) => api.put(`/conversations/${id}/messages/read`),
   getStats: () => api.get('/conversations/stats'),
+};
+
+export const attachmentSettingsApi = {
+  getSettings: () => api.get('/conversations/attachments/settings'),
+  updateSettings: (data: Record<string, unknown>) =>
+    api.put('/conversations/attachments/settings', data),
 };
 
 export const channelApi = {

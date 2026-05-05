@@ -8,7 +8,7 @@ import Avatar from '../../components/common/Avatar';
 import Badge from '../../components/common/Badge';
 import Modal from '../../components/common/Modal';
 import { useAppSelector } from '../../hooks';
-import { authApi, channelApi, chatbotApi } from '../../services/api';
+import { attachmentSettingsApi, authApi, channelApi, chatbotApi } from '../../services/api';
 import { cn } from '../../utils/cn';
 import {
   formatPageSizeOptions,
@@ -100,6 +100,7 @@ function SettingsSection({ title, description, children }: {
 }
 
 function GeneralSettings() {
+  const [loadingAttachmentSettings, setLoadingAttachmentSettings] = useState(true);
   const { register, handleSubmit, watch, setValue, formState: { isSubmitting } } = useForm({
     defaultValues: {
       companyName: 'OmniCRM',
@@ -108,6 +109,8 @@ function GeneralSettings() {
       language: 'vi',
       customerPageSizeOptions: formatPageSizeOptions(getCustomerPageSizeOptions()),
       customerDefaultPageSize: String(getCustomerDefaultPageSize()),
+      attachmentMaxFileSizeMb: '100',
+      attachmentMaxFilesPerUpload: '10',
     },
   });
 
@@ -121,11 +124,29 @@ function GeneralSettings() {
     }
   }, [parsedPageSizeOptions, setValue, watch]);
 
+  useEffect(() => {
+    attachmentSettingsApi.getSettings()
+      .then((response) => {
+        const settings = response.data?.data;
+        if (!settings) return;
+        setValue('attachmentMaxFileSizeMb', String(settings.maxFileSizeMb));
+        setValue('attachmentMaxFilesPerUpload', String(settings.maxFilesPerUpload));
+      })
+      .catch(() => {
+        toast.error('Failed to load attachment settings');
+      })
+      .finally(() => setLoadingAttachmentSettings(false));
+  }, [setValue]);
+
   const onSubmit = async (data: Record<string, string>) => {
     await new Promise((r) => setTimeout(r, 500));
     const options = parsePageSizeOptionsInput(data.customerPageSizeOptions || '');
     setCustomerPageSizeOptions(options);
     setCustomerDefaultPageSize(Number(data.customerDefaultPageSize));
+    await attachmentSettingsApi.updateSettings({
+      maxFileSizeMb: Number(data.attachmentMaxFileSizeMb),
+      maxFilesPerUpload: Number(data.attachmentMaxFilesPerUpload),
+    });
     setValue('customerPageSizeOptions', formatPageSizeOptions(options));
     setValue('customerDefaultPageSize', String(getCustomerDefaultPageSize()));
     toast.success('Settings saved');
@@ -186,6 +207,38 @@ function GeneralSettings() {
               ))}
             </select>
             <p className="mt-1 text-xs text-gray-500">The Customers page will use this value first, and users can still switch within the allowed list.</p>
+          </div>
+        </div>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Conversation Attachments"
+        description="Configure upload limits for files attached in the Conversations page."
+      >
+        <div className="grid grid-cols-2 gap-4 max-w-xl">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Max file size (MB)</label>
+            <input
+              {...register('attachmentMaxFileSizeMb')}
+              type="number"
+              min="1"
+              max="500"
+              className="input-field"
+              disabled={loadingAttachmentSettings}
+            />
+            <p className="mt-1 text-xs text-gray-500">Current target: 100 MB. Backend enforces this limit for every file.</p>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Max files per upload</label>
+            <input
+              {...register('attachmentMaxFilesPerUpload')}
+              type="number"
+              min="1"
+              max="20"
+              className="input-field"
+              disabled={loadingAttachmentSettings}
+            />
+            <p className="mt-1 text-xs text-gray-500">Current target: 10 files. Chat composer and backend both enforce this value.</p>
           </div>
         </div>
       </SettingsSection>

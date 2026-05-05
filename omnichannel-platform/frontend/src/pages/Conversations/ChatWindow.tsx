@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, KeyboardEvent, ChangeEvent } from 'react';
 import {
   Send, Paperclip, MoreVertical, UserPlus,
-  CheckCircle, XCircle, Phone, Video, Bot,
+  CheckCircle, XCircle, Phone, Video, Bot, FileText, Image as ImageIcon, FileSpreadsheet,
 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { useAppDispatch, useAppSelector } from '../../hooks';
 import {
   fetchMessages,
@@ -10,13 +11,24 @@ import {
   updateConversationStatus,
 } from '../../store/slices/conversationSlice';
 import { useConversationSocket } from '../../hooks/useWebSocket';
+import { attachmentSettingsApi, conversationApi } from '../../services/api';
 import Avatar from '../../components/common/Avatar';
 import StatusBadge from '../../components/common/StatusBadge';
 import ChannelIcon from '../../components/common/ChannelIcon';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
-import { formatTime, formatDate } from '../../utils/format';
+import { formatTime, formatDate, formatFileSize } from '../../utils/format';
 import { cn } from '../../utils/cn';
 import { Message, SenderType, ChannelType } from '../../types';
+
+const DEFAULT_MAX_ATTACHMENT_SIZE_MB = 100;
+const DEFAULT_MAX_FILES_PER_UPLOAD = 10;
+
+interface PendingAttachment {
+  name: string;
+  size: number;
+  type: string;
+  file: File;
+}
 
 export default function ChatWindow() {
   const dispatch = useAppDispatch();
@@ -26,8 +38,15 @@ export default function ChatWindow() {
   const currentUser = useAppSelector((s) => s.auth.user);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [attachments, setAttachments] = useState<PendingAttachment[]>([]);
+  const [maxFileSizeMb, setMaxFileSizeMb] = useState(DEFAULT_MAX_ATTACHMENT_SIZE_MB);
+  const [maxFilesPerUpload, setMaxFilesPerUpload] = useState(DEFAULT_MAX_FILES_PER_UPLOAD);
+  const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number; activeIndex: number | null } | null>(null);
+  const [fileProgress, setFileProgress] = useState<number[]>([]);
+  const [isDragOver, setIsDragOver] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useConversationSocket(activeConversation?.id);
 
@@ -41,14 +60,177 @@ export default function ChatWindow() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  const handleSend = async () => {
-    if (!input.trim() || !activeConversation?.id || sending) return;
-    const content = input.trim();
+  useEffect(() => {
+    attachmentSettingsApi.getSettings()
+      .then((response) => {
+        const settings = response.data?.data;
+        if (!settings) return;
+        setMaxFileSizeMb(settings.maxFileSizeMb || DEFAULT_MAX_ATTACHMENT_SIZE_MB);
+        setMaxFilesPerUpload(settings.maxFilesPerUpload || DEFAULT_MAX_FILES_PER_UPLOAD);
+      })
+      .catch(() => {
+        setMaxFileSizeMb(DEFAULT_MAX_ATTACHMENT_SIZE_MB);
+        setMaxFilesPerUpload(DEFAULT_MAX_FILES_PER_UPLOAD);
+      });
+  }, []);
+
+  useEffect(() => {
+    setAttachments([]);
     setInput('');
+    setUploadProgress(null);
+    setFileProgress([]);
+  }, [activeConversation?.id]);
+
+  const handleSend = async () => {
+    if ((!input.trim() && attachments.length === 0) || !activeConversation?.id || sending) return;
+
     setSending(true);
-    await dispatch(sendMessage({ conversationId: activeConversation.id, content }));
+
+    const textContent = input.trim();
+
+    if (attachments.length > 0) {
+      try {
+        const total = attachments.length;
+        setUploadProgress({ done: 0, total, activeIndex: 0 });
+        setFileProgress(new Array(total).fill(0));
+
+        for (const [index, selected] of attachments.entries()) {
+          setUploadProgress({ done: index, total, activeIndex: index });
+          const uploadResponse = await conversationApi.uploadAttachment([selected.file], (percent) => {
+            setFileProgress((current) =>
+              current.map((value, i) => (i === index ? percent : value))
+            );
+          });
+          const uploaded = uploadResponse.data?.data?.[0];
+          if (!uploaded) {
+            throw new Error('Failed to upload attachment');
+          }
+
+          setFileProgress((current) =>
+            current.map((value, i) => (i === index ? 100 : value))
+          );
+
+          const result = await dispatch(sendMessage({
+            conversationId: activeConversation.id,
+            content: index === 0 && textContent ? textContent : (uploaded.fileName || selected?.name || 'Attachment'),
+            messageType: selected?.type?.startsWith('image/') ? 'IMAGE' : 'FILE',
+            fileUrl: uploaded.fileUrl,
+            fileName: uploaded.fileName,
+            fileSize: uploaded.fileSize,
+          }));
+
+          if (!sendMessage.fulfilled.match(result)) {
+            throw new Error(typeof result.payload === 'string' ? result.payload : 'Failed to send attachment');
+          }
+
+          setUploadProgress({ done: index + 1, total, activeIndex: index + 1 < total ? index + 1 : null });
+        }
+      } catch (error) {
+        setSending(false);
+        setUploadProgress(null);
+        setFileProgress([]);
+        const message = typeof (error as { response?: { data?: { message?: string } } })?.response?.data?.message === 'string'
+          ? (error as { response?: { data?: { message?: string } } }).response?.data?.message
+          : (error instanceof Error ? error.message : 'Failed to upload attachment');
+        toast.error(message || 'Failed to upload attachment');
+        return;
+      }
+
+      setSending(false);
+      setUploadProgress(null);
+      setFileProgress([]);
+      setInput('');
+      setAttachments([]);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      inputRef.current?.focus();
+      return;
+    }
+
+    const result = await dispatch(sendMessage({
+      conversationId: activeConversation.id,
+      content: textContent,
+    }));
     setSending(false);
-    inputRef.current?.focus();
+    setUploadProgress(null);
+    setFileProgress([]);
+
+    if (sendMessage.fulfilled.match(result)) {
+      setInput('');
+      setAttachments([]);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      inputRef.current?.focus();
+    } else {
+      toast.error(typeof result.payload === 'string' ? result.payload : 'Failed to send message');
+    }
+  };
+
+  const handleAttachmentClick = () => {
+    if (sending) return;
+    fileInputRef.current?.click();
+  };
+
+  const applySelectedFiles = (files: File[]) => {
+    if (files.length === 0) return;
+
+    if (files.length > maxFilesPerUpload) {
+      toast.error(`You can upload at most ${maxFilesPerUpload} files at once`);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    const maxFileSizeBytes = maxFileSizeMb * 1024 * 1024;
+    const oversized = files.find((file) => file.size > maxFileSizeBytes);
+    if (oversized) {
+      toast.error(`Each file must be ${maxFileSizeMb} MB or smaller`);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    const next = files.map((file) => ({
+      name: file.name,
+      size: file.size,
+      type: file.type || 'application/octet-stream',
+      file,
+    }));
+
+    setAttachments(next);
+    setFileProgress(new Array(next.length).fill(0));
+  };
+
+  const handleAttachmentChange = (event: ChangeEvent<HTMLInputElement>) => {
+    applySelectedFiles(Array.from(event.target.files || []));
+  };
+
+  const handleDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    if (sending) return;
+    setIsDragOver(true);
+  };
+
+  const handleDragLeave = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node)) {
+      setIsDragOver(false);
+    }
+  };
+
+  const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setIsDragOver(false);
+    if (sending) return;
+    applySelectedFiles(Array.from(event.dataTransfer.files || []));
+  };
+
+  const clearAttachment = (index?: number) => {
+    setAttachments((current) => {
+      const next = typeof index === 'number' ? current.filter((_, i) => i !== index) : [];
+      if (next.length === 0 && fileInputRef.current) fileInputRef.current.value = '';
+      return next;
+    });
+    setFileProgress((current) => {
+      const next = typeof index === 'number' ? current.filter((_, i) => i !== index) : [];
+      return next;
+    });
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -163,8 +345,91 @@ export default function ChatWindow() {
 
       {/* Input */}
       <div className="px-4 py-3 bg-white border-t border-gray-100 flex-shrink-0">
-        <div className="flex items-end gap-3 bg-gray-50 rounded-xl p-2 border border-gray-200 focus-within:border-blue-400 focus-within:bg-white transition-colors">
-          <button className="p-2 text-gray-400 hover:text-gray-600 flex-shrink-0 transition-colors">
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          className="hidden"
+          onChange={handleAttachmentChange}
+        />
+        {attachments.length > 0 && (
+          <div className="mb-2 space-y-2 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm font-medium text-blue-900">
+                {attachments.length} file(s) selected
+              </p>
+              <p className="text-xs text-blue-700">
+                {uploadProgress
+                  ? `Uploading ${Math.min(uploadProgress.done + 1, uploadProgress.total)}/${uploadProgress.total}`
+                  : `Max ${maxFilesPerUpload} files • ${maxFileSizeMb} MB each`}
+              </p>
+            </div>
+            {attachments.map((attachment, index) => (
+              <div key={`${attachment.name}-${attachment.size}`} className="flex items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-blue-900">{attachment.name}</p>
+                  <div className="flex items-center justify-between text-xs text-blue-700">
+                    <span>{formatFileSize(attachment.size)}</span>
+                    {uploadProgress && (
+                      <span>{fileProgress[index] ?? 0}%</span>
+                    )}
+                  </div>
+                  {uploadProgress && (
+                    <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-blue-100">
+                      <div
+                        className={cn(
+                          'h-full transition-all',
+                          uploadProgress.activeIndex === index ? 'bg-blue-500' : 'bg-blue-300'
+                        )}
+                        style={{ width: `${Math.max(2, fileProgress[index] ?? 0)}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
+                <button
+                  onClick={() => clearAttachment(index)}
+                  className="rounded-lg p-1 text-blue-700 hover:bg-blue-100 transition-colors"
+                  title="Remove attachment"
+                  type="button"
+                  disabled={!!uploadProgress}
+                >
+                  <XCircle className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        {uploadProgress && (
+          <div className="mb-2 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2">
+            <div className="flex items-center justify-between text-xs text-blue-700">
+              <span>Uploading attachments</span>
+              <span>{uploadProgress.done}/{uploadProgress.total}</span>
+            </div>
+            <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-blue-100">
+              <div
+                className="h-full bg-blue-500 transition-all"
+                style={{ width: `${Math.max(5, Math.round((uploadProgress.done / uploadProgress.total) * 100))}%` }}
+              />
+            </div>
+          </div>
+        )}
+        <div
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          className={cn(
+            'flex items-end gap-3 rounded-xl p-2 border transition-colors',
+            isDragOver
+              ? 'bg-blue-50 border-blue-400'
+              : 'bg-gray-50 border-gray-200 focus-within:border-blue-400 focus-within:bg-white'
+          )}
+        >
+          <button
+            onClick={handleAttachmentClick}
+            className="p-2 text-gray-400 hover:text-gray-600 flex-shrink-0 transition-colors"
+            title="Attach file"
+            type="button"
+          >
             <Paperclip className="w-5 h-5" />
           </button>
           <textarea
@@ -179,10 +444,10 @@ export default function ChatWindow() {
           />
           <button
             onClick={handleSend}
-            disabled={!input.trim() || sending}
+            disabled={(!input.trim() && attachments.length === 0) || sending}
             className={cn(
               'p-2 rounded-lg flex-shrink-0 transition-all',
-              input.trim() && !sending
+              (input.trim() || attachments.length > 0) && !sending
                 ? 'bg-blue-600 text-white hover:bg-blue-700'
                 : 'bg-gray-200 text-gray-400 cursor-not-allowed'
             )}
@@ -195,7 +460,7 @@ export default function ChatWindow() {
           </button>
         </div>
         <p className="text-xs text-gray-400 mt-1.5 ml-2">
-          Press Enter to send • Shift+Enter for new line
+          Press Enter to send • Shift+Enter for new line • Drag & drop supported • Max {maxFilesPerUpload} files, {maxFileSizeMb} MB each
         </p>
       </div>
     </div>
@@ -205,6 +470,7 @@ export default function ChatWindow() {
 function MessageBubble({ message, isOwn }: { message: Message; isOwn: boolean }) {
   const isSystem = message.senderType === 'SYSTEM' as SenderType;
   const isBot = message.senderType === 'BOT' as SenderType;
+  const fileMeta = getMessageFileMeta(message);
 
   if (isSystem) {
     return (
@@ -254,11 +520,67 @@ function MessageBubble({ message, isOwn }: { message: Message; isOwn: boolean })
           )}
         >
           {message.messageType === 'IMAGE' && message.fileUrl ? (
-            <img
-              src={message.fileUrl}
-              alt={message.fileName || 'image'}
-              className="max-w-xs rounded-lg"
-            />
+            <div className="space-y-2">
+              <img
+                src={message.fileUrl}
+                alt={message.fileName || 'image'}
+                className="max-w-xs rounded-lg"
+              />
+              {message.content && message.content !== message.fileName && (
+                <p className="whitespace-pre-wrap">{message.content}</p>
+              )}
+            </div>
+          ) : message.messageType === 'FILE' && message.fileUrl ? (
+            <a
+              href={message.fileUrl}
+              download={message.fileName || 'attachment'}
+              target="_blank"
+              rel="noreferrer"
+              className={cn(
+                'flex items-center gap-3 rounded-xl border px-3 py-2 transition-colors',
+                isOwn ? 'border-white/20 bg-white/10 hover:bg-white/15' : 'border-gray-200 bg-gray-50 hover:bg-gray-100'
+              )}
+            >
+              <div
+                className={cn(
+                  'flex h-9 w-9 items-center justify-center rounded-lg flex-shrink-0',
+                  isOwn ? 'bg-white/15 text-white' : fileMeta.tintClass
+                )}
+              >
+                <fileMeta.icon className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate font-medium">{message.fileName || 'Attachment'}</p>
+                <p className={cn('text-xs', isOwn ? 'text-blue-100' : 'text-gray-500')}>
+                  {fileMeta.label}
+                  {typeof message.fileSize === 'number' ? ` • ${formatFileSize(message.fileSize)}` : ''}
+                </p>
+              </div>
+            </a>
+          ) : message.messageType === 'FILE' ? (
+            <div
+              className={cn(
+                'flex items-center gap-3 rounded-xl border px-3 py-2',
+                isOwn ? 'border-white/20 bg-white/10' : 'border-gray-200 bg-gray-50'
+              )}
+            >
+              <div
+                className={cn(
+                  'flex h-9 w-9 items-center justify-center rounded-lg flex-shrink-0',
+                  isOwn ? 'bg-white/15 text-white' : fileMeta.tintClass
+                )}
+              >
+                <fileMeta.icon className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="truncate font-medium">{message.fileName || message.content || 'Attachment'}</p>
+                {typeof message.fileSize === 'number' && (
+                  <p className={cn('text-xs', isOwn ? 'text-blue-100' : 'text-gray-500')}>
+                    {formatFileSize(message.fileSize)}
+                  </p>
+                )}
+              </div>
+            </div>
           ) : (
             <p className="whitespace-pre-wrap">{message.content}</p>
           )}
@@ -269,6 +591,29 @@ function MessageBubble({ message, isOwn }: { message: Message; isOwn: boolean })
       </div>
     </div>
   );
+}
+
+function getMessageFileMeta(message: Message) {
+  const fileName = (message.fileName || '').toLowerCase();
+  const fileUrl = (message.fileUrl || '').toLowerCase();
+  const probe = `${fileName} ${fileUrl}`;
+
+  if (message.messageType === 'IMAGE') {
+    return { icon: ImageIcon, label: 'Image', tintClass: 'bg-emerald-100 text-emerald-700' };
+  }
+  if (probe.includes('.pdf')) {
+    return { icon: FileText, label: 'PDF document', tintClass: 'bg-rose-100 text-rose-700' };
+  }
+  if (probe.includes('.doc') || probe.includes('.docx')) {
+    return { icon: FileText, label: 'Word document', tintClass: 'bg-blue-100 text-blue-700' };
+  }
+  if (probe.includes('.xls') || probe.includes('.xlsx') || probe.includes('.csv')) {
+    return { icon: FileSpreadsheet, label: 'Spreadsheet', tintClass: 'bg-emerald-100 text-emerald-700' };
+  }
+  if (probe.includes('.txt')) {
+    return { icon: FileText, label: 'Text file', tintClass: 'bg-slate-100 text-slate-700' };
+  }
+  return { icon: Paperclip, label: 'Attachment', tintClass: 'bg-violet-100 text-violet-700' };
 }
 
 function groupMessagesByDate(messages: Message[]) {
