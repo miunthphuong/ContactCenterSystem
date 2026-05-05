@@ -16,7 +16,7 @@ import { formatRelativeTime, truncate } from '../../utils/format';
 import { cn } from '../../utils/cn';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
-import { customerApi } from '../../services/api';
+import { customerApi, authApi } from '../../services/api';
 
 const STATUS_FILTERS: { label: string; value: string; icon?: React.ReactNode }[] = [
   { label: 'All', value: '' },
@@ -68,12 +68,57 @@ export default function Tickets() {
   const [showCreate, setShowCreate] = useState(false);
   const [showAdvancedFilter, setShowAdvancedFilter] = useState(false);
   const [priorityFilter, setPriorityFilter] = useState('');
+  const [statusFilter2, setStatusFilter2] = useState('');
+  const [customerFilter, setCustomerFilter] = useState('');
+  const [assignedToFilter, setAssignedToFilter] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [datePreset, setDatePreset] = useState<'today' | 'week' | 'month' | ''>('');
+  const [agents, setAgents] = useState<Array<{ id: string; fullName: string }>>([]);
   const [listSortField, setListSortField] = useState<'customer' | 'assignedTo' | 'priority' | 'status' | 'createdAt' | ''>('');
   const [listSortDir, setListSortDir] = useState<'asc' | 'desc'>('asc');
 
   useEffect(() => {
     dispatch(fetchTickets({ status: statusFilter || undefined, page: page }));
   }, [dispatch, statusFilter, page]);
+
+  useEffect(() => {
+    if (!showAdvancedFilter || agents.length > 0) return;
+    authApi.getUsers(0, 100)
+      .then((res) => setAgents(res.data?.data?.content || []))
+      .catch(() => {});
+  }, [showAdvancedFilter]);
+
+  const applyDatePreset = (preset: 'today' | 'week' | 'month' | '') => {
+    setDatePreset(preset);
+    if (!preset) { setDateFrom(''); setDateTo(''); return; }
+    const now = new Date();
+    const today = now.toISOString().split('T')[0];
+    if (preset === 'today') {
+      setDateFrom(today); setDateTo(today);
+    } else if (preset === 'week') {
+      const d = new Date(now); d.setDate(d.getDate() - 7);
+      setDateFrom(d.toISOString().split('T')[0]); setDateTo(today);
+    } else if (preset === 'month') {
+      const d = new Date(now); d.setMonth(d.getMonth() - 1);
+      setDateFrom(d.toISOString().split('T')[0]); setDateTo(today);
+    }
+  };
+
+  const activeFilterCount = [priorityFilter, statusFilter2, customerFilter, assignedToFilter, dateFrom, dateTo].filter(Boolean).length;
+
+  const clearAllFilters = () => {
+    setPriorityFilter('');
+    setStatusFilter2('');
+    setCustomerFilter('');
+    setAssignedToFilter('');
+    setDateFrom('');
+    setDateTo('');
+    setDatePreset('');
+    setSearchQuery('');
+    setStatusFilter('');
+    setPage(0);
+  };
 
   const filtered = tickets.filter((t) => {
     const matchesStatus = !statusFilter || t.status === statusFilter;
@@ -91,13 +136,29 @@ export default function Tickets() {
     return matchesStatus && matchesPriority && matchesSearch;
   });
 
-  const baseFiltered = searchQuery
-    ? filtered
-    : tickets.filter((t) => {
-      const matchesStatus = !statusFilter || t.status === statusFilter;
-      const matchesPriority = !priorityFilter || t.priority === priorityFilter;
-      return matchesStatus && matchesPriority;
-    });
+  const baseFiltered = (searchQuery ? filtered : tickets.filter((t) => {
+    const matchesStatus = !statusFilter || t.status === statusFilter;
+    const matchesPriority = !priorityFilter || t.priority === priorityFilter;
+    return matchesStatus && matchesPriority;
+  })).filter((t) => {
+    if (statusFilter2 && t.status !== statusFilter2) return false;
+    if (customerFilter) {
+      const name = (t.customer?.fullName || t.customerName || '').toLowerCase();
+      if (!name.includes(customerFilter.toLowerCase())) return false;
+    }
+    if (assignedToFilter) {
+      const agentId = t.assignedAgent?.id || t.assignedAgentId || '';
+      if (agentId !== assignedToFilter) return false;
+    }
+    if (dateFrom || dateTo) {
+      const created = t.createdAt ? new Date(t.createdAt) : null;
+      if (created) {
+        if (dateFrom && created < new Date(dateFrom + 'T00:00:00')) return false;
+        if (dateTo && created > new Date(dateTo + 'T23:59:59')) return false;
+      }
+    }
+    return true;
+  });
 
   const finalFiltered = listSortField
     ? [...baseFiltered].sort((a, b) => {
@@ -196,42 +257,123 @@ export default function Tickets() {
         </div>
         <button
           onClick={() => setShowAdvancedFilter((prev) => !prev)}
-          className="btn-secondary flex items-center gap-2"
+          className={cn('btn-secondary flex items-center gap-2 relative', showAdvancedFilter && 'ring-2 ring-blue-300')}
         >
           <Filter className="w-4 h-4" /> Filter
+          {activeFilterCount > 0 && (
+            <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center">
+              {activeFilterCount}
+            </span>
+          )}
         </button>
       </div>
 
       {showAdvancedFilter && (
-        <div className="bg-white border border-gray-200 rounded-xl p-3 flex items-center gap-3 flex-wrap">
-          <div>
-            <label className="text-xs text-gray-500 block mb-1">Priority</label>
-            <select
-              value={priorityFilter}
-              onChange={(e) => {
-                setPriorityFilter(e.target.value);
-                setPage(0);
-              }}
-              className="input-field"
-            >
-              <option value="">All priorities</option>
-              <option value="LOW">Low</option>
-              <option value="MEDIUM">Medium</option>
-              <option value="HIGH">High</option>
-              <option value="URGENT">Urgent</option>
-            </select>
+        <div className="bg-white border border-gray-200 rounded-xl p-4 space-y-4">
+          {/* Row 1: Priority, Status, Customer, Assigned To */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div>
+              <label className="text-xs font-medium text-gray-500 block mb-1">Priority</label>
+              <select
+                value={priorityFilter}
+                onChange={(e) => { setPriorityFilter(e.target.value); setPage(0); }}
+                className="input-field w-full"
+              >
+                <option value="">All priorities</option>
+                <option value="LOW">Low</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="HIGH">High</option>
+                <option value="URGENT">Urgent</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-gray-500 block mb-1">Status</label>
+              <select
+                value={statusFilter2}
+                onChange={(e) => { setStatusFilter2(e.target.value); setPage(0); }}
+                className="input-field w-full"
+              >
+                <option value="">All statuses</option>
+                <option value="OPEN">Open</option>
+                <option value="IN_PROGRESS">In Progress</option>
+                <option value="PENDING">Pending</option>
+                <option value="RESOLVED">Resolved</option>
+                <option value="CLOSED">Closed</option>
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-gray-500 block mb-1">Customer</label>
+              <input
+                type="text"
+                value={customerFilter}
+                onChange={(e) => { setCustomerFilter(e.target.value); setPage(0); }}
+                placeholder="Search by name..."
+                className="input-field w-full"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-gray-500 block mb-1">Assigned To</label>
+              <select
+                value={assignedToFilter}
+                onChange={(e) => { setAssignedToFilter(e.target.value); setPage(0); }}
+                className="input-field w-full"
+              >
+                <option value="">All agents</option>
+                {agents.map((agent) => (
+                  <option key={agent.id} value={agent.id}>{agent.fullName}</option>
+                ))}
+              </select>
+            </div>
           </div>
-          <button
-            onClick={() => {
-              setPriorityFilter('');
-              setSearchQuery('');
-              setStatusFilter('');
-              setPage(0);
-            }}
-            className="btn-secondary"
-          >
-            Clear filters
-          </button>
+
+          {/* Row 2: Date presets + date range */}
+          <div className="flex flex-wrap items-end gap-3">
+            <div>
+              <label className="text-xs font-medium text-gray-500 block mb-1">Quick range</label>
+              <div className="flex gap-1">
+                {(['today', 'week', 'month'] as const).map((p) => (
+                  <button
+                    key={p}
+                    onClick={() => applyDatePreset(datePreset === p ? '' : p)}
+                    className={cn(
+                      'px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors',
+                      datePreset === p
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-white text-gray-600 border-gray-200 hover:border-blue-400'
+                    )}
+                  >
+                    {p === 'today' ? 'Today' : p === 'week' ? 'This week' : 'This month'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-gray-500 block mb-1">From</label>
+              <input
+                type="date"
+                value={dateFrom}
+                max={dateTo || undefined}
+                onChange={(e) => { setDateFrom(e.target.value); setDatePreset(''); setPage(0); }}
+                className="input-field"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-gray-500 block mb-1">To</label>
+              <input
+                type="date"
+                value={dateTo}
+                min={dateFrom || undefined}
+                onChange={(e) => { setDateTo(e.target.value); setDatePreset(''); setPage(0); }}
+                className="input-field"
+              />
+            </div>
+            <button
+              onClick={clearAllFilters}
+              className="btn-secondary mb-0.5"
+            >
+              Clear all
+            </button>
+          </div>
         </div>
       )}
 
