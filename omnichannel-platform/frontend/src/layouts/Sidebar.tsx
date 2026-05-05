@@ -17,7 +17,7 @@ const navItems = [
   { to: '/campaigns', icon: Megaphone, label: 'Campaigns' },
   { to: '/loyalty', icon: Gift, label: 'Loyalty' },
   { to: '/knowledge', icon: BookOpen, label: 'Knowledge Base' },
-  { to: '/reports', icon: BarChart3, label: 'Reports' },
+  { to: '/reports', icon: BarChart3, label: 'Reports', end: true },
   { to: '/reports/analyses', icon: Brain, label: 'AI Analyses' },
 ];
 
@@ -55,10 +55,11 @@ export default function Sidebar() {
       {/* Navigation */}
       <nav className="flex-1 py-4 overflow-y-auto">
         <ul className="space-y-1 px-2">
-          {navItems.map(({ to, icon: Icon, label }) => (
+          {navItems.map(({ to, icon: Icon, label, end }) => (
             <li key={to}>
               <NavLink
                 to={to}
+                end={end}
                 className={({ isActive }) =>
                   cn(
                     'flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-150 group',
