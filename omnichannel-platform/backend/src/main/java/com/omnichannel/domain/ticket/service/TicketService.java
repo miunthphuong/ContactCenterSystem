@@ -45,8 +45,20 @@ public class TicketService {
     );
 
     @Transactional(readOnly = true)
-    public PageResponse<TicketDto> getAll(Pageable pageable) {
-        Page<TicketDto> page = ticketRepository.findAllByDeletedFalse(pageable).map(this::mapToDto);
+    public PageResponse<TicketDto> getAll(Pageable pageable, TicketStatus status, UUID customerId) {
+        Page<Ticket> tickets;
+
+        if (status != null && customerId != null) {
+            tickets = ticketRepository.findByStatusAndCustomerIdAndDeletedFalse(status, customerId, pageable);
+        } else if (status != null) {
+            tickets = ticketRepository.findByStatusAndDeletedFalse(status, pageable);
+        } else if (customerId != null) {
+            tickets = ticketRepository.findByCustomerIdAndDeletedFalse(customerId, pageable);
+        } else {
+            tickets = ticketRepository.findAllByDeletedFalse(pageable);
+        }
+
+        Page<TicketDto> page = tickets.map(this::mapToDto);
         return PageResponse.from(page);
     }
 

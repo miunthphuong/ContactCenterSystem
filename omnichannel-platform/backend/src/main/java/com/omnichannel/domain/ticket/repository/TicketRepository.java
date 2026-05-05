@@ -23,6 +23,8 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
 
     Page<Ticket> findByCustomerIdAndDeletedFalse(UUID customerId, Pageable pageable);
 
+    Page<Ticket> findByStatusAndCustomerIdAndDeletedFalse(TicketStatus status, UUID customerId, Pageable pageable);
+
     Optional<Ticket> findByTicketNumber(String ticketNumber);
 
     long countByStatus(TicketStatus status);

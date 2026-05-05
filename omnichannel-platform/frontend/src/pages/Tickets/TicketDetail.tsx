@@ -1,19 +1,18 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
-  ArrowLeft, Send, CheckCircle2, XCircle, AlertCircle,
-  Clock, User, Tag, Calendar, MessageSquare,
+  ArrowLeft, Send, CheckCircle2, XCircle,
+  Clock, User, Tag, MessageSquare,
 } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../hooks';
 import { fetchTicketById, updateTicketStatus, addTicketComment } from '../../store/slices/ticketSlice';
-import { TicketStatus, TicketPriority } from '../../types';
+import { TicketStatus } from '../../types';
 import Avatar from '../../components/common/Avatar';
 import Badge from '../../components/common/Badge';
 import StatusBadge from '../../components/common/StatusBadge';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { formatDateTime, formatRelativeTime } from '../../utils/format';
 import { cn } from '../../utils/cn';
-import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
 
 const PRIORITY_COLORS: Record<string, 'danger' | 'warning' | 'info' | 'gray'> = {
@@ -227,16 +226,18 @@ export default function TicketDetail() {
         {/* Sidebar */}
         <div className="space-y-4">
           {/* Customer */}
-          {ticket.customer && (
+          {(ticket.customer || ticket.customerName) && (
             <div className="card">
               <h3 className="font-medium text-gray-900 mb-3 flex items-center gap-2">
                 <User className="w-4 h-4 text-gray-400" /> Customer
               </h3>
               <div className="flex items-center gap-3">
-                <Avatar name={ticket.customer.fullName} size="md" />
+                <Avatar name={ticket.customer?.fullName || ticket.customerName} size="md" />
                 <div>
-                  <p className="text-sm font-medium text-gray-900">{ticket.customer.fullName}</p>
-                  <p className="text-xs text-gray-400">{ticket.customer.email || ticket.customer.phone || ''}</p>
+                  <p className="text-sm font-medium text-gray-900">{ticket.customer?.fullName || ticket.customerName}</p>
+                  <p className="text-xs text-gray-400">
+                    {ticket.customer?.email || ticket.customer?.phone || ticket.customerPhone || ''}
+                  </p>
                 </div>
               </div>
             </div>
@@ -251,13 +252,13 @@ export default function TicketDetail() {
               value={<Badge variant={priorityVariant}>{ticket.priority}</Badge>}
             />
             {ticket.category && <DetailRow label="Category" value={ticket.category} />}
-            {ticket.assignedAgent && (
+            {(ticket.assignedAgent || ticket.agentName) && (
               <DetailRow
                 label="Assigned To"
                 value={
                   <div className="flex items-center gap-1.5">
-                    <Avatar name={ticket.assignedAgent.fullName} size="sm" />
-                    <span className="text-sm text-gray-700">{ticket.assignedAgent.fullName}</span>
+                    <Avatar name={ticket.assignedAgent?.fullName || ticket.agentName} size="sm" />
+                    <span className="text-sm text-gray-700">{ticket.assignedAgent?.fullName || ticket.agentName}</span>
                   </div>
                 }
               />

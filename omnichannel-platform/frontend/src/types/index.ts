@@ -147,7 +147,12 @@ export interface TicketComment {
 export interface Ticket {
   id: string;
   ticketNumber: string;
-  customer: Customer;
+  customer?: Customer;
+  customerId?: string;
+  customerName?: string;
+  customerPhone?: string;
+  assignedAgentId?: string;
+  agentName?: string;
   assignedAgent?: User;
   title: string;
   description: string;

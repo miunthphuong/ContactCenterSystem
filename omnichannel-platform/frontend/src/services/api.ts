@@ -136,11 +136,14 @@ export const ticketApi = {
   update: (id: string, data: Record<string, unknown>) =>
     api.put(`/tickets/${id}`, data),
   assign: (id: string, agentId: string) =>
-    api.put(`/tickets/${id}/assign`, { agentId }),
+    api.put(`/tickets/${id}/assign`, null, { params: { agentId } }),
   updateStatus: (id: string, status: string) =>
-    api.put(`/tickets/${id}/status`, { status }),
+    api.put(`/tickets/${id}/status`, null, { params: { status } }),
   addComment: (id: string, data: Record<string, unknown>) =>
-    api.post(`/tickets/${id}/comments`, data),
+    api.post(`/tickets/${id}/comments`, {
+      ...data,
+      internal: data.internal ?? data.isInternal ?? false,
+    }),
   escalate: (id: string) => api.put(`/tickets/${id}/escalate`),
   getStats: () => api.get('/tickets/stats'),
 };

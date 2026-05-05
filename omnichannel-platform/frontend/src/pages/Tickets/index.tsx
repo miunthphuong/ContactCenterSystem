@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Plus, Filter, RefreshCw, AlertCircle, Clock, CheckCircle2 } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../hooks';
 import { fetchTickets, createTicket } from '../../store/slices/ticketSlice';
-import { Ticket, TicketStatus, TicketPriority } from '../../types';
+import { Ticket, TicketStatus, TicketPriority, Customer } from '../../types';
 import Avatar from '../../components/common/Avatar';
 import Badge from '../../components/common/Badge';
 import StatusBadge from '../../components/common/StatusBadge';
@@ -16,6 +16,7 @@ import { formatRelativeTime, truncate } from '../../utils/format';
 import { cn } from '../../utils/cn';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
+import { customerApi } from '../../services/api';
 
 const STATUS_FILTERS: { label: string; value: string; icon?: React.ReactNode }[] = [
   { label: 'All', value: '' },
@@ -51,20 +52,36 @@ export default function Tickets() {
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('List');
   const [showCreate, setShowCreate] = useState(false);
+  const [showAdvancedFilter, setShowAdvancedFilter] = useState(false);
+  const [priorityFilter, setPriorityFilter] = useState('');
 
   useEffect(() => {
     dispatch(fetchTickets({ status: statusFilter || undefined, page: page }));
   }, [dispatch, statusFilter, page]);
 
   const filtered = tickets.filter((t) => {
+    const matchesStatus = !statusFilter || t.status === statusFilter;
+    const matchesPriority = !priorityFilter || t.priority === priorityFilter;
+
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
-    return (
+    const matchesSearch = (
       t.title?.toLowerCase().includes(q) ||
       t.ticketNumber?.toLowerCase().includes(q) ||
-      t.customer?.fullName?.toLowerCase().includes(q)
+      t.customer?.fullName?.toLowerCase().includes(q) ||
+      t.customerName?.toLowerCase().includes(q)
     );
+
+    return matchesStatus && matchesPriority && matchesSearch;
   });
+
+  const finalFiltered = searchQuery
+    ? filtered
+    : tickets.filter((t) => {
+      const matchesStatus = !statusFilter || t.status === statusFilter;
+      const matchesPriority = !priorityFilter || t.priority === priorityFilter;
+      return matchesStatus && matchesPriority;
+    });
 
   return (
     <div className="p-6 space-y-4">
@@ -111,10 +128,47 @@ export default function Tickets() {
             </button>
           ))}
         </div>
-        <button className="btn-secondary flex items-center gap-2">
+        <button
+          onClick={() => setShowAdvancedFilter((prev) => !prev)}
+          className="btn-secondary flex items-center gap-2"
+        >
           <Filter className="w-4 h-4" /> Filter
         </button>
       </div>
+
+      {showAdvancedFilter && (
+        <div className="bg-white border border-gray-200 rounded-xl p-3 flex items-center gap-3 flex-wrap">
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">Priority</label>
+            <select
+              value={priorityFilter}
+              onChange={(e) => {
+                setPriorityFilter(e.target.value);
+                setPage(0);
+              }}
+              className="input-field"
+            >
+              <option value="">All priorities</option>
+              <option value="LOW">Low</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="HIGH">High</option>
+              <option value="CRITICAL">Critical</option>
+              <option value="URGENT">Urgent</option>
+            </select>
+          </div>
+          <button
+            onClick={() => {
+              setPriorityFilter('');
+              setSearchQuery('');
+              setStatusFilter('');
+              setPage(0);
+            }}
+            className="btn-secondary"
+          >
+            Clear filters
+          </button>
+        </div>
+      )}
 
       {/* Status Tabs */}
       <div className="flex gap-1 border-b border-gray-200 -mb-2">
@@ -139,7 +193,7 @@ export default function Tickets() {
         <div className="flex justify-center py-16">
           <LoadingSpinner size="lg" />
         </div>
-      ) : filtered.length === 0 ? (
+      ) : finalFiltered.length === 0 ? (
         <EmptyState
           icon={<AlertCircle className="w-8 h-8 text-gray-400" />}
           title="No tickets found"
@@ -177,7 +231,7 @@ export default function Tickets() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
-                {filtered.map((ticket) => (
+                {finalFiltered.map((ticket) => (
                   <TicketRow
                     key={ticket.id}
                     ticket={ticket}
@@ -196,7 +250,7 @@ export default function Tickets() {
           </div>
         </>
       ) : (
-        <KanbanBoard tickets={filtered} onTicketClick={(id) => navigate(`/tickets/${id}`)} />
+        <KanbanBoard tickets={finalFiltered} onTicketClick={(id) => navigate(`/tickets/${id}`)} />
       )}
 
       <CreateTicketModal
@@ -220,10 +274,10 @@ function TicketRow({ ticket, onClick }: { ticket: Ticket; onClick: () => void })
         <p className="text-xs text-gray-400">#{ticket.ticketNumber}</p>
       </td>
       <td className="px-4 py-3">
-        {ticket.customer ? (
+        {(ticket.customer || ticket.customerName) ? (
           <div className="flex items-center gap-2">
-            <Avatar name={ticket.customer.fullName} size="sm" />
-            <span className="text-sm text-gray-700">{ticket.customer.fullName}</span>
+            <Avatar name={ticket.customer?.fullName || ticket.customerName} size="sm" />
+            <span className="text-sm text-gray-700">{ticket.customer?.fullName || ticket.customerName}</span>
           </div>
         ) : (
           <span className="text-sm text-gray-400">—</span>
@@ -236,10 +290,10 @@ function TicketRow({ ticket, onClick }: { ticket: Ticket; onClick: () => void })
         <StatusBadge status={ticket.status as TicketStatus} />
       </td>
       <td className="px-4 py-3">
-        {ticket.assignedAgent ? (
+        {(ticket.assignedAgent || ticket.agentName) ? (
           <div className="flex items-center gap-2">
-            <Avatar name={ticket.assignedAgent.fullName} size="sm" />
-            <span className="text-sm text-gray-600">{ticket.assignedAgent.fullName}</span>
+            <Avatar name={ticket.assignedAgent?.fullName || ticket.agentName} size="sm" />
+            <span className="text-sm text-gray-600">{ticket.assignedAgent?.fullName || ticket.agentName}</span>
           </div>
         ) : (
           <span className="text-xs text-gray-400">Unassigned</span>
@@ -289,10 +343,10 @@ function KanbanCard({ ticket, onClick }: { ticket: Ticket; onClick: () => void }
         <Badge variant={priorityVariant} className="flex-shrink-0 text-[10px]">{ticket.priority}</Badge>
       </div>
       <p className="text-xs text-gray-400 mb-2">#{ticket.ticketNumber}</p>
-      {ticket.customer && (
+      {(ticket.customer || ticket.customerName) && (
         <div className="flex items-center gap-1.5">
-          <Avatar name={ticket.customer.fullName} size="sm" />
-          <span className="text-xs text-gray-500">{ticket.customer.fullName}</span>
+          <Avatar name={ticket.customer?.fullName || ticket.customerName} size="sm" />
+          <span className="text-xs text-gray-500">{ticket.customer?.fullName || ticket.customerName}</span>
         </div>
       )}
       <p className="text-xs text-gray-400 mt-2">{formatRelativeTime(ticket.createdAt)}</p>
@@ -304,16 +358,55 @@ function CreateTicketModal({ open, onClose, onCreated }: {
   open: boolean; onClose: () => void; onCreated: () => void;
 }) {
   const dispatch = useAppDispatch();
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [loadingCustomers, setLoadingCustomers] = useState(false);
   const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm();
 
+  useEffect(() => {
+    if (!open) return;
+    setLoadingCustomers(true);
+    customerApi.getAll(0, 100)
+      .then((res) => {
+        setCustomers(res.data?.data?.content || []);
+      })
+      .catch(() => {
+        toast.error('Failed to load customers');
+      })
+      .finally(() => {
+        setLoadingCustomers(false);
+      });
+  }, [open]);
+
   const onSubmit = async (data: Record<string, unknown>) => {
-    const result = await dispatch(createTicket(data));
+    const title = typeof data.title === 'string' ? data.title.trim() : '';
+    const description = typeof data.description === 'string' ? data.description.trim() : '';
+
+    if (!data.customerId) {
+      toast.error('Please select a customer');
+      return;
+    }
+    if (!title) {
+      toast.error('Title is required');
+      return;
+    }
+
+    const normalizedPriority = data.priority === 'CRITICAL' ? 'URGENT' : data.priority;
+
+    const payload: Record<string, unknown> = {
+      ...data,
+      title,
+      description: description || undefined,
+      category: data.category || undefined,
+      priority: normalizedPriority,
+    };
+
+    const result = await dispatch(createTicket(payload));
     if (createTicket.fulfilled.match(result)) {
       toast.success('Ticket created');
       reset();
       onCreated();
     } else {
-      toast.error('Failed to create ticket');
+      toast.error(typeof result.payload === 'string' ? result.payload : 'Failed to create ticket');
     }
   };
 
@@ -333,6 +426,17 @@ function CreateTicketModal({ open, onClose, onCreated }: {
     >
       <form id="create-ticket-form" onSubmit={handleSubmit(onSubmit)} className="space-y-4">
         <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Customer *</label>
+          <select {...register('customerId', { required: true })} className="input-field" disabled={loadingCustomers}>
+            <option value="">{loadingCustomers ? 'Loading customers...' : 'Select customer'}</option>
+            {customers.map((customer) => (
+              <option key={customer.id} value={customer.id}>
+                {customer.fullName}{customer.phone ? ` • ${customer.phone}` : ''}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Title *</label>
           <input {...register('title', { required: true })} className="input-field" placeholder="Brief description of the issue" />
         </div>
@@ -347,7 +451,7 @@ function CreateTicketModal({ open, onClose, onCreated }: {
               <option value="LOW">Low</option>
               <option value="MEDIUM">Medium</option>
               <option value="HIGH">High</option>
-              <option value="CRITICAL">Critical</option>
+              <option value="URGENT">Urgent</option>
             </select>
           </div>
           <div>

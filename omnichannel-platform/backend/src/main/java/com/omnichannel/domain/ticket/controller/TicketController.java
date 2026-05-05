@@ -24,8 +24,11 @@ public class TicketController {
     private final TicketService ticketService;
 
     @GetMapping
-    public ResponseEntity<ApiResponse<PageResponse<TicketDto>>> getAll(Pageable pageable) {
-        return ResponseEntity.ok(ApiResponse.ok(ticketService.getAll(pageable)));
+    public ResponseEntity<ApiResponse<PageResponse<TicketDto>>> getAll(
+            Pageable pageable,
+            @RequestParam(required = false) TicketStatus status,
+            @RequestParam(required = false) UUID customerId) {
+        return ResponseEntity.ok(ApiResponse.ok(ticketService.getAll(pageable, status, customerId)));
     }
 
     @GetMapping("/{id}")

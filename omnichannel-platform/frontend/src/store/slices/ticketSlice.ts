@@ -54,8 +54,18 @@ export const createTicket = createAsyncThunk(
       const res = await ticketApi.create(data);
       return res.data.data as Ticket;
     } catch (err: unknown) {
-      const error = err as { response?: { data?: { message?: string } } };
-      return rejectWithValue(error.response?.data?.message || 'Failed');
+      const error = err as {
+        response?: {
+          data?: {
+            message?: string;
+            errors?: Record<string, string>;
+          };
+        };
+      };
+      const validationMessage = error.response?.data?.errors
+        ? Object.values(error.response.data.errors)[0]
+        : undefined;
+      return rejectWithValue(validationMessage || error.response?.data?.message || 'Failed');
     }
   }
 );
@@ -88,7 +98,7 @@ export const addTicketComment = createAsyncThunk(
   ) => {
     try {
       const res = await ticketApi.addComment(ticketId, { content, isInternal });
-      return { ticketId, comment: res.data.data };
+      return res.data.data as Ticket;
     } catch (err: unknown) {
       const error = err as { response?: { data?: { message?: string } } };
       return rejectWithValue(error.response?.data?.message || 'Failed');
@@ -140,14 +150,12 @@ const ticketSlice = createSlice({
         }
       })
       .addCase(addTicketComment.fulfilled, (state, action) => {
-        if (state.selectedTicket?.id === action.payload.ticketId) {
-          state.selectedTicket = {
-            ...state.selectedTicket,
-            comments: [
-              ...(state.selectedTicket.comments || []),
-              action.payload.comment,
-            ],
-          };
+        if (state.selectedTicket?.id === action.payload.id) {
+          state.selectedTicket = action.payload;
+        }
+        const idx = state.tickets.findIndex((t) => t.id === action.payload.id);
+        if (idx !== -1) {
+          state.tickets[idx] = action.payload;
         }
       });
   },
