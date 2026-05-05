@@ -3,6 +3,8 @@ import {
   BookOpen, Plus, ChevronRight, ChevronDown, Search,
   FileText, Eye, Edit2, Trash2, FolderOpen, Save, X,
 } from 'lucide-react';
+import ReactQuill from 'react-quill';
+import DOMPurify from 'dompurify';
 import { knowledgeApi } from '../../services/api';
 import { KnowledgeCategory, KnowledgeArticle } from '../../types';
 import Badge from '../../components/common/Badge';
@@ -11,14 +13,41 @@ import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
 import { formatRelativeTime } from '../../utils/format';
 import { cn } from '../../utils/cn';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
+import 'react-quill/dist/quill.snow.css';
 
 const STATUS_VARIANTS: Record<string, 'success' | 'warning' | 'gray'> = {
   PUBLISHED: 'success',
   DRAFT: 'warning',
   ARCHIVED: 'gray',
 };
+
+const EDITOR_MODULES = {
+  toolbar: [
+    [{ header: [1, 2, 3, false] }],
+    ['bold', 'italic', 'underline', 'strike'],
+    [{ list: 'ordered' }, { list: 'bullet' }],
+    ['blockquote', 'code-block'],
+    [{ color: [] }, { background: [] }],
+    ['link', 'clean'],
+  ],
+};
+
+const EDITOR_FORMATS = [
+  'header',
+  'bold',
+  'italic',
+  'underline',
+  'strike',
+  'list',
+  'bullet',
+  'blockquote',
+  'code-block',
+  'color',
+  'background',
+  'link',
+];
 
 function normalizeArticle(article: KnowledgeArticle): KnowledgeArticle {
   const summary = article.summary ?? article.excerpt;
@@ -28,6 +57,15 @@ function normalizeArticle(article: KnowledgeArticle): KnowledgeArticle {
     summary,
     excerpt: summary,
   };
+}
+
+function sanitizeArticleContent(content?: string): string {
+  if (!content) return '';
+
+  const looksLikeHtml = /<\/?[a-z][\s\S]*>/i.test(content);
+  const htmlContent = looksLikeHtml ? content : content.replace(/\n/g, '<br />');
+
+  return DOMPurify.sanitize(htmlContent);
 }
 
 export default function Knowledge() {
@@ -292,6 +330,7 @@ export default function Knowledge() {
           ) : (
             <ArticleDetail
               article={selectedArticle}
+              categories={categories}
               editing={editingArticle}
               onEdit={() => setEditingArticle(true)}
               onCancelEdit={() => setEditingArticle(false)}
@@ -423,8 +462,9 @@ function CategoryTreeItem({
   );
 }
 
-function ArticleDetail({ article, editing, onEdit, onCancelEdit, onDelete, onPublish, onArchive, onSaved }: {
+function ArticleDetail({ article, categories, editing, onEdit, onCancelEdit, onDelete, onPublish, onArchive, onSaved }: {
   article: KnowledgeArticle;
+  categories: KnowledgeCategory[];
   editing: boolean;
   onEdit: () => void;
   onCancelEdit: () => void;
@@ -433,17 +473,33 @@ function ArticleDetail({ article, editing, onEdit, onCancelEdit, onDelete, onPub
   onArchive: () => void;
   onSaved: (updated: KnowledgeArticle) => void;
 }) {
-  const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm<Record<string, unknown>>({
-    defaultValues: { title: article.title, content: article.content, summary: article.summary ?? article.excerpt },
+  const { register, handleSubmit, reset, control, formState: { isSubmitting } } = useForm<Record<string, unknown>>({
+    defaultValues: {
+      title: article.title,
+      content: article.content,
+      summary: article.summary ?? article.excerpt,
+      categoryId: article.categoryId ?? '',
+    },
   });
 
   useEffect(() => {
-    reset({ title: article.title, content: article.content, summary: article.summary ?? article.excerpt });
+    reset({
+      title: article.title,
+      content: article.content,
+      summary: article.summary ?? article.excerpt,
+      categoryId: article.categoryId ?? '',
+    });
   }, [article, reset]);
 
   const onSubmit = async (data: Record<string, unknown>) => {
     try {
-      const res = await knowledgeApi.updateArticle(article.id, data);
+      const categoryId = typeof data.categoryId === 'string' ? data.categoryId.trim() : '';
+      const payload = {
+        ...data,
+        categoryId: categoryId || undefined,
+      };
+
+      const res = await knowledgeApi.updateArticle(article.id, payload);
       toast.success('Article saved');
       onSaved(normalizeArticle(res.data.data));
     } catch {
@@ -520,8 +576,31 @@ function ArticleDetail({ article, editing, onEdit, onCancelEdit, onDelete, onPub
               <textarea {...register('summary')} className="input-field" rows={2} placeholder="Short summary..." />
             </div>
             <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
+              <select {...register('categoryId')} className="input-field">
+                <option value="">Select category</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>{cat.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Content</label>
-              <textarea {...register('content', { required: true })} className="input-field font-mono text-sm" rows={20} />
+              <Controller
+                name="content"
+                control={control}
+                rules={{ required: true }}
+                render={({ field }) => (
+                  <ReactQuill
+                    theme="snow"
+                    value={typeof field.value === 'string' ? field.value : ''}
+                    onChange={field.onChange}
+                    modules={EDITOR_MODULES}
+                    formats={EDITOR_FORMATS}
+                    className="bg-white kb-article-editor"
+                  />
+                )}
+              />
             </div>
           </form>
         ) : (
@@ -529,9 +608,14 @@ function ArticleDetail({ article, editing, onEdit, onCancelEdit, onDelete, onPub
             {(article.summary ?? article.excerpt) && (
               <p className="text-gray-500 italic border-l-4 border-blue-200 pl-4 mb-4">{article.summary ?? article.excerpt}</p>
             )}
-            <div className="text-gray-800 whitespace-pre-wrap text-sm leading-relaxed">
-              {article.content || 'No content yet.'}
-            </div>
+            {article.content ? (
+              <div
+                className="text-gray-800 text-sm leading-relaxed"
+                dangerouslySetInnerHTML={{ __html: sanitizeArticleContent(article.content) }}
+              />
+            ) : (
+              <div className="text-gray-500 text-sm">No content yet.</div>
+            )}
           </div>
         )}
       </div>
@@ -619,22 +703,38 @@ function CreateArticleModal({ open, categories, defaultCategoryId, onClose, onCr
   open: boolean; categories: KnowledgeCategory[]; defaultCategoryId?: string;
   onClose: () => void; onCreated: () => void;
 }) {
-  const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm<Record<string, unknown>>({
+  const { register, handleSubmit, reset, control, formState: { isSubmitting } } = useForm<Record<string, unknown>>({
     defaultValues: { categoryId: defaultCategoryId, status: 'DRAFT' },
   });
+
+  useEffect(() => {
+    if (open) {
+      reset({ categoryId: defaultCategoryId ?? '', status: 'DRAFT', title: '', summary: '', content: '' });
+    }
+  }, [open, defaultCategoryId, reset]);
 
   const onSubmit = async (data: Record<string, unknown>) => {
     try {
       const { status, ...articlePayload } = data;
-      const res = await knowledgeApi.createArticle(articlePayload);
+
+      const categoryId = typeof articlePayload.categoryId === 'string' ? articlePayload.categoryId.trim() : '';
+      const payload = {
+        ...articlePayload,
+        title: typeof articlePayload.title === 'string' ? articlePayload.title.trim() : articlePayload.title,
+        summary: typeof articlePayload.summary === 'string' ? articlePayload.summary.trim() : articlePayload.summary,
+        categoryId: categoryId || undefined,
+      };
+
+      const res = await knowledgeApi.createArticle(payload);
       if (status === 'PUBLISHED') {
         await knowledgeApi.publishArticle(res.data.data.id);
       }
       toast.success('Article created');
       reset();
       onCreated();
-    } catch {
-      toast.error('Failed to create article');
+    } catch (error: any) {
+      const apiMessage = error?.response?.data?.message;
+      toast.error(apiMessage || 'Failed to create article');
     }
   };
 
@@ -682,7 +782,21 @@ function CreateArticleModal({ open, categories, defaultCategoryId, onClose, onCr
         </div>
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Content *</label>
-          <textarea {...register('content', { required: true })} className="input-field font-mono text-sm" rows={10} placeholder="Article content..." />
+          <Controller
+            name="content"
+            control={control}
+            rules={{ required: true }}
+            render={({ field }) => (
+              <ReactQuill
+                theme="snow"
+                value={typeof field.value === 'string' ? field.value : ''}
+                onChange={field.onChange}
+                modules={EDITOR_MODULES}
+                formats={EDITOR_FORMATS}
+                className="bg-white kb-article-editor"
+              />
+            )}
+          />
         </div>
       </form>
     </Modal>

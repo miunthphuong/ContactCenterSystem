@@ -78,9 +78,10 @@ public class KnowledgeService {
 
     @Transactional
     public ArticleDto createArticle(CreateArticleRequest request, String authorEmail) {
-        String slug = request.slug() != null && !request.slug().isBlank()
-                ? request.slug()
-                : SlugUtils.toSlug(request.title());
+        String rawSlug = request.slug() != null && !request.slug().isBlank()
+            ? request.slug()
+            : request.title();
+        String slug = generateUniqueArticleSlug(rawSlug, null);
 
         KnowledgeCategory category = null;
         if (request.categoryId() != null) {
@@ -88,7 +89,7 @@ public class KnowledgeService {
                     .orElseThrow(() -> new ResourceNotFoundException("Category not found: " + request.categoryId()));
         }
 
-        User author = userRepository.findByEmailAndDeletedFalse(authorEmail).orElse(null);
+        User author = authorEmail != null ? userRepository.findByEmailAndDeletedFalse(authorEmail).orElse(null) : null;
 
         KnowledgeArticle article = KnowledgeArticle.builder()
                 .title(request.title())
@@ -116,7 +117,9 @@ public class KnowledgeService {
         if (request.content() != null) article.setContent(request.content());
         if (request.summary() != null) article.setSummary(request.summary());
         if (request.tags() != null) article.setTags(request.tags());
-        if (request.slug() != null) article.setSlug(request.slug());
+        if (request.slug() != null) {
+            article.setSlug(generateUniqueArticleSlug(request.slug(), id));
+        }
         if (request.categoryId() != null) {
             categoryRepository.findById(request.categoryId()).ifPresent(article::setCategory);
         }
@@ -251,5 +254,25 @@ public class KnowledgeService {
         } while (added);
 
         return new ArrayList<>(ids);
+    }
+
+    private String generateUniqueArticleSlug(String source, UUID excludeArticleId) {
+        String baseSlug = SlugUtils.toSlug(source);
+        if (baseSlug.isBlank()) {
+            baseSlug = "article";
+        }
+
+        String candidate = baseSlug;
+        int counter = 1;
+
+        while (true) {
+            var existing = articleRepository.findBySlug(candidate);
+            if (existing.isEmpty() || (excludeArticleId != null && existing.get().getId().equals(excludeArticleId))) {
+                return candidate;
+            }
+
+            counter++;
+            candidate = baseSlug + "-" + counter;
+        }
     }
 }

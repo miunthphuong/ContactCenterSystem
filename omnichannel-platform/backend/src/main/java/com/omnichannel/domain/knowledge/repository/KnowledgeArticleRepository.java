@@ -36,6 +36,8 @@ public interface KnowledgeArticleRepository extends JpaRepository<KnowledgeArtic
                                                          @Param("categoryIds") List<UUID> categoryIds,
                                                          Pageable pageable);
 
+    Optional<KnowledgeArticle> findBySlug(String slug);
+
     Optional<KnowledgeArticle> findBySlugAndDeletedFalse(String slug);
 
     long countByCategoryIdAndDeletedFalse(UUID categoryId);
@@ -51,16 +53,16 @@ public interface KnowledgeArticleRepository extends JpaRepository<KnowledgeArtic
                      @Param("categoryId") UUID categoryId,
                      Pageable pageable);
 
-                @Query("SELECT a FROM KnowledgeArticle a WHERE a.deleted = false AND (" +
-                    "LOWER(a.title) LIKE LOWER(CONCAT('%', :q, '%')) OR " +
-                    "LOWER(a.content) LIKE LOWER(CONCAT('%', :q, '%')) OR " +
-                    "LOWER(a.summary) LIKE LOWER(CONCAT('%', :q, '%'))) " +
-                    "AND (:status IS NULL OR a.status = :status) " +
-                    "AND a.category.id IN :categoryIds")
-                Page<KnowledgeArticle> searchByQueryAndCategoryIds(@Param("q") String q,
-                                           @Param("status") ArticleStatus status,
-                                           @Param("categoryIds") List<UUID> categoryIds,
-                                           Pageable pageable);
+    @Query("SELECT a FROM KnowledgeArticle a WHERE a.deleted = false AND (" +
+            "LOWER(a.title) LIKE LOWER(CONCAT('%', :q, '%')) OR " +
+            "LOWER(a.content) LIKE LOWER(CONCAT('%', :q, '%')) OR " +
+            "LOWER(a.summary) LIKE LOWER(CONCAT('%', :q, '%'))) " +
+            "AND (:status IS NULL OR a.status = :status) " +
+            "AND a.category.id IN :categoryIds")
+    Page<KnowledgeArticle> searchByQueryAndCategoryIds(@Param("q") String q,
+                                                       @Param("status") ArticleStatus status,
+                                                       @Param("categoryIds") List<UUID> categoryIds,
+                                                       Pageable pageable);
 
     List<KnowledgeArticle> findByStatusAndDeletedFalseOrderByViewCountDesc(ArticleStatus status, Pageable pageable);
 }

@@ -58,8 +58,9 @@ public class KnowledgeController {
     public ResponseEntity<ApiResponse<ArticleDto>> createArticle(
             @Valid @RequestBody CreateArticleRequest request,
             @AuthenticationPrincipal UserDetails userDetails) {
+        String authorEmail = userDetails != null ? userDetails.getUsername() : null;
         return ResponseEntity.ok(ApiResponse.ok("Article created",
-                knowledgeService.createArticle(request, userDetails.getUsername())));
+            knowledgeService.createArticle(request, authorEmail)));
     }
 
     @PutMapping("/articles/{id}")
