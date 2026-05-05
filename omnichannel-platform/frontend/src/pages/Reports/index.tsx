@@ -5,7 +5,7 @@ import {
   AreaChart, Area,
 } from 'recharts';
 import {
-  TrendingUp, MessageSquare, Ticket, Users, Star, Clock, Download,
+  TrendingUp, MessageSquare, Ticket, Users, Star, Clock, Download, Bot, Zap,
 } from 'lucide-react';
 import { analyticsApi } from '../../services/api';
 import StatsCard from '../../components/common/StatsCard';
@@ -58,6 +58,49 @@ function generateAgentData() {
   }));
 }
 
+function generateBotAgentTrendData(days: number) {
+  return Array.from({ length: days > 30 ? 12 : days }, (_, i) => {
+    const d = new Date();
+    const baseBot = Math.floor(Math.random() * 80 + 30);
+    const baseAgent = Math.floor(Math.random() * 100 + 50);
+    
+    if (days > 30) {
+      d.setDate(d.getDate() - (days - i * Math.floor(days / 12)));
+    } else {
+      d.setDate(d.getDate() - (days - 1 - i));
+    }
+    
+    return {
+      date: d.toLocaleDateString('en', { month: 'short', day: 'numeric' }),
+      bot: baseBot,
+      agent: baseAgent,
+      botResolved: Math.floor(baseBot * 0.92),
+      agentResolved: Math.floor(baseAgent * 0.88),
+    };
+  });
+}
+
+function generateBotAgentStats() {
+  const totalBot = Math.floor(Math.random() * 500 + 400);
+  const totalAgent = Math.floor(Math.random() * 800 + 500);
+  const botResolutionRate = (Math.random() * 0.15 + 0.85).toFixed(1);
+  const agentResolutionRate = (Math.random() * 0.1 + 0.82).toFixed(1);
+  const botAvgTime = (Math.random() * 2 + 0.5).toFixed(1);
+  const agentAvgTime = (Math.random() * 8 + 2).toFixed(1);
+  
+  return {
+    totalBot,
+    totalAgent,
+    botResolutionRate,
+    agentResolutionRate,
+    botAvgTime,
+    agentAvgTime,
+    botSatisfaction: (Math.random() * 0.8 + 3.8).toFixed(1),
+    agentSatisfaction: (Math.random() * 1 + 4).toFixed(1),
+  };
+}
+
+
 export default function Reports() {
   const [activeTab, setActiveTab] = useState<Tab>('Overview');
   const [dateRange, setDateRange] = useState('7');
@@ -65,6 +108,8 @@ export default function Reports() {
   const [loading, setLoading] = useState(true);
   const [trendData, setTrendData] = useState<ReturnType<typeof generateTrend>>([]);
   const [agentData] = useState(generateAgentData);
+  const [botAgentTrendData, setBotAgentTrendData] = useState<ReturnType<typeof generateBotAgentTrendData>>([]);
+  const [botAgentStats] = useState(generateBotAgentStats);
 
   useEffect(() => {
     setLoading(true);
@@ -75,6 +120,7 @@ export default function Reports() {
 
   useEffect(() => {
     setTrendData(generateTrend(parseInt(dateRange)));
+    setBotAgentTrendData(generateBotAgentTrendData(parseInt(dateRange)));
   }, [dateRange]);
 
   const channelData = [
@@ -154,7 +200,7 @@ export default function Reports() {
             <OverviewTab stats={stats} trendData={trendData} channelData={channelData} />
           )}
           {activeTab === 'Conversations' && (
-            <ConversationsTab trendData={trendData} channelData={channelData} />
+            <ConversationsTab trendData={trendData} channelData={channelData} botAgentTrendData={botAgentTrendData} botAgentStats={botAgentStats} />
           )}
           {activeTab === 'Tickets' && (
             <TicketsTab trendData={trendData} statusData={ticketStatusData} />
@@ -242,15 +288,27 @@ function OverviewTab({ stats, trendData, channelData }: {
   );
 }
 
-function ConversationsTab({ trendData, channelData }: {
+function ConversationsTab({ trendData, channelData, botAgentTrendData, botAgentStats }: {
   trendData: ReturnType<typeof generateTrend>;
   channelData: { name: string; value: number }[];
+  botAgentTrendData: ReturnType<typeof generateBotAgentTrendData>;
+  botAgentStats: ReturnType<typeof generateBotAgentStats>;
 }) {
+  const botAgentDistribution = [
+    { name: 'Bot', value: botAgentStats.totalBot, color: '#8b5cf6' },
+    { name: 'Agent', value: botAgentStats.totalAgent, color: '#3b82f6' },
+  ];
+  const botAgentPercentages = {
+    bot: Math.round((botAgentStats.totalBot / (botAgentStats.totalBot + botAgentStats.totalAgent)) * 100),
+    agent: Math.round((botAgentStats.totalAgent / (botAgentStats.totalBot + botAgentStats.totalAgent)) * 100),
+  };
+
   return (
     <div className="space-y-6">
+      {/* Overall Conversation KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { label: 'Total Conversations', value: formatNumber(2847), delta: '+12%' },
+          { label: 'Total Conversations', value: formatNumber(botAgentStats.totalBot + botAgentStats.totalAgent), delta: '+12%' },
           { label: 'Avg Handle Time', value: '8.3m', delta: '-5%' },
           { label: 'First Response', value: '2.4m', delta: '-18%' },
           { label: 'Resolution Rate', value: '94.2%', delta: '+3%' },
@@ -263,6 +321,154 @@ function ConversationsTab({ trendData, channelData }: {
         ))}
       </div>
 
+      {/* Bot vs Agent Statistics */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Bot & Agent Breakdown */}
+        <div className="card">
+          <h2 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
+            <Bot className="w-5 h-5 text-purple-600" />
+            Bot vs Agent
+          </h2>
+          <ResponsiveContainer width="100%" height={180}>
+            <PieChart>
+              <Pie data={botAgentDistribution} cx="50%" cy="50%" outerRadius={70} dataKey="value" paddingAngle={2}>
+                {botAgentDistribution.map((item, i) => <Cell key={i} fill={item.color} />)}
+              </Pie>
+              <Tooltip formatter={(val) => `${val} conversations`} />
+            </PieChart>
+          </ResponsiveContainer>
+          <div className="space-y-2 mt-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Bot className="w-4 h-4 text-purple-600" />
+                <span className="text-sm text-gray-600">Bot</span>
+              </div>
+              <span className="font-semibold text-gray-900">{botAgentPercentages.bot}%</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Users className="w-4 h-4 text-blue-600" />
+                <span className="text-sm text-gray-600">Agent</span>
+              </div>
+              <span className="font-semibold text-gray-900">{botAgentPercentages.agent}%</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Bot Performance */}
+        <div className="card">
+          <h2 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
+            <Bot className="w-5 h-5 text-purple-600" />
+            Bot Performance
+          </h2>
+          <div className="space-y-3">
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-xs text-gray-600">Total Conversations</span>
+                <span className="font-semibold text-gray-900">{formatNumber(botAgentStats.totalBot)}</span>
+              </div>
+            </div>
+            <div className="border-t border-gray-100 pt-2">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-xs text-gray-600">Resolution Rate</span>
+                <span className={cn('font-semibold', parseFloat(botAgentStats.botResolutionRate) >= 0.9 ? 'text-green-600' : 'text-yellow-600')}>
+                  {(parseFloat(botAgentStats.botResolutionRate) * 100).toFixed(1)}%
+                </span>
+              </div>
+            </div>
+            <div className="border-t border-gray-100 pt-2">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-xs text-gray-600">Avg Handle Time</span>
+                <span className="font-semibold text-gray-900">{botAgentStats.botAvgTime}m</span>
+              </div>
+            </div>
+            <div className="border-t border-gray-100 pt-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-gray-600">Customer Satisfaction</span>
+                <span className={cn('font-semibold', parseFloat(botAgentStats.botSatisfaction) >= 4 ? 'text-green-600' : 'text-yellow-600')}>
+                  {botAgentStats.botSatisfaction}/5
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Agent Performance */}
+        <div className="card">
+          <h2 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
+            <Users className="w-5 h-5 text-blue-600" />
+            Agent Performance
+          </h2>
+          <div className="space-y-3">
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-xs text-gray-600">Total Conversations</span>
+                <span className="font-semibold text-gray-900">{formatNumber(botAgentStats.totalAgent)}</span>
+              </div>
+            </div>
+            <div className="border-t border-gray-100 pt-2">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-xs text-gray-600">Resolution Rate</span>
+                <span className={cn('font-semibold', parseFloat(botAgentStats.agentResolutionRate) >= 0.88 ? 'text-green-600' : 'text-yellow-600')}>
+                  {(parseFloat(botAgentStats.agentResolutionRate) * 100).toFixed(1)}%
+                </span>
+              </div>
+            </div>
+            <div className="border-t border-gray-100 pt-2">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-xs text-gray-600">Avg Handle Time</span>
+                <span className="font-semibold text-gray-900">{botAgentStats.agentAvgTime}m</span>
+              </div>
+            </div>
+            <div className="border-t border-gray-100 pt-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-gray-600">Customer Satisfaction</span>
+                <span className={cn('font-semibold', parseFloat(botAgentStats.agentSatisfaction) >= 4.5 ? 'text-green-600' : 'text-yellow-600')}>
+                  {botAgentStats.agentSatisfaction}/5
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Bot vs Agent Trend */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="card">
+          <h2 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
+            <Zap className="w-5 h-5 text-amber-600" />
+            Bot vs Agent Volume Trend
+          </h2>
+          <ResponsiveContainer width="100%" height={240}>
+            <LineChart data={botAgentTrendData}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+              <XAxis dataKey="date" tick={{ fontSize: 11 }} />
+              <YAxis tick={{ fontSize: 11 }} />
+              <Tooltip />
+              <Legend />
+              <Line type="monotone" dataKey="bot" stroke="#8b5cf6" strokeWidth={2} dot={{ r: 3 }} name="Bot Conversations" />
+              <Line type="monotone" dataKey="agent" stroke="#3b82f6" strokeWidth={2} dot={{ r: 3 }} name="Agent Conversations" />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+
+        <div className="card">
+          <h2 className="font-semibold text-gray-900 mb-4">Resolution Comparison</h2>
+          <ResponsiveContainer width="100%" height={240}>
+            <BarChart data={botAgentTrendData}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+              <XAxis dataKey="date" tick={{ fontSize: 11 }} />
+              <YAxis tick={{ fontSize: 11 }} />
+              <Tooltip />
+              <Legend />
+              <Bar dataKey="botResolved" fill="#8b5cf6" radius={[3, 3, 0, 0]} name="Bot Resolved" />
+              <Bar dataKey="agentResolved" fill="#10b981" radius={[3, 3, 0, 0]} name="Agent Resolved" />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </div>
+
+      {/* Original Volume and Channel Charts */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="card">
           <h2 className="font-semibold text-gray-900 mb-4">Volume Over Time</h2>

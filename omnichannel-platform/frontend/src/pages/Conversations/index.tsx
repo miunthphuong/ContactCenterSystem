@@ -327,6 +327,27 @@ export default function Conversations() {
             onChange={setSearchQuery}
             className="mb-3"
           />
+          
+          {/* Bot vs Agent Statistics */}
+          <div className="grid grid-cols-3 gap-2 mb-3 text-center bg-gradient-to-r from-purple-50 to-blue-50 p-2 rounded-lg">
+            <div>
+              <p className="text-xs font-semibold text-gray-600">Total</p>
+              <p className="text-lg font-bold text-gray-900">{filtered.length}</p>
+            </div>
+            <div className="border-l border-r border-gray-200">
+              <p className="text-xs font-semibold flex items-center justify-center gap-1 text-purple-700">
+                <Bot className="w-3 h-3" /> Bot
+              </p>
+              <p className="text-lg font-bold text-purple-700">{filtered.filter(c => c.hasBotMessage && !c.hasAgentMessage).length}</p>
+            </div>
+            <div>
+              <p className="text-xs font-semibold flex items-center justify-center gap-1 text-blue-700">
+                <User className="w-3 h-3" /> Agent
+              </p>
+              <p className="text-lg font-bold text-blue-700">{filtered.filter(c => c.hasAgentMessage || c.assignedAgent).length}</p>
+            </div>
+          </div>
+
           {/* Status Filter Tabs */}
           <div className="flex gap-1 overflow-x-auto pb-1">
             {STATUS_FILTERS.map((f) => (
