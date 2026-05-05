@@ -25,18 +25,28 @@ import {
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
 
-const TABS = [
-  { id: 'general', label: 'General', icon: <SettingsIcon className="w-4 h-4" /> },
-  { id: 'team', label: 'Team', icon: <Users className="w-4 h-4" /> },
-  { id: 'channels', label: 'Channels', icon: <Globe className="w-4 h-4" /> },
-  { id: 'chatbot', label: 'AI Chatbot', icon: <Bot className="w-4 h-4" /> },
-  { id: 'notifications', label: 'Notifications', icon: <Bell className="w-4 h-4" /> },
-  { id: 'security', label: 'Security', icon: <Shield className="w-4 h-4" /> },
-  { id: 'business', label: 'Business Hours', icon: <Clock className="w-4 h-4" /> },
-  { id: 'sla', label: 'SLA', icon: <Zap className="w-4 h-4" /> },
+const TAB_GROUPS = [
+  {
+    group: 'System',
+    tabs: [
+      { id: 'general', label: 'General', icon: <SettingsIcon className="w-4 h-4" /> },
+      { id: 'channels', label: 'Channels', icon: <Globe className="w-4 h-4" /> },
+      { id: 'chatbot', label: 'AI Chatbot', icon: <Bot className="w-4 h-4" /> },
+      { id: 'notifications', label: 'Notifications', icon: <Bell className="w-4 h-4" /> },
+      { id: 'security', label: 'Security', icon: <Shield className="w-4 h-4" /> },
+    ],
+  },
+  {
+    group: 'Business',
+    tabs: [
+      { id: 'team', label: 'Team', icon: <Users className="w-4 h-4" /> },
+      { id: 'business', label: 'Business Hours', icon: <Clock className="w-4 h-4" /> },
+      { id: 'sla', label: 'SLA', icon: <Zap className="w-4 h-4" /> },
+    ],
+  },
 ] as const;
 
-type TabId = typeof TABS[number]['id'];
+type TabId = typeof TAB_GROUPS[number]['tabs'][number]['id'];
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -54,21 +64,30 @@ export default function Settings() {
       <div className="flex gap-6">
         {/* Left Nav */}
         <div className="w-52 flex-shrink-0">
-          <nav className="space-y-0.5">
-            {TABS.map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  'w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors text-left',
-                  activeTab === tab.id
-                    ? 'bg-blue-50 text-blue-700'
-                    : 'text-gray-600 hover:bg-gray-100'
-                )}
-              >
-                {tab.icon}
-                {tab.label}
-              </button>
+          <nav className="space-y-4">
+            {TAB_GROUPS.map((group) => (
+              <div key={group.group}>
+                <p className="px-3 mb-1 text-xs font-semibold uppercase tracking-wider text-gray-400">
+                  {group.group}
+                </p>
+                <div className="space-y-0.5">
+                  {group.tabs.map((tab) => (
+                    <button
+                      key={tab.id}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={cn(
+                        'w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors text-left',
+                        activeTab === tab.id
+                          ? 'bg-blue-50 text-blue-700'
+                          : 'text-gray-600 hover:bg-gray-100'
+                      )}
+                    >
+                      {tab.icon}
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             ))}
           </nav>
         </div>
