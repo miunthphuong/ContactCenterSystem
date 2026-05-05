@@ -68,7 +68,7 @@ export default function Tickets() {
   const [showCreate, setShowCreate] = useState(false);
   const [showAdvancedFilter, setShowAdvancedFilter] = useState(false);
   const [priorityFilter, setPriorityFilter] = useState('');
-  const [listSortField, setListSortField] = useState<'priority' | 'status' | 'createdAt' | ''>('');
+  const [listSortField, setListSortField] = useState<'customer' | 'assignedTo' | 'priority' | 'status' | 'createdAt' | ''>('');
   const [listSortDir, setListSortDir] = useState<'asc' | 'desc'>('asc');
 
   useEffect(() => {
@@ -103,7 +103,13 @@ export default function Tickets() {
     ? [...baseFiltered].sort((a, b) => {
         let aVal: number | string;
         let bVal: number | string;
-        if (listSortField === 'priority') {
+        if (listSortField === 'customer') {
+          aVal = (a.customer?.fullName || a.customerName || '').toLowerCase();
+          bVal = (b.customer?.fullName || b.customerName || '').toLowerCase();
+        } else if (listSortField === 'assignedTo') {
+          aVal = (a.assignedAgent?.fullName || a.agentName || '').toLowerCase();
+          bVal = (b.assignedAgent?.fullName || b.agentName || '').toLowerCase();
+        } else if (listSortField === 'priority') {
           aVal = PRIORITY_WEIGHT[a.priority] || 0;
           bVal = PRIORITY_WEIGHT[b.priority] || 0;
         } else if (listSortField === 'status') {
@@ -119,7 +125,7 @@ export default function Tickets() {
       })
     : baseFiltered;
 
-  const toggleListSort = (field: 'priority' | 'status' | 'createdAt') => {
+  const toggleListSort = (field: 'customer' | 'assignedTo' | 'priority' | 'status' | 'createdAt') => {
     if (listSortField === field) {
       setListSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
     } else {
@@ -128,7 +134,7 @@ export default function Tickets() {
     }
   };
 
-  function SortableHeader({ label, field }: { label: string; field: 'priority' | 'status' | 'createdAt' }) {
+  function SortableHeader({ label, field }: { label: string; field: 'customer' | 'assignedTo' | 'priority' | 'status' | 'createdAt' }) {
     const isActive = listSortField === field;
     return (
       <button
@@ -272,8 +278,8 @@ export default function Tickets() {
                   <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
                     Ticket
                   </th>
-                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
-                    Customer
+                  <th className="text-left px-4 py-3">
+                    <SortableHeader label="Customer" field="customer" />
                   </th>
                   <th className="text-left px-4 py-3">
                     <SortableHeader label="Priority" field="priority" />
@@ -281,8 +287,8 @@ export default function Tickets() {
                   <th className="text-left px-4 py-3">
                     <SortableHeader label="Status" field="status" />
                   </th>
-                  <th className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3">
-                    Assigned To
+                  <th className="text-left px-4 py-3">
+                    <SortableHeader label="Assigned To" field="assignedTo" />
                   </th>
                   <th className="text-left px-4 py-3">
                     <SortableHeader label="Created" field="createdAt" />
