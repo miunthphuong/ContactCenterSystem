@@ -23,12 +23,16 @@ public interface CustomerRepository extends JpaRepository<Customer, UUID> {
 
     Optional<Customer> findByEmailAndDeletedFalse(String email);
 
-    Page<Customer> findByFullNameContainingIgnoreCaseAndDeletedFalse(String name, Pageable pageable);
+    @Query(value = "SELECT c.* FROM customer c WHERE c.deleted = false AND " +
+            "unaccent(lower(c.full_name)) LIKE unaccent(lower(CONCAT('%', :name, '%')))", 
+            nativeQuery = true)
+    Page<Customer> findByFullNameContainingIgnoreCaseAndDeletedFalse(@Param("name") String name, Pageable pageable);
 
-    @Query("SELECT c FROM Customer c WHERE c.deleted = false AND (" +
-            "LOWER(c.fullName) LIKE LOWER(CONCAT('%', :q, '%')) OR " +
+    @Query(value = "SELECT c.* FROM customer c WHERE c.deleted = false AND (" +
+            "unaccent(lower(c.full_name)) LIKE unaccent(lower(CONCAT('%', :q, '%'))) OR " +
             "c.phone LIKE CONCAT('%', :q, '%') OR " +
-            "LOWER(c.email) LIKE LOWER(CONCAT('%', :q, '%')))")
+            "unaccent(lower(c.email)) LIKE unaccent(lower(CONCAT('%', :q, '%'))))", 
+            nativeQuery = true)
     Page<Customer> searchByQuery(@Param("q") String q, Pageable pageable);
 
     List<Customer> findByStageAndDeletedFalse(CustomerStage stage);

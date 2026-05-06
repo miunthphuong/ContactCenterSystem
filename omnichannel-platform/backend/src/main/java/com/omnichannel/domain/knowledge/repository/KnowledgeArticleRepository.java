@@ -32,10 +32,11 @@ public interface KnowledgeArticleRepository extends JpaRepository<KnowledgeArtic
 
     Optional<KnowledgeArticle> findBySlugAndDeletedFalse(String slug);
 
-    @Query("SELECT a FROM KnowledgeArticle a WHERE a.deleted = false AND (" +
-            "LOWER(a.title) LIKE LOWER(CONCAT('%', :q, '%')) OR " +
-            "LOWER(a.content) LIKE LOWER(CONCAT('%', :q, '%')) OR " +
-            "LOWER(a.summary) LIKE LOWER(CONCAT('%', :q, '%')))")
+    @Query(value = "SELECT a.* FROM knowledge_article a WHERE a.deleted = false AND (" +
+            "unaccent(lower(a.title)) LIKE unaccent(lower(CONCAT('%', :q, '%'))) OR " +
+            "unaccent(lower(a.content)) LIKE unaccent(lower(CONCAT('%', :q, '%'))) OR " +
+            "unaccent(lower(a.summary)) LIKE unaccent(lower(CONCAT('%', :q, '%'))))",
+            nativeQuery = true)
     Page<KnowledgeArticle> searchByQuery(@Param("q") String q, Pageable pageable);
 
     List<KnowledgeArticle> findByStatusAndDeletedFalseOrderByViewCountDesc(ArticleStatus status, Pageable pageable);

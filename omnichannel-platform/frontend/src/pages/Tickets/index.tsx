@@ -14,6 +14,7 @@ import Pagination from '../../components/common/Pagination';
 import Modal from '../../components/common/Modal';
 import { formatRelativeTime, truncate } from '../../utils/format';
 import { cn } from '../../utils/cn';
+import { matchesIgnoringDiacritics } from '../../utils/stringNormalization';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
 import { customerApi, conversationApi } from '../../services/api';
@@ -164,12 +165,11 @@ export default function Tickets() {
     const matchesPriority = !priorityFilter || t.priority === priorityFilter;
 
     if (!searchQuery) return true;
-    const q = searchQuery.toLowerCase();
     const matchesSearch = (
-      t.title?.toLowerCase().includes(q) ||
-      t.ticketNumber?.toLowerCase().includes(q) ||
-      t.customer?.fullName?.toLowerCase().includes(q) ||
-      t.customerName?.toLowerCase().includes(q)
+      matchesIgnoringDiacritics(t.title, searchQuery) ||
+      matchesIgnoringDiacritics(t.ticketNumber, searchQuery) ||
+      matchesIgnoringDiacritics(t.customer?.fullName, searchQuery) ||
+      matchesIgnoringDiacritics(t.customerName, searchQuery)
     );
 
     return matchesStatus && matchesPriority && matchesSearch;
@@ -182,12 +182,10 @@ export default function Tickets() {
   })).filter((t) => {
     if (statusFilter2 && t.status !== statusFilter2) return false;
     if (customerFilter) {
-      const name = (t.customer?.fullName || t.customerName || '').toLowerCase();
-      if (!name.includes(customerFilter.toLowerCase())) return false;
+      if (!matchesIgnoringDiacritics(t.customer?.fullName || t.customerName, customerFilter)) return false;
     }
     if (assignedToFilter) {
-      const assignedName = (t.assignedAgent?.fullName || t.agentName || '').toLowerCase();
-      if (!assignedName.includes(assignedToFilter.toLowerCase())) return false;
+      if (!matchesIgnoringDiacritics(t.assignedAgent?.fullName || t.agentName, assignedToFilter)) return false;
     }
     if (dateFrom || dateTo) {
       const created = t.createdAt ? new Date(t.createdAt) : null;
