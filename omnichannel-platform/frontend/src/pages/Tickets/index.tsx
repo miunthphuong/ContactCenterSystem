@@ -16,7 +16,7 @@ import { formatRelativeTime, truncate } from '../../utils/format';
 import { cn } from '../../utils/cn';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
-import { customerApi, authApi, conversationApi } from '../../services/api';
+import { customerApi, conversationApi } from '../../services/api';
 import { getTicketDefaultPageSize, getTicketPageSizeOptions } from '../../utils/adminSettings';
 
 const STATUS_FILTERS: { label: string; value: string; icon?: React.ReactNode }[] = [
@@ -77,7 +77,6 @@ export default function Tickets() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [datePreset, setDatePreset] = useState<'today' | 'week' | 'month' | ''>('');
-  const [agents, setAgents] = useState<Array<{ id: string; fullName: string }>>([]);
   const [listSortField, setListSortField] = useState<'customer' | 'assignedTo' | 'priority' | 'status' | 'createdAt' | ''>('');
   const [listSortDir, setListSortDir] = useState<'asc' | 'desc'>('asc');
   const [conversationSubjects, setConversationSubjects] = useState<Record<string, string>>({});
@@ -128,13 +127,6 @@ export default function Tickets() {
     setPageSize(size);
     setPage(0);
   };
-
-  useEffect(() => {
-    if (!showAdvancedFilter || agents.length > 0) return;
-    authApi.getUsers(0, 100)
-      .then((res) => setAgents(res.data?.data?.content || []))
-      .catch(() => {});
-  }, [showAdvancedFilter]);
 
   const applyDatePreset = (preset: 'today' | 'week' | 'month' | '') => {
     setDatePreset(preset);
@@ -194,8 +186,8 @@ export default function Tickets() {
       if (!name.includes(customerFilter.toLowerCase())) return false;
     }
     if (assignedToFilter) {
-      const agentId = t.assignedAgent?.id || t.assignedAgentId || '';
-      if (agentId !== assignedToFilter) return false;
+      const assignedName = (t.assignedAgent?.fullName || t.agentName || '').toLowerCase();
+      if (!assignedName.includes(assignedToFilter.toLowerCase())) return false;
     }
     if (dateFrom || dateTo) {
       const created = t.createdAt ? new Date(t.createdAt) : null;
@@ -360,16 +352,13 @@ export default function Tickets() {
             </div>
             <div>
               <label className="text-xs font-medium text-gray-500 block mb-1">Assigned To</label>
-              <select
+              <input
+                type="text"
                 value={assignedToFilter}
                 onChange={(e) => { setAssignedToFilter(e.target.value); setPage(0); }}
+                placeholder="Search by name..."
                 className="input-field w-full"
-              >
-                <option value="">All agents</option>
-                {agents.map((agent) => (
-                  <option key={agent.id} value={agent.id}>{agent.fullName}</option>
-                ))}
-              </select>
+              />
             </div>
           </div>
 
