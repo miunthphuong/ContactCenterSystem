@@ -1,5 +1,7 @@
 package com.omnichannel.domain.conversation.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.omnichannel.domain.chatbot.service.ChatbotService;
 import com.omnichannel.domain.conversation.dto.WhatsAppWebhookRequest;
 import com.omnichannel.domain.conversation.dto.MessageDto;
@@ -36,14 +38,41 @@ public class WhatsAppMessengerService {
     private final SimpMessagingTemplate messagingTemplate;
     private final RestTemplate restTemplate;
     private final ChatbotService chatbotService;
+    private final ObjectMapper objectMapper;
 
-    @Value("${facebook.verify-token:omnichannel-verify-token}")
+    @Value("${whatsapp.verify-token:omnichannel-whatsapp-token}")
     private String verifyToken;
 
     private static final String WA_SEND_URL = "https://graph.facebook.com/v19.0/%s/messages";
 
     public boolean verifyToken(String token) {
-        return verifyToken.equals(token);
+        if (token == null || token.isBlank()) {
+            return false;
+        }
+
+        if (verifyToken.equals(token)) {
+            return true;
+        }
+
+        return channelRepository.findByType(ChannelType.WHATSAPP).stream()
+                .filter(ch -> ch.isActive() && !ch.isDeleted())
+                .map(Channel::getConfig)
+                .map(this::extractVerifyToken)
+                .anyMatch(token::equals);
+    }
+
+    private String extractVerifyToken(String rawConfig) {
+        if (rawConfig == null || rawConfig.isBlank()) {
+            return null;
+        }
+        try {
+            JsonNode root = objectMapper.readTree(rawConfig);
+            String token = root.path("verifyToken").asText(null);
+            return (token == null || token.isBlank()) ? null : token;
+        } catch (Exception e) {
+            log.debug("Invalid channel config JSON for WhatsApp token parsing: {}", e.getMessage());
+            return null;
+        }
     }
 
     @Transactional
@@ -64,7 +93,9 @@ public class WhatsAppMessengerService {
                 if (phoneNumberId == null) continue;
 
                 // Find the channel by phone number ID (stored in pageId field)
-                Channel channel = channelRepository.findByPageIdAndActiveTrue(phoneNumberId).orElse(null);
+                Channel channel = channelRepository.findByPageIdAndActiveTrue(phoneNumberId)
+                        .orElseGet(() -> channelRepository.findByTypeAndActiveTrue(ChannelType.WHATSAPP)
+                                .orElse(null));
                 if (channel == null) {
                     log.warn("No active WhatsApp channel found for phoneNumberId={}", phoneNumberId);
                     continue;

@@ -416,11 +416,15 @@ interface ChannelRecord {
   pageId?: string;
   webhookUrl?: string;
   active: boolean;
+  config?: string;
 }
 
 // Shared sub-component: webhook info box with copy button
-function WebhookInfoBox({ url, color = 'blue', envVar }: {
-  url: string; color?: 'blue' | 'green' | 'teal'; envVar: string;
+function WebhookInfoBox({ url, color = 'blue', envVar, verifyToken }: {
+  url: string;
+  color?: 'blue' | 'green' | 'teal';
+  envVar?: string;
+  verifyToken?: string;
 }) {
   const [copied, setCopied] = useState(false);
   const handleCopy = () => {
@@ -433,6 +437,7 @@ function WebhookInfoBox({ url, color = 'blue', envVar }: {
     : color === 'teal'
     ? { bg: 'bg-teal-50 border-teal-100', text: 'text-teal-700', code: 'text-teal-900 border-teal-200', btn: 'bg-teal-600 hover:bg-teal-700', sub: 'text-teal-600' }
     : { bg: 'bg-blue-50 border-blue-100', text: 'text-blue-700', code: 'text-blue-900 border-blue-200', btn: 'bg-blue-600 hover:bg-blue-700', sub: 'text-blue-600' };
+  const isLocalWebhookUrl = /localhost|127\.0\.0\.1|::1/.test(url);
   return (
     <div className={`mb-4 p-3 ${cls.bg} border rounded-xl`}>
       <p className={`text-xs font-medium ${cls.text} mb-1`}>Webhook URL (paste into Developer Portal)</p>
@@ -444,9 +449,22 @@ function WebhookInfoBox({ url, color = 'blue', envVar }: {
         </button>
       </div>
       <p className={`text-xs ${cls.sub} mt-1.5`}>
-        Verify Token: <span className="font-mono font-medium">omnichannel-verify-token</span>
-        {' '}(env: <span className="font-mono">{envVar}</span>)
+        Verify Token:{' '}
+        <span className="font-mono font-medium">{verifyToken ?? 'omnichannel-verify-token'}</span>
+        {' '}
+        {envVar ? (
+          <>
+            (env: <span className="font-mono">{envVar}</span>)
+          </>
+        ) : (
+          '(configured in Settings)'
+        )}
       </p>
+      {isLocalWebhookUrl && (
+        <div className="mt-2 rounded-lg border border-red-200 bg-red-50 p-2 text-xs text-red-700">
+          URL này đang là local nên Meta không gọi được webhook thực tế. Hãy dùng URL public HTTPS (ngrok/cloudflared) rồi cập nhật lại.
+        </div>
+      )}
     </div>
   );
 }
@@ -495,9 +513,12 @@ function ChannelSettings() {
   const [showWaModal, setShowWaModal] = useState(false);
   const [editChannel, setEditChannel] = useState<ChannelRecord | null>(null);
   const [showEditToken, setShowEditToken] = useState(false);
+  const [testingWaWebhook, setTestingWaWebhook] = useState(false);
 
   const fbForm = useForm<{ name: string; pageId: string; accessToken: string }>();
-  const waForm = useForm<{ name: string; phoneNumberId: string; accessToken: string }>();
+  const waForm = useForm<{ name: string; phoneNumberId: string; accessToken: string; verifyToken: string }>({
+    defaultValues: { verifyToken: 'omnichannel-whatsapp-token' },
+  });
 const [showZaloModal, setShowZaloModal] = useState(false);
 const zaloForm = useForm<{ name: string; appId: string; accessToken: string }>();
 const zaloChannels = channels.filter((c) => c.type === 'ZALO');
@@ -506,7 +527,11 @@ const zaloChannels = channels.filter((c) => c.type === 'ZALO');
 const [showIgModal, setShowIgModal] = useState(false);
 const igForm = useForm<{ name: string; pageId: string; accessToken: string }>();
 const igChannels = channels.filter((c) => c.type === 'INSTAGRAM');
-const igWebhookUrl = `${window.location.origin}/api/v1/webhook/instagram`;
+const isLocalHost = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
+const webhookBase = isLocalHost
+  ? 'http://localhost:8081/api/v1/webhook'
+  : `${window.location.origin}/api/v1/webhook`;
+const igWebhookUrl = `${webhookBase}/instagram`;
 
 const onCreateInstagram = async (data: { name: string; pageId: string; accessToken: string }) => {
   try {
@@ -524,8 +549,8 @@ const onCreateInstagram = async (data: { name: string; pageId: string; accessTok
 };
   const editForm = useForm<{ name: string; accessToken: string }>();
 
-  const fbWebhookUrl = `${window.location.origin}/api/v1/webhook/facebook`;
-  const waWebhookUrl = `${window.location.origin}/api/v1/webhook/whatsapp`;
+  const fbWebhookUrl = `${webhookBase}/facebook`;
+  const waWebhookUrl = `${webhookBase}/whatsapp`;
 
   useEffect(() => {
     channelApi.getAll()
@@ -581,16 +606,18 @@ const handleDelete = async (id: string) => {
     }
   };
 
-  const onCreateWhatsApp = async (data: { name: string; phoneNumberId: string; accessToken: string }) => {
+  const onCreateWhatsApp = async (data: { name: string; phoneNumberId: string; accessToken: string; verifyToken: string }) => {
     try {
       const r = await channelApi.create({
         name: data.name, type: 'WHATSAPP',
         pageId: data.phoneNumberId,   // phoneNumberId stored in pageId field
-        accessToken: data.accessToken, webhookUrl: waWebhookUrl,
+        accessToken: data.accessToken,
+        webhookUrl: waWebhookUrl,
+        config: JSON.stringify({ verifyToken: data.verifyToken.trim() }),
       });
       setChannels((prev) => [...prev, r.data?.data]);
       toast.success('WhatsApp connected!');
-      waForm.reset();
+      waForm.reset({ verifyToken: 'omnichannel-whatsapp-token' });
       setShowWaModal(false);
     } catch {
       toast.error('Failed to connect WhatsApp channel');
@@ -621,6 +648,44 @@ const handleDelete = async (id: string) => {
   const fbChannels = channels.filter((c) => c.type === 'FACEBOOK_MESSENGER');
   const waChannels = channels.filter((c) => c.type === 'WHATSAPP');
   const otherChannels = channels.filter((c) => c.type !== 'FACEBOOK_MESSENGER' && c.type !== 'WHATSAPP');
+
+  const waVerifyToken = (() => {
+    const activeWa = waChannels.find((c) => c.active) ?? waChannels[0];
+    if (!activeWa?.config) return 'omnichannel-whatsapp-token';
+    try {
+      const parsed = JSON.parse(activeWa.config);
+      if (typeof parsed?.verifyToken === 'string' && parsed.verifyToken.trim().length > 0) {
+        return parsed.verifyToken.trim();
+      }
+    } catch {
+      // ignore invalid JSON config
+    }
+    return 'omnichannel-whatsapp-token';
+  })();
+
+  const testWhatsAppWebhook = async () => {
+    setTestingWaWebhook(true);
+    try {
+      const challenge = `local-check-${Date.now()}`;
+      const params = new URLSearchParams({
+        'hub.mode': 'subscribe',
+        'hub.verify_token': waVerifyToken,
+        'hub.challenge': challenge,
+      });
+      const res = await fetch(`/api/v1/webhook/whatsapp?${params.toString()}`);
+      const text = await res.text();
+
+      if (!res.ok || text.trim() !== challenge) {
+        toast.error('Webhook test failed: verify token mismatch or endpoint unreachable');
+        return;
+      }
+      toast.success('Webhook endpoint OK (backend verify passed)');
+    } catch {
+      toast.error('Webhook test failed: cannot reach backend endpoint');
+    } finally {
+      setTestingWaWebhook(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -718,7 +783,7 @@ const handleDelete = async (id: string) => {
 {/* ── Zalo OA ── */}
 <SettingsSection title="Zalo OA" description="Nhận và trả lời tin nhắn từ Zalo Official Account của bạn">
   <WebhookInfoBox
-    url={`${window.location.origin}/api/v1/webhook/zalo`}
+    url={`${webhookBase}/zalo`}
     color="teal"
     envVar="ZALO_VERIFY_TOKEN"
   />
@@ -742,8 +807,15 @@ const handleDelete = async (id: string) => {
 </SettingsSection>
 
       <SettingsSection title="WhatsApp Business" description="Nhận và trả lời tin nhắn từ số WhatsApp Business của bạn">
-        <WebhookInfoBox url={waWebhookUrl} color="green" envVar="FACEBOOK_VERIFY_TOKEN" />
-        <div className="flex justify-end mb-3">
+        <WebhookInfoBox url={waWebhookUrl} color="green" verifyToken={waVerifyToken} />
+        <div className="flex justify-end gap-2 mb-3">
+          <button
+            onClick={testWhatsAppWebhook}
+            disabled={testingWaWebhook}
+            className="btn-secondary text-sm"
+          >
+            {testingWaWebhook ? 'Đang test...' : 'Test Webhook'}
+          </button>
           <button onClick={() => setShowWaModal(true)} className="btn-primary flex items-center gap-2 text-sm">
             <Plus className="w-4 h-4" /> Kết nối WhatsApp
           </button>
@@ -907,10 +979,10 @@ const handleDelete = async (id: string) => {
   </form>
 </Modal>
 
-      <Modal open={showWaModal} onClose={() => { setShowWaModal(false); waForm.reset(); }} title="Kết nối WhatsApp Business"
+      <Modal open={showWaModal} onClose={() => { setShowWaModal(false); waForm.reset({ verifyToken: 'omnichannel-whatsapp-token' }); }} title="Kết nối WhatsApp Business"
         footer={
           <>
-            <button onClick={() => { setShowWaModal(false); waForm.reset(); }} className="btn-secondary">Huỷ</button>
+            <button onClick={() => { setShowWaModal(false); waForm.reset({ verifyToken: 'omnichannel-whatsapp-token' }); }} className="btn-secondary">Huỷ</button>
             <button form="wa-form" type="submit" disabled={waForm.formState.isSubmitting} className="btn-primary">
               {waForm.formState.isSubmitting ? 'Đang kết nối...' : 'Kết nối'}
             </button>
@@ -937,6 +1009,15 @@ const handleDelete = async (id: string) => {
                 Meta Graph API Explorer <ExternalLink className="w-3 h-3" />
               </a>
             </p>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Verify Token *</label>
+            <input
+              {...waForm.register('verifyToken', { required: true })}
+              placeholder="VD: omnichannel-whatsapp-token"
+              className="input-field"
+            />
+            <p className="text-xs text-gray-400 mt-1">Nhập đúng token này vào Meta Webhook Verify Token.</p>
           </div>
           <div className="p-3 bg-amber-50 border border-amber-100 rounded-xl text-xs text-amber-700">
             <strong>Các bước cấu hình:</strong>

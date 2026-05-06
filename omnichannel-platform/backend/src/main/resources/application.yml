@@ -129,6 +129,14 @@ zalo:
   app-id: ${ZALO_APP_ID:}
   access-token: ${ZALO_ACCESS_TOKEN:}
 
+whatsapp:
+  verify-token: ${WHATSAPP_VERIFY_TOKEN:omnichannel-whatsapp-token}
+  auto-provision: ${WHATSAPP_AUTO_PROVISION:true}
+  channel-name: ${WHATSAPP_CHANNEL_NAME:WhatsApp Business Cloud}
+  phone-number-id: ${WHATSAPP_PHONE_NUMBER_ID:}
+  access-token: ${WHATSAPP_ACCESS_TOKEN:}
+  webhook-url: ${WHATSAPP_WEBHOOK_URL:}
+
 chatbot:
   api-key: ${ANTHROPIC_API_KEY:}
 

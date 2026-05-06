@@ -85,6 +85,12 @@ services:
       MINIO_ACCESS_KEY: minioadmin
       MINIO_SECRET_KEY: minioadmin123
       MINIO_BUCKET: conversation-attachments
+      WHATSAPP_VERIFY_TOKEN: omnichannel-whatsapp-token
+      WHATSAPP_AUTO_PROVISION: "true"
+      WHATSAPP_CHANNEL_NAME: WhatsApp Business Cloud
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-}
+      WHATSAPP_WEBHOOK_URL: ${WHATSAPP_WEBHOOK_URL:-}
     depends_on:
       - postgres
       - redis
