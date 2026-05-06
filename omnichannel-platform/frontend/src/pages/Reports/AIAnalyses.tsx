@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Brain, Trash2, Eye, ChevronRight, BarChart3, MessageSquare, Ticket, Users, Star } from 'lucide-react';
 import { AIAnalysis, AIAnalysisTab } from '../../types';
@@ -29,6 +29,8 @@ const SCORE_COLOR: Record<string, string> = {
   Average: 'text-yellow-600 bg-yellow-50 border-yellow-200',
   'Needs Attention': 'text-red-600 bg-red-50 border-red-200',
 };
+
+const ANALYSES_PAGE_SIZE = 12;
 
 function ScoreRing({ score, label }: { score: number; label: string }) {
   const r = 28;
@@ -63,6 +65,9 @@ export default function AIAnalyses() {
   const navigate = useNavigate();
   const [analyses, setAnalyses] = useState<AIAnalysis[]>([]);
   const [filterTab, setFilterTab] = useState<AIAnalysisTab | ''>('');
+  const [analysisPage, setAnalysisPage] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   const load = () => setAnalyses(loadAllAnalyses());
 
@@ -75,9 +80,49 @@ export default function AIAnalyses() {
     toast.success('Đã xóa phân tích');
   };
 
-  const displayed = filterTab ? analyses.filter(a => a.tab === filterTab) : analyses;
+  const displayed = useMemo(
+    () => (filterTab ? analyses.filter((a) => a.tab === filterTab) : analyses),
+    [analyses, filterTab]
+  );
+
+  const visibleCount = (analysisPage + 1) * ANALYSES_PAGE_SIZE;
+  const visibleAnalyses = displayed.slice(0, visibleCount);
+  const hasMore = visibleAnalyses.length < displayed.length;
 
   const tabs: (AIAnalysisTab | '')[] = ['', 'Overview', 'Conversations', 'Tickets', 'Agents', 'CSAT'];
+
+  useEffect(() => {
+    setAnalysisPage(0);
+  }, [filterTab]);
+
+  useEffect(() => {
+    if (!hasMore || loadingMore) {
+      return;
+    }
+
+    const sentinel = loadMoreRef.current;
+    if (!sentinel) {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0]?.isIntersecting || loadingMore || !hasMore) {
+          return;
+        }
+
+        setLoadingMore(true);
+        setTimeout(() => {
+          setAnalysisPage((prev) => prev + 1);
+          setLoadingMore(false);
+        }, 120);
+      },
+      { root: null, rootMargin: '160px 0px', threshold: 0.1 }
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMore, loadingMore]);
 
   return (
     <div className="p-6 space-y-5">
@@ -128,69 +173,79 @@ export default function AIAnalyses() {
           className="py-20"
         />
       ) : (
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-          {displayed.map((analysis) => (
-            <div
-              key={analysis.id}
-              onClick={() => navigate(`/reports/analyses/${analysis.id}`)}
-              className="card hover:shadow-md cursor-pointer transition-all border border-gray-100 hover:border-purple-200"
-            >
-              <div className="flex items-start gap-4">
-                <ScoreRing score={analysis.overallScore} label={analysis.scoreLabel} />
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            {visibleAnalyses.map((analysis) => (
+              <div
+                key={analysis.id}
+                onClick={() => navigate(`/reports/analyses/${analysis.id}`)}
+                className="card hover:shadow-md cursor-pointer transition-all border border-gray-100 hover:border-purple-200"
+              >
+                <div className="flex items-start gap-4">
+                  <ScoreRing score={analysis.overallScore} label={analysis.scoreLabel} />
 
-                <div className="flex-1 min-w-0">
-                  {/* Badges */}
-                  <div className="flex items-center gap-2 mb-1.5 flex-wrap">
-                    <span className={cn('inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium', TAB_COLORS[analysis.tab])}>
-                      {TAB_ICONS[analysis.tab]}
-                      {analysis.tab}
-                    </span>
-                    <span className={cn('px-2 py-0.5 rounded-full text-xs font-semibold border', SCORE_COLOR[analysis.scoreLabel])}>
-                      {analysis.scoreLabel}
-                    </span>
-                    <span className="text-xs text-gray-400">{analysis.dateRangeLabel}</span>
-                  </div>
+                  <div className="flex-1 min-w-0">
+                    {/* Badges */}
+                    <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                      <span className={cn('inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium', TAB_COLORS[analysis.tab])}>
+                        {TAB_ICONS[analysis.tab]}
+                        {analysis.tab}
+                      </span>
+                      <span className={cn('px-2 py-0.5 rounded-full text-xs font-semibold border', SCORE_COLOR[analysis.scoreLabel])}>
+                        {analysis.scoreLabel}
+                      </span>
+                      <span className="text-xs text-gray-400">{analysis.dateRangeLabel}</span>
+                    </div>
 
-                  {/* Title */}
-                  <h3 className="font-semibold text-gray-900 text-sm leading-snug mb-1.5 line-clamp-1">
-                    {analysis.title}
-                  </h3>
+                    {/* Title */}
+                    <h3 className="font-semibold text-gray-900 text-sm leading-snug mb-1.5 line-clamp-1">
+                      {analysis.title}
+                    </h3>
 
-                  {/* Summary preview */}
-                  <p className="text-xs text-gray-500 line-clamp-2 leading-relaxed">
-                    {analysis.summary}
-                  </p>
+                    {/* Summary preview */}
+                    <p className="text-xs text-gray-500 line-clamp-2 leading-relaxed">
+                      {analysis.summary}
+                    </p>
 
-                  {/* Footer */}
-                  <div className="flex items-center justify-between mt-3">
-                    <span className="text-xs text-gray-400">
-                      {new Date(analysis.createdAt).toLocaleString('vi-VN', {
-                        year: 'numeric', month: '2-digit', day: '2-digit',
-                        hour: '2-digit', minute: '2-digit',
-                      })}
-                    </span>
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={(e) => { e.stopPropagation(); navigate(`/reports/analyses/${analysis.id}`); }}
-                        className="p-1.5 text-gray-400 hover:text-purple-600 hover:bg-purple-50 rounded-lg transition-colors"
-                        title="Xem chi tiết"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={(e) => handleDelete(analysis.id, e)}
-                        className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
-                        title="Xóa"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                      <ChevronRight className="w-4 h-4 text-gray-300" />
+                    {/* Footer */}
+                    <div className="flex items-center justify-between mt-3">
+                      <span className="text-xs text-gray-400">
+                        {new Date(analysis.createdAt).toLocaleString('vi-VN', {
+                          year: 'numeric', month: '2-digit', day: '2-digit',
+                          hour: '2-digit', minute: '2-digit',
+                        })}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          onClick={(e) => { e.stopPropagation(); navigate(`/reports/analyses/${analysis.id}`); }}
+                          className="p-1.5 text-gray-400 hover:text-purple-600 hover:bg-purple-50 rounded-lg transition-colors"
+                          title="Xem chi tiết"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={(e) => handleDelete(analysis.id, e)}
+                          className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                          title="Xóa"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                        <ChevronRight className="w-4 h-4 text-gray-300" />
+                      </div>
                     </div>
                   </div>
                 </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
+
+          <div ref={loadMoreRef} className="flex items-center justify-center py-2 min-h-8">
+            {loadingMore && <span className="text-xs text-gray-400">Đang tải thêm...</span>}
+          </div>
+
+          {!hasMore && visibleAnalyses.length > 0 && (
+            <p className="text-center text-xs text-gray-400">Đã hiển thị tất cả báo cáo</p>
+          )}
         </div>
       )}
     </div>

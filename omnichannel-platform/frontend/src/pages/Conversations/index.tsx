@@ -114,6 +114,11 @@ export default function Conversations() {
     );
   });
 
+  const botConversationsCount = filtered.filter((c) => !!c.hasBotMessage).length;
+  const agentConversationsCount = filtered.filter(
+    (c) => !!c.hasAgentMessage || !!c.assignedAgent
+  ).length;
+
   const hasActiveFilters = !!channelFilter || !!statusFilter || !!conversationTypeFilter || !!searchQuery.trim();
   const activeChannelLabel = CHANNEL_OPTIONS.find((opt) => opt.value === channelFilter)?.label;
   const activeStatusLabel = STATUS_FILTERS.find((opt) => opt.value === statusFilter)?.label;
@@ -338,13 +343,13 @@ export default function Conversations() {
               <p className="text-xs font-semibold flex items-center justify-center gap-1 text-purple-700">
                 <Bot className="w-3 h-3" /> Bot
               </p>
-              <p className="text-lg font-bold text-purple-700">{filtered.filter(c => c.hasBotMessage && !c.hasAgentMessage).length}</p>
+              <p className="text-lg font-bold text-purple-700">{botConversationsCount}</p>
             </div>
             <div>
               <p className="text-xs font-semibold flex items-center justify-center gap-1 text-blue-700">
                 <User className="w-3 h-3" /> Agent
               </p>
-              <p className="text-lg font-bold text-blue-700">{filtered.filter(c => c.hasAgentMessage || c.assignedAgent).length}</p>
+              <p className="text-lg font-bold text-blue-700">{agentConversationsCount}</p>
             </div>
           </div>
 
