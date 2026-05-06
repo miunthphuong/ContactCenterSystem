@@ -3,6 +3,7 @@ package com.omnichannel.domain.knowledge.controller;
 import com.omnichannel.domain.knowledge.dto.ArticleDto;
 import com.omnichannel.domain.knowledge.dto.CategoryDto;
 import com.omnichannel.domain.knowledge.dto.CreateArticleRequest;
+import com.omnichannel.domain.knowledge.entity.ArticleStatus;
 import com.omnichannel.domain.knowledge.service.KnowledgeService;
 import com.omnichannel.shared.dto.ApiResponse;
 import com.omnichannel.shared.dto.PageResponse;
@@ -27,8 +28,14 @@ public class KnowledgeController {
     // ---- Articles ----
 
     @GetMapping("/articles")
-    public ResponseEntity<ApiResponse<PageResponse<ArticleDto>>> getAllArticles(Pageable pageable) {
-        return ResponseEntity.ok(ApiResponse.ok(knowledgeService.getAllArticles(pageable)));
+    public ResponseEntity<ApiResponse<PageResponse<ArticleDto>>> getAllArticles(
+            @RequestParam(required = false) ArticleStatus status,
+            @RequestParam(required = false) UUID categoryId,
+            @RequestParam(defaultValue = "true") boolean includeDescendants,
+            Pageable pageable) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                knowledgeService.getAllArticles(pageable, status, categoryId, includeDescendants)
+        ));
     }
 
     @GetMapping("/articles/{id}")

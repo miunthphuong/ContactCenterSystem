@@ -24,6 +24,9 @@ public class KnowledgeCategory extends BaseEntity {
     @Column(columnDefinition = "text")
     private String description;
 
+    @Column(length = 16)
+    private String icon;
+
     private UUID parentId;
 
     @Column(nullable = false)

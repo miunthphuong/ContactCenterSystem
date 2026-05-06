@@ -22,7 +22,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Queue;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -36,6 +42,58 @@ public class KnowledgeService {
     private final UserRepository userRepository;
 
     // ---- Articles ----
+
+    @Transactional(readOnly = true)
+    public PageResponse<ArticleDto> getAllArticles(
+            Pageable pageable,
+            ArticleStatus status,
+            UUID categoryId,
+            boolean includeDescendants
+    ) {
+        Page<KnowledgeArticle> page;
+
+        if (categoryId != null) {
+            List<UUID> categoryIds = resolveCategoryIds(categoryId, includeDescendants);
+            if (status != null) {
+                page = articleRepository.findByCategoryIdInAndStatusAndDeletedFalse(categoryIds, status, pageable);
+            } else {
+                page = articleRepository.findByCategoryIdInAndDeletedFalse(categoryIds, pageable);
+            }
+        } else if (status != null) {
+            page = articleRepository.findByStatusAndDeletedFalse(status, pageable);
+        } else {
+            page = articleRepository.findAllByDeletedFalse(pageable);
+        }
+
+        Page<ArticleDto> dtoPage = page.map(this::mapArticleToDto);
+        return PageResponse.from(dtoPage);
+    }
+
+    private List<UUID> resolveCategoryIds(UUID categoryId, boolean includeDescendants) {
+        if (!includeDescendants) {
+            return List.of(categoryId);
+        }
+
+        List<KnowledgeCategory> categories = categoryRepository.findAllByDeletedFalseOrderBySortOrderAsc();
+        Set<UUID> categoryIds = new HashSet<>();
+        Queue<UUID> queue = new ArrayDeque<>();
+        queue.add(categoryId);
+
+        while (!queue.isEmpty()) {
+            UUID current = queue.poll();
+            if (!categoryIds.add(current)) {
+                continue;
+            }
+
+            for (KnowledgeCategory category : categories) {
+                if (current.equals(category.getParentId())) {
+                    queue.add(category.getId());
+                }
+            }
+        }
+
+        return categoryIds.stream().toList();
+    }
 
     @Transactional(readOnly = true)
     public PageResponse<ArticleDto> getAllArticles(Pageable pageable) {
@@ -151,8 +209,37 @@ public class KnowledgeService {
 
     @Transactional(readOnly = true)
     public List<CategoryDto> getAllCategories() {
-        return categoryRepository.findAllByDeletedFalseOrderBySortOrderAsc()
-                .stream().map(this::mapCategoryToDto).collect(Collectors.toList());
+        List<KnowledgeCategory> categories = categoryRepository.findAllByDeletedFalseOrderBySortOrderAsc();
+        Map<UUID, KnowledgeCategory> categoryById = categories.stream()
+                .collect(Collectors.toMap(KnowledgeCategory::getId, category -> category));
+
+        Map<UUID, Integer> directCounts = new HashMap<>();
+        articleRepository.findAllByDeletedFalse().forEach(article -> {
+            KnowledgeCategory category = article.getCategory();
+            if (category != null) {
+                directCounts.merge(category.getId(), 1, Integer::sum);
+            }
+        });
+
+        Map<UUID, Integer> totalCounts = new HashMap<>(directCounts);
+        for (KnowledgeCategory category : categories) {
+            int ownCount = directCounts.getOrDefault(category.getId(), 0);
+            if (ownCount == 0) {
+                continue;
+            }
+
+            UUID parentId = category.getParentId();
+            Set<UUID> visited = new HashSet<>();
+            while (parentId != null && visited.add(parentId)) {
+                totalCounts.merge(parentId, ownCount, Integer::sum);
+                KnowledgeCategory parent = categoryById.get(parentId);
+                parentId = parent != null ? parent.getParentId() : null;
+            }
+        }
+
+        return categories.stream()
+                .map(category -> mapCategoryToDto(category, totalCounts.getOrDefault(category.getId(), 0)))
+                .collect(Collectors.toList());
     }
 
     @Transactional
@@ -165,17 +252,52 @@ public class KnowledgeService {
                 .name(request.name())
                 .slug(slug)
                 .description(request.description())
+            .icon(request.icon())
                 .parentId(request.parentId())
                 .sortOrder(request.sortOrder())
                 .build();
 
-        return mapCategoryToDto(categoryRepository.save(category));
+        return mapCategoryToDto(categoryRepository.save(category), 0);
     }
 
     @Transactional
     public void deleteCategory(UUID id) {
         KnowledgeCategory category = categoryRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Category not found: " + id));
+
+        List<KnowledgeCategory> allCategories = categoryRepository.findAllByDeletedFalseOrderBySortOrderAsc();
+        Map<UUID, List<KnowledgeCategory>> childrenMap = new HashMap<>();
+        for (KnowledgeCategory item : allCategories) {
+            UUID parentId = item.getParentId();
+            if (parentId != null) {
+                childrenMap.computeIfAbsent(parentId, key -> new java.util.ArrayList<>()).add(item);
+            }
+        }
+
+        Set<UUID> subtreeIds = new HashSet<>();
+        Queue<UUID> queue = new ArrayDeque<>();
+        queue.add(id);
+        while (!queue.isEmpty()) {
+            UUID currentId = queue.poll();
+            if (!subtreeIds.add(currentId)) {
+                continue;
+            }
+            for (KnowledgeCategory child : childrenMap.getOrDefault(currentId, List.of())) {
+                queue.add(child.getId());
+            }
+        }
+
+        long articleCount = articleRepository.countByCategoryIdInAndDeletedFalse(subtreeIds.stream().toList());
+        if (articleCount > 0) {
+            throw new BusinessException("Cannot delete category that contains articles");
+        }
+
+        List<KnowledgeCategory> directChildren = categoryRepository.findByParentIdAndDeletedFalse(id);
+        for (KnowledgeCategory child : directChildren) {
+            child.setParentId(category.getParentId());
+        }
+        categoryRepository.saveAll(directChildren);
+
         category.setDeleted(true);
         categoryRepository.save(category);
     }
@@ -192,8 +314,8 @@ public class KnowledgeService {
         );
     }
 
-    private CategoryDto mapCategoryToDto(KnowledgeCategory c) {
-        return new CategoryDto(c.getId(), c.getName(), c.getSlug(), c.getDescription(),
-                c.getParentId(), c.getSortOrder(), c.getCreatedAt());
+    private CategoryDto mapCategoryToDto(KnowledgeCategory c, Integer articleCount) {
+        return new CategoryDto(c.getId(), c.getName(), c.getSlug(), c.getDescription(), c.getIcon(),
+                c.getParentId(), c.getSortOrder(), c.getCreatedAt(), articleCount);
     }
 }

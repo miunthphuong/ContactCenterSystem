@@ -18,9 +18,17 @@ public interface KnowledgeArticleRepository extends JpaRepository<KnowledgeArtic
 
     Page<KnowledgeArticle> findAllByDeletedFalse(Pageable pageable);
 
+    List<KnowledgeArticle> findAllByDeletedFalse();
+
     Page<KnowledgeArticle> findByStatusAndDeletedFalse(ArticleStatus status, Pageable pageable);
 
     Page<KnowledgeArticle> findByCategoryIdAndDeletedFalse(UUID categoryId, Pageable pageable);
+
+    Page<KnowledgeArticle> findByCategoryIdInAndDeletedFalse(List<UUID> categoryIds, Pageable pageable);
+
+    Page<KnowledgeArticle> findByCategoryIdInAndStatusAndDeletedFalse(List<UUID> categoryIds, ArticleStatus status, Pageable pageable);
+
+    long countByCategoryIdInAndDeletedFalse(List<UUID> categoryIds);
 
     Optional<KnowledgeArticle> findBySlugAndDeletedFalse(String slug);
 

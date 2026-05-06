@@ -8,7 +8,9 @@ public record CategoryDto(
         String name,
         String slug,
         String description,
+        String icon,
         UUID parentId,
         int sortOrder,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        Integer articleCount
 ) {}

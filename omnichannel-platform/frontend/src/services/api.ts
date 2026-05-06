@@ -225,6 +225,7 @@ export const knowledgeApi = {
   getCategories: () => api.get('/knowledge/categories'),
   createCategory: (data: Record<string, unknown>) =>
     api.post('/knowledge/categories', data),
+  deleteCategory: (id: string) => api.delete(`/knowledge/categories/${id}`),
 };
 
 export const surveyApi = {

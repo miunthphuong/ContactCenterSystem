@@ -1,0 +1,2 @@
+ALTER TABLE knowledge_categories
+ADD COLUMN IF NOT EXISTS icon VARCHAR(16);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen, Plus, ChevronRight, ChevronDown, Search,
   FileText, Eye, Edit2, Trash2, FolderOpen, Save, X,
@@ -21,6 +21,63 @@ const STATUS_VARIANTS: Record<string, 'success' | 'warning' | 'gray'> = {
   ARCHIVED: 'gray',
 };
 
+interface CategoryNode {
+  category: KnowledgeCategory;
+  children: CategoryNode[];
+}
+
+interface CategoryOption {
+  id: string;
+  label: string;
+}
+
+function buildCategoryTree(categories: KnowledgeCategory[]): CategoryNode[] {
+  const nodeMap = new Map<string, CategoryNode>();
+  const roots: CategoryNode[] = [];
+
+  categories.forEach((category) => {
+    nodeMap.set(category.id, { category, children: [] });
+  });
+
+  nodeMap.forEach((node) => {
+    const parentId = node.category.parentId;
+    const parentNode = parentId ? nodeMap.get(parentId) : null;
+
+    if (parentNode && parentId !== node.category.id) {
+      parentNode.children.push(node);
+      return;
+    }
+
+    roots.push(node);
+  });
+
+  const sortNodes = (nodes: CategoryNode[]) => {
+    nodes.sort((a, b) => a.category.name.localeCompare(b.category.name, 'vi'));
+    nodes.forEach((node) => sortNodes(node.children));
+  };
+
+  sortNodes(roots);
+  return roots;
+}
+
+function buildCategoryOptions(categories: KnowledgeCategory[]): CategoryOption[] {
+  const nodes = buildCategoryTree(categories);
+  const options: CategoryOption[] = [];
+
+  const walk = (items: CategoryNode[], parentPath: string[]) => {
+    items.forEach((item) => {
+      const fullPath = [...parentPath, item.category.name].join(' > ');
+      options.push({ id: item.category.id, label: fullPath });
+      if (item.children.length > 0) {
+        walk(item.children, [...parentPath, item.category.name]);
+      }
+    });
+  };
+
+  walk(nodes, []);
+  return options;
+}
+
 export default function Knowledge() {
   const [categories, setCategories] = useState<KnowledgeCategory[]>([]);
   const [articles, setArticles] = useState<KnowledgeArticle[]>([]);
@@ -35,6 +92,8 @@ export default function Knowledge() {
   const [pageSize, setPageSize] = useState(5);
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
+  const categoryTree = useMemo(() => buildCategoryTree(categories), [categories]);
+  const categoryOptions = useMemo(() => buildCategoryOptions(categories), [categories]);
 
   const load = async () => {
     setLoading(true);
@@ -123,6 +182,7 @@ export default function Knowledge() {
       toast.success('Article deleted');
       setSelectedArticle(null);
       loadArticles(selectedCategory?.id);
+      load();
     } catch {
       toast.error('Failed to delete article');
     }
@@ -138,6 +198,60 @@ export default function Knowledge() {
       }
     } catch {
       toast.error('Failed to publish article');
+    }
+  };
+
+  const handleArchive = async (id: string) => {
+    try {
+      await knowledgeApi.archiveArticle(id);
+      toast.success('Article archived');
+      loadArticles(selectedCategory?.id);
+      load();
+      if (selectedArticle?.id === id) {
+        setSelectedArticle((prev) => prev ? { ...prev, status: 'ARCHIVED' } : null);
+      }
+    } catch {
+      toast.error('Failed to archive article');
+    }
+  };
+
+  const handleEditArticle = async (id: string) => {
+    try {
+      const res = await knowledgeApi.getArticle(id);
+      const fullArticle = res.data.data;
+      if (fullArticle) {
+        setSelectedArticle(fullArticle);
+      }
+      setEditingArticle(true);
+    } catch {
+      toast.error('Failed to load article for editing');
+    }
+  };
+
+  const handleDeleteCategory = async (category: KnowledgeCategory) => {
+    const count = category.articleCount ?? 0;
+    if (count > 0) {
+      toast.error('Only empty categories can be deleted');
+      return;
+    }
+
+    if (!confirm(`Delete category \"${category.name}\"?`)) return;
+
+    try {
+      await knowledgeApi.deleteCategory(category.id);
+      toast.success('Category deleted');
+
+      const nextCategoryId = selectedCategory?.id === category.id ? undefined : selectedCategory?.id;
+
+      if (selectedCategory?.id === category.id) {
+        setSelectedCategory(null);
+        setPage(0);
+      }
+
+      await load();
+      await loadArticles(nextCategoryId, 0, pageSize);
+    } catch {
+      toast.error('Failed to delete category');
     }
   };
 
@@ -199,12 +313,14 @@ export default function Knowledge() {
                 <BookOpen className="w-4 h-4 flex-shrink-0" />
                 All Articles
               </button>
-              {categories.map((cat) => (
-                <CategoryItem
-                  key={cat.id}
-                  category={cat}
-                  selected={selectedCategory?.id === cat.id}
+              {categoryTree.map((node) => (
+                <CategoryTreeItem
+                  key={node.category.id}
+                  node={node}
+                  level={0}
+                  selectedId={selectedCategory?.id}
                   onClick={handleSelectCategory}
+                  onDelete={handleDeleteCategory}
                 />
               ))}
             </div>
@@ -272,15 +388,18 @@ export default function Knowledge() {
           ) : (
             <ArticleDetail
               article={selectedArticle}
+              categoryOptions={categoryOptions}
               editing={editingArticle}
-              onEdit={() => setEditingArticle(true)}
+              onEdit={() => handleEditArticle(selectedArticle.id)}
               onCancelEdit={() => setEditingArticle(false)}
               onDelete={() => handleDeleteArticle(selectedArticle.id)}
               onPublish={() => handlePublish(selectedArticle.id)}
+              onArchive={() => handleArchive(selectedArticle.id)}
               onSaved={(updated) => {
                 setSelectedArticle(updated);
                 setEditingArticle(false);
                 loadArticles(selectedCategory?.id);
+                load();
               }}
             />
           )}
@@ -289,65 +408,148 @@ export default function Knowledge() {
 
       <CreateCategoryModal
         open={showCreateCategory}
-        categories={categories}
+        categoryOptions={categoryOptions}
         onClose={() => setShowCreateCategory(false)}
         onCreated={() => { setShowCreateCategory(false); load(); }}
       />
 
       <CreateArticleModal
         open={showCreateArticle}
-        categories={categories}
+        categoryOptions={categoryOptions}
         defaultCategoryId={selectedCategory?.id}
         onClose={() => setShowCreateArticle(false)}
         onCreated={() => {
           setShowCreateArticle(false);
           loadArticles(selectedCategory?.id);
+          load();
         }}
       />
     </div>
   );
 }
 
-function CategoryItem({ category, selected, onClick }: {
-  category: KnowledgeCategory; selected: boolean; onClick: (cat: KnowledgeCategory) => void;
+function CategoryTreeItem({ node, level, selectedId, onClick, onDelete }: {
+  node: CategoryNode;
+  level: number;
+  selectedId?: string;
+  onClick: (cat: KnowledgeCategory) => void;
+  onDelete: (cat: KnowledgeCategory) => void;
 }) {
+  const [expanded, setExpanded] = useState(true);
+  const hasChildren = node.children.length > 0;
+
   return (
-    <button
-      onClick={() => onClick(category)}
-      className={cn(
-        'w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-sm transition-colors text-left',
-        selected ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-600 hover:bg-gray-50'
+    <div>
+      <div
+        style={{ paddingLeft: `${10 + level * 14}px` }}
+        className={cn(
+          'w-full flex items-center gap-2 pr-2.5 py-2 rounded-lg text-sm transition-colors',
+          selectedId === node.category.id ? 'bg-blue-50 text-blue-700 font-medium' : 'text-gray-600 hover:bg-gray-50'
+        )}
+      >
+        <button
+          type="button"
+          onClick={() => onClick(node.category)}
+          className="flex items-center gap-2 min-w-0 flex-1 text-left"
+        >
+          {hasChildren ? (
+            <span
+              role="button"
+              aria-label={expanded ? 'Collapse category' : 'Expand category'}
+              onClick={(event) => {
+                event.stopPropagation();
+                setExpanded((prev) => !prev);
+              }}
+              className="flex items-center justify-center w-4 h-4 rounded hover:bg-gray-100"
+            >
+              {expanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+            </span>
+          ) : (
+            <span className="w-4 h-4" />
+          )}
+          <span className="w-4 h-4 flex items-center justify-center text-sm leading-none">
+            {node.category.icon || <FolderOpen className="w-4 h-4 flex-shrink-0" />}
+          </span>
+          <span className="truncate">{node.category.name}</span>
+        </button>
+
+        {node.category.articleCount !== undefined && (
+          <span className="ml-auto text-xs text-gray-400">{node.category.articleCount}</span>
+        )}
+
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            onDelete(node.category);
+          }}
+          disabled={(node.category.articleCount ?? 0) > 0}
+          title={(node.category.articleCount ?? 0) > 0 ? 'Only empty category can be deleted' : 'Delete category'}
+          className="ml-1 p-1 rounded text-gray-300 hover:text-red-500 hover:bg-red-50 disabled:opacity-30 disabled:cursor-not-allowed"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {hasChildren && expanded && (
+        <div className="space-y-0.5">
+          {node.children.map((child) => (
+            <CategoryTreeItem
+              key={child.category.id}
+              node={child}
+              level={level + 1}
+              selectedId={selectedId}
+              onClick={onClick}
+              onDelete={onDelete}
+            />
+          ))}
+        </div>
       )}
-    >
-      <FolderOpen className="w-4 h-4 flex-shrink-0" />
-      <span className="truncate">{category.name}</span>
-      {category.articleCount !== undefined && (
-        <span className="ml-auto text-xs text-gray-400">{category.articleCount}</span>
-      )}
-    </button>
+    </div>
   );
 }
 
-function ArticleDetail({ article, editing, onEdit, onCancelEdit, onDelete, onPublish, onSaved }: {
+function ArticleDetail({ article, categoryOptions, editing, onEdit, onCancelEdit, onDelete, onPublish, onArchive, onSaved }: {
   article: KnowledgeArticle;
+  categoryOptions: CategoryOption[];
   editing: boolean;
   onEdit: () => void;
   onCancelEdit: () => void;
   onDelete: () => void;
   onPublish: () => void;
+  onArchive: () => void;
   onSaved: (updated: KnowledgeArticle) => void;
 }) {
+  const articleSummary = article.excerpt ?? (article as { summary?: string }).summary ?? '';
+
   const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm<Record<string, unknown>>({
-    defaultValues: { title: article.title, content: article.content, excerpt: article.excerpt },
+    defaultValues: {
+      title: article.title || '',
+      categoryId: article.categoryId || article.category?.id || '',
+      content: article.content || '',
+      excerpt: articleSummary,
+    },
   });
 
   useEffect(() => {
-    reset({ title: article.title, content: article.content, excerpt: article.excerpt });
+    reset({
+      title: article.title || '',
+      categoryId: article.categoryId || article.category?.id || '',
+      content: article.content || '',
+      excerpt: article.excerpt ?? (article as { summary?: string }).summary ?? '',
+    });
   }, [article, reset]);
 
   const onSubmit = async (data: Record<string, unknown>) => {
     try {
-      const res = await knowledgeApi.updateArticle(article.id, data);
+      const payload = {
+        title: data.title ? String(data.title) : undefined,
+        content: data.content ? String(data.content) : undefined,
+        summary: data.excerpt ? String(data.excerpt) : undefined,
+        categoryId: data.categoryId ? String(data.categoryId) : undefined,
+      };
+
+      const res = await knowledgeApi.updateArticle(article.id, payload);
       toast.success('Article saved');
       onSaved(res.data.data);
     } catch {
@@ -396,6 +598,14 @@ function ArticleDetail({ article, editing, onEdit, onCancelEdit, onDelete, onPub
                   <Eye className="w-3.5 h-3.5" /> Publish
                 </button>
               )}
+              {article.status !== 'ARCHIVED' && (
+                <button
+                  onClick={onArchive}
+                  className="flex items-center gap-1 px-2.5 py-1.5 bg-amber-600 text-white text-xs rounded-lg hover:bg-amber-700"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Archive
+                </button>
+              )}
               <button onClick={onEdit} className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg">
                 <Edit2 className="w-4 h-4" />
               </button>
@@ -411,6 +621,15 @@ function ArticleDetail({ article, editing, onEdit, onCancelEdit, onDelete, onPub
       <div className="flex-1 overflow-y-auto p-4">
         {editing ? (
           <form id="edit-article-form" onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
+              <select {...register('categoryId')} className="input-field">
+                <option value="">No category</option>
+                {categoryOptions.map((option) => (
+                  <option key={option.id} value={option.id}>{option.label}</option>
+                ))}
+              </select>
+            </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Excerpt</label>
               <textarea {...register('excerpt')} className="input-field" rows={2} placeholder="Short summary..." />
@@ -435,8 +654,11 @@ function ArticleDetail({ article, editing, onEdit, onCancelEdit, onDelete, onPub
   );
 }
 
-function CreateCategoryModal({ open, categories, onClose, onCreated }: {
-  open: boolean; categories: KnowledgeCategory[]; onClose: () => void; onCreated: () => void;
+function CreateCategoryModal({ open, categoryOptions, onClose, onCreated }: {
+  open: boolean;
+  categoryOptions: CategoryOption[];
+  onClose: () => void;
+  onCreated: () => void;
 }) {
   const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm();
 
@@ -478,8 +700,8 @@ function CreateCategoryModal({ open, categories, onClose, onCreated }: {
           <label className="block text-sm font-medium text-gray-700 mb-1">Parent Category</label>
           <select {...register('parentId')} className="input-field">
             <option value="">None (root category)</option>
-            {categories.map((cat) => (
-              <option key={cat.id} value={cat.id}>{cat.name}</option>
+            {categoryOptions.map((option) => (
+              <option key={option.id} value={option.id}>{option.label}</option>
             ))}
           </select>
         </div>
@@ -492,9 +714,12 @@ function CreateCategoryModal({ open, categories, onClose, onCreated }: {
   );
 }
 
-function CreateArticleModal({ open, categories, defaultCategoryId, onClose, onCreated }: {
-  open: boolean; categories: KnowledgeCategory[]; defaultCategoryId?: string;
-  onClose: () => void; onCreated: () => void;
+function CreateArticleModal({ open, categoryOptions, defaultCategoryId, onClose, onCreated }: {
+  open: boolean;
+  categoryOptions: CategoryOption[];
+  defaultCategoryId?: string;
+  onClose: () => void;
+  onCreated: () => void;
 }) {
   const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm<Record<string, unknown>>({
     defaultValues: { categoryId: defaultCategoryId, status: 'DRAFT' },
@@ -536,8 +761,8 @@ function CreateArticleModal({ open, categories, defaultCategoryId, onClose, onCr
             <label className="block text-sm font-medium text-gray-700 mb-1">Category</label>
             <select {...register('categoryId')} className="input-field">
               <option value="">Select category</option>
-              {categories.map((cat) => (
-                <option key={cat.id} value={cat.id}>{cat.name}</option>
+              {categoryOptions.map((option) => (
+                <option key={option.id} value={option.id}>{option.label}</option>
               ))}
             </select>
           </div>
