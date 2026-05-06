@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Plus, Megaphone, Mail, MessageSquare, Send,
-  Play, Pause, XCircle, Users, Calendar, Pencil,
+  Play, Pause, XCircle, Users, Calendar, Pencil, Filter,
 } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { campaignApi, segmentApi } from '../../services/api';
@@ -9,14 +9,17 @@ import { Campaign, Segment } from '../../types';
 import Badge from '../../components/common/Badge';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import EmptyState from '../../components/common/EmptyState';
+import SearchInput from '../../components/common/SearchInput';
 import Modal from '../../components/common/Modal';
 import { formatDateTime, formatRelativeTime, formatNumber } from '../../utils/format';
 import { cn } from '../../utils/cn';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
 
-const TYPE_TABS = ['All', 'EMAIL', 'SMS', 'ZALO_ZNS', 'PUSH_NOTIFICATION'] as const;
-type TypeFilter = typeof TYPE_TABS[number];
+const TYPE_FILTER_OPTIONS = ['All', 'EMAIL', 'SMS', 'ZALO_ZNS', 'PUSH_NOTIFICATION'] as const;
+type TypeFilter = typeof TYPE_FILTER_OPTIONS[number];
+const STATUS_FILTER_OPTIONS = ['All', 'DRAFT', 'SCHEDULED', 'RUNNING', 'PAUSED', 'COMPLETED', 'CANCELLED'] as const;
+type StatusFilter = typeof STATUS_FILTER_OPTIONS[number];
 
 const TYPE_ICONS: Record<string, React.ReactNode> = {
   EMAIL: <Mail className="w-4 h-4" />,
@@ -74,6 +77,13 @@ export default function Campaigns() {
   const [hasMoreCampaigns, setHasMoreCampaigns] = useState(true);
   const [hasMoreSegments, setHasMoreSegments] = useState(true);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('All');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('All');
+  const [segmentFilter, setSegmentFilter] = useState<string>('All');
+  const [keywordFilter, setKeywordFilter] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [datePreset, setDatePreset] = useState<'today' | 'week' | 'month' | ''>('');
+  const [showAdvancedFilter, setShowAdvancedFilter] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [activeTab, setActiveTab] = useState<'Campaigns' | 'Segments'>('Campaigns');
   const [prefillCampaign, setPrefillCampaign] = useState<Partial<CreateCampaignFormValues> | null>(null);
@@ -287,13 +297,110 @@ export default function Campaigns() {
     setViewingCampaign(campaign);
   };
 
-  const filtered = campaigns.filter((c) =>
-    typeFilter === 'All' || c.type === typeFilter
-  );
-
   const segmentNameById = useMemo(() => {
     return new Map(segments.map((segment) => [segment.id, segment.name]));
   }, [segments]);
+
+  const filtered = useMemo(() => {
+    const normalizedKeyword = keywordFilter.trim().toLowerCase();
+
+    return campaigns.filter((campaign) => {
+      const matchType = typeFilter === 'All' || campaign.type === typeFilter;
+      const matchStatus = statusFilter === 'All' || campaign.status === statusFilter;
+      const matchSegment = segmentFilter === 'All' || (campaign.segmentId || '__ALL__') === segmentFilter;
+
+      const createdAt = campaign.createdAt ? new Date(campaign.createdAt) : null;
+      const matchDate = (() => {
+        if (!dateFrom && !dateTo) {
+          return true;
+        }
+        if (!createdAt || Number.isNaN(createdAt.getTime())) {
+          return false;
+        }
+        if (dateFrom && createdAt < new Date(`${dateFrom}T00:00:00`)) {
+          return false;
+        }
+        if (dateTo && createdAt > new Date(`${dateTo}T23:59:59`)) {
+          return false;
+        }
+        return true;
+      })();
+
+      if (!normalizedKeyword) {
+        return matchType && matchStatus && matchSegment && matchDate;
+      }
+
+      const searchableText = [campaign.name, campaign.subject, campaign.content, campaign.description]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      const matchKeyword = searchableText.includes(normalizedKeyword);
+
+      return matchType && matchStatus && matchSegment && matchDate && matchKeyword;
+    });
+  }, [campaigns, dateFrom, dateTo, keywordFilter, segmentFilter, statusFilter, typeFilter]);
+
+  const activeFilterCount = [
+    typeFilter !== 'All',
+    statusFilter !== 'All',
+    segmentFilter !== 'All',
+    keywordFilter.trim() !== '',
+    dateFrom !== '',
+    dateTo !== '',
+  ].filter(Boolean).length;
+
+  const activeFilterLabels = useMemo(() => {
+    const labels: string[] = [];
+    if (typeFilter !== 'All') labels.push(`Type: ${typeFilter}`);
+    if (statusFilter !== 'All') labels.push(`Status: ${statusFilter}`);
+    if (segmentFilter !== 'All') {
+      const segmentName = segmentFilter === '__ALL__'
+        ? 'All customers'
+        : (segments.find((segment) => segment.id === segmentFilter)?.name || segmentFilter);
+      labels.push(`Segment: ${segmentName}`);
+    }
+    if (keywordFilter.trim()) labels.push(`Keyword: ${keywordFilter.trim()}`);
+    if (dateFrom || dateTo) labels.push(`Date: ${dateFrom || '...'} -> ${dateTo || '...'}`);
+    return labels;
+  }, [dateFrom, dateTo, keywordFilter, segmentFilter, segments, statusFilter, typeFilter]);
+
+  const applyDatePreset = (preset: 'today' | 'week' | 'month' | '') => {
+    setDatePreset(preset);
+    if (!preset) {
+      setDateFrom('');
+      setDateTo('');
+      return;
+    }
+
+    const now = new Date();
+    const today = now.toISOString().split('T')[0];
+    if (preset === 'today') {
+      setDateFrom(today);
+      setDateTo(today);
+      return;
+    }
+    if (preset === 'week') {
+      const d = new Date(now);
+      d.setDate(d.getDate() - 7);
+      setDateFrom(d.toISOString().split('T')[0]);
+      setDateTo(today);
+      return;
+    }
+    const d = new Date(now);
+    d.setMonth(d.getMonth() - 1);
+    setDateFrom(d.toISOString().split('T')[0]);
+    setDateTo(today);
+  };
+
+  const clearAllFilters = () => {
+    setTypeFilter('All');
+    setStatusFilter('All');
+    setSegmentFilter('All');
+    setKeywordFilter('');
+    setDateFrom('');
+    setDateTo('');
+    setDatePreset('');
+  };
 
   return (
     <div className="p-6 space-y-4">
@@ -350,24 +457,145 @@ export default function Campaigns() {
 
       {activeTab === 'Campaigns' && (
         <>
-          {/* Type Filter */}
-          <div className="flex gap-1">
-            {TYPE_TABS.map((t) => (
+          {/* Filters Row */}
+          <div className="rounded-2xl border border-gray-200 bg-white shadow-sm p-3 space-y-3">
+            <div className="flex items-center gap-3 flex-wrap">
+              <SearchInput
+                placeholder="Search campaigns..."
+                value={keywordFilter}
+                onChange={setKeywordFilter}
+                className="w-full max-w-xs"
+              />
               <button
-                key={t}
-                onClick={() => setTypeFilter(t)}
+                onClick={() => setShowAdvancedFilter((prev) => !prev)}
                 className={cn(
-                  'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors',
-                  typeFilter === t
-                    ? 'bg-blue-100 text-blue-700'
-                    : 'text-gray-500 hover:bg-gray-100'
+                  'btn-secondary flex items-center gap-2 relative border-gray-300',
+                  showAdvancedFilter && 'ring-2 ring-blue-300 bg-blue-50 text-blue-700 border-blue-200'
                 )}
               >
-                {t !== 'All' && TYPE_ICONS[t]}
-                {t}
+                <Filter className="w-4 h-4" /> Filters
+                {activeFilterCount > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center">
+                    {activeFilterCount}
+                  </span>
+                )}
               </button>
-            ))}
+              {activeFilterCount > 0 && (
+                <button onClick={clearAllFilters} className="btn-secondary">Clear all</button>
+              )}
+            </div>
+
+            {activeFilterLabels.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {activeFilterLabels.map((label) => (
+                  <span
+                    key={label}
+                    className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200"
+                  >
+                    {label}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
+
+          {showAdvancedFilter && (
+            <div className="bg-gradient-to-b from-white to-gray-50 border border-gray-200 rounded-2xl p-4 space-y-4">
+              <div className="flex flex-wrap gap-4">
+                <div className="flex flex-col min-w-[140px]">
+                  <label className="text-xs font-semibold text-gray-600 block mb-1">Type</label>
+                  <select
+                    value={typeFilter}
+                    onChange={(e) => setTypeFilter(e.target.value as TypeFilter)}
+                    className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent bg-white"
+                  >
+                    {TYPE_FILTER_OPTIONS.map((type) => (
+                      <option key={type} value={type}>{type}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-col min-w-[140px]">
+                  <label className="text-xs font-semibold text-gray-600 block mb-1">Status</label>
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+                    className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent bg-white"
+                  >
+                    {STATUS_FILTER_OPTIONS.map((status) => (
+                      <option key={status} value={status}>{status}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-col min-w-[180px] max-w-[260px]">
+                  <label className="text-xs font-semibold text-gray-600 block mb-1">Segment</label>
+                  <select
+                    value={segmentFilter}
+                    onChange={(e) => setSegmentFilter(e.target.value)}
+                    className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent bg-white"
+                  >
+                    <option value="All">All segments</option>
+                    <option value="__ALL__">All customers (no segment)</option>
+                    {segments.map((segment) => (
+                      <option key={segment.id} value={segment.id}>{segment.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-gray-200 bg-white p-3">
+                <div className="flex flex-wrap items-end gap-3">
+                  <div>
+                    <label className="text-xs font-semibold text-gray-600 block mb-1">Quick range</label>
+                    <div className="flex gap-1">
+                      {(['today', 'week', 'month'] as const).map((preset) => (
+                        <button
+                          key={preset}
+                          onClick={() => applyDatePreset(datePreset === preset ? '' : preset)}
+                          className={cn(
+                            'px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors',
+                            datePreset === preset
+                              ? 'bg-blue-600 text-white border-blue-600'
+                              : 'bg-white text-gray-600 border-gray-200 hover:border-blue-400'
+                          )}
+                        >
+                          {preset === 'today' ? 'Today' : preset === 'week' ? 'This week' : 'This month'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-gray-600 block mb-1">From</label>
+                    <input
+                      type="date"
+                      value={dateFrom}
+                      max={dateTo || undefined}
+                      onChange={(e) => {
+                        setDateFrom(e.target.value);
+                        setDatePreset('');
+                      }}
+                      className="input-field"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-gray-600 block mb-1">To</label>
+                    <input
+                      type="date"
+                      value={dateTo}
+                      min={dateFrom || undefined}
+                      onChange={(e) => {
+                        setDateTo(e.target.value);
+                        setDatePreset('');
+                      }}
+                      className="input-field"
+                    />
+                  </div>
+                  <div className="flex flex-col justify-end">
+                    <button onClick={clearAllFilters} className="btn-secondary">Clear all</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           {loadingCampaigns && campaigns.length === 0 ? (
             <div className="flex justify-center py-16"><LoadingSpinner size="lg" /></div>
