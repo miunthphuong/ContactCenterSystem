@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Plus, Megaphone, Mail, MessageSquare, Send,
-  Play, Pause, XCircle, Users, Calendar,
+  Play, Pause, XCircle, Users, Calendar, Pencil,
 } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { campaignApi, segmentApi } from '../../services/api';
@@ -39,6 +39,18 @@ const SUGGESTION_DRAFT_KEY = 'campaignSuggestionDraft';
 const CAMPAIGN_PAGE_SIZE = 12;
 const SEGMENT_PAGE_SIZE = 12;
 
+const toDateTimeLocalValue = (value?: string) => {
+  if (!value) {
+    return '';
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  const tzOffsetMs = date.getTimezoneOffset() * 60_000;
+  return new Date(date.getTime() - tzOffsetMs).toISOString().slice(0, 16);
+};
+
 type CreateCampaignFormValues = {
   name: string;
   type: 'EMAIL' | 'SMS' | 'ZALO_ZNS' | 'PUSH_NOTIFICATION';
@@ -65,6 +77,8 @@ export default function Campaigns() {
   const [showCreate, setShowCreate] = useState(false);
   const [activeTab, setActiveTab] = useState<'Campaigns' | 'Segments'>('Campaigns');
   const [prefillCampaign, setPrefillCampaign] = useState<Partial<CreateCampaignFormValues> | null>(null);
+  const [editingCampaign, setEditingCampaign] = useState<Campaign | null>(null);
+  const [viewingCampaign, setViewingCampaign] = useState<Campaign | null>(null);
   const campaignLoadMoreRef = useRef<HTMLDivElement | null>(null);
   const segmentLoadMoreRef = useRef<HTMLDivElement | null>(null);
 
@@ -250,6 +264,29 @@ export default function Campaigns() {
     }
   };
 
+  const handleEdit = (campaign: Campaign) => {
+    if (campaign.status !== 'SCHEDULED' && campaign.status !== 'DRAFT') {
+      toast.error('Only draft or scheduled campaigns can be edited');
+      return;
+    }
+
+    setEditingCampaign(campaign);
+    setPrefillCampaign({
+      name: campaign.name,
+      type: campaign.type as CreateCampaignFormValues['type'],
+      segmentId: campaign.segmentId || '',
+      subject: campaign.subject || '',
+      content: campaign.content || '',
+      scheduledAt: toDateTimeLocalValue(campaign.scheduledAt),
+      description: campaign.description || '',
+    });
+    setShowCreate(true);
+  };
+
+  const handleView = (campaign: Campaign) => {
+    setViewingCampaign(campaign);
+  };
+
   const filtered = campaigns.filter((c) =>
     typeFilter === 'All' || c.type === typeFilter
   );
@@ -266,7 +303,14 @@ export default function Campaigns() {
           <h1 className="text-2xl font-bold text-gray-900">Campaigns</h1>
           <p className="text-sm text-gray-500 mt-0.5">Manage marketing campaigns & audience segments</p>
         </div>
-        <button onClick={() => { setPrefillCampaign(null); setShowCreate(true); }} className="btn-primary flex items-center gap-2">
+        <button
+          onClick={() => {
+            setPrefillCampaign(null);
+            setEditingCampaign(null);
+            setShowCreate(true);
+          }}
+          className="btn-primary flex items-center gap-2"
+        >
           <Plus className="w-4 h-4" /> New Campaign
         </button>
       </div>
@@ -333,7 +377,7 @@ export default function Campaigns() {
               title="No campaigns found"
               description="Create your first campaign to engage customers"
               action={
-                <button onClick={() => { setPrefillCampaign(null); setShowCreate(true); }} className="btn-primary">
+                <button onClick={() => { setPrefillCampaign(null); setEditingCampaign(null); setShowCreate(true); }} className="btn-primary">
                   New Campaign
                 </button>
               }
@@ -349,6 +393,8 @@ export default function Campaigns() {
                     onLaunch={handleLaunch}
                     onPause={handlePause}
                     onCancel={handleCancel}
+                    onEdit={handleEdit}
+                    onView={handleView}
                   />
                 ))}
               </div>
@@ -386,29 +432,48 @@ export default function Campaigns() {
         onClose={() => {
           setShowCreate(false);
           setPrefillCampaign(null);
+          setEditingCampaign(null);
         }}
         initialValues={prefillCampaign}
-        onCreated={async () => {
+        editingCampaign={editingCampaign}
+        onSaved={async (updatedCampaign, mode) => {
           setShowCreate(false);
           setPrefillCampaign(null);
+          setEditingCampaign(null);
+          if (mode === 'edit' && updatedCampaign) {
+            setCampaigns((prev) => prev.map((campaign) => (
+              campaign.id === updatedCampaign.id ? { ...campaign, ...updatedCampaign } : campaign
+            )));
+            return;
+          }
           await reloadCampaigns();
         }}
+      />
+
+      <CampaignViewModal
+        open={Boolean(viewingCampaign)}
+        campaign={viewingCampaign}
+        segmentName={viewingCampaign?.segmentId ? segmentNameById.get(viewingCampaign.segmentId) : viewingCampaign?.targetSegment?.name}
+        onClose={() => setViewingCampaign(null)}
       />
     </div>
   );
 }
 
-function CampaignCard({ campaign, segmentName, onLaunch, onPause, onCancel }: {
+function CampaignCard({ campaign, segmentName, onLaunch, onPause, onCancel, onEdit, onView }: {
   campaign: Campaign;
   segmentName?: string;
   onLaunch: (id: string) => void;
   onPause: (id: string) => void;
   onCancel: (id: string) => void;
+  onEdit: (campaign: Campaign) => void;
+  onView: (campaign: Campaign) => void;
 }) {
   const statusVariant = STATUS_COLORS[campaign.status] || 'gray';
   const canLaunch = campaign.status === 'DRAFT' || campaign.status === 'SCHEDULED' || campaign.status === 'PAUSED';
   const canPause = campaign.status === 'RUNNING' || campaign.status === 'ACTIVE';
   const canCancel = campaign.status !== 'COMPLETED' && campaign.status !== 'CANCELLED';
+  const canEdit = campaign.status === 'SCHEDULED' || campaign.status === 'DRAFT';
 
   return (
     <div className="card hover:shadow-md transition-shadow">
@@ -418,7 +483,14 @@ function CampaignCard({ campaign, segmentName, onLaunch, onPause, onCancel }: {
             {TYPE_ICONS[campaign.type] || <Megaphone className="w-4 h-4" />}
           </div>
           <div>
-            <p className="text-sm font-semibold text-gray-900">{campaign.name}</p>
+            <button
+              type="button"
+              onClick={() => onView(campaign)}
+              className="text-sm font-semibold text-gray-900 hover:text-blue-600 text-left transition-colors"
+              title="View campaign details"
+            >
+              {campaign.name}
+            </button>
             <p className="text-xs text-gray-400">{campaign.type}</p>
           </div>
         </div>
@@ -460,6 +532,14 @@ function CampaignCard({ campaign, segmentName, onLaunch, onPause, onCancel }: {
       <div className="flex items-center justify-between pt-3 border-t border-gray-100">
         <span className="text-xs text-gray-400">{formatRelativeTime(campaign.createdAt)}</span>
         <div className="flex gap-1">
+          {canEdit && (
+            <button
+              onClick={() => onEdit(campaign)}
+              className="flex items-center gap-1 px-2.5 py-1.5 bg-slate-600 text-white text-xs rounded-lg hover:bg-slate-700 transition-colors"
+            >
+              <Pencil className="w-3 h-3" /> Edit
+            </button>
+          )}
           {canLaunch && (
             <button
               onClick={() => onLaunch(campaign.id)}
@@ -487,6 +567,83 @@ function CampaignCard({ campaign, segmentName, onLaunch, onPause, onCancel }: {
         </div>
       </div>
     </div>
+  );
+}
+
+function CampaignViewModal({ open, campaign, segmentName, onClose }: {
+  open: boolean;
+  campaign: Campaign | null;
+  segmentName?: string;
+  onClose: () => void;
+}) {
+  if (!campaign) {
+    return null;
+  }
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title="Campaign Details"
+      size="lg"
+      footer={<button onClick={onClose} className="btn-primary">Close</button>}
+    >
+      <div className="space-y-4 text-sm">
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <p className="text-xs text-gray-500">Name</p>
+            <p className="font-medium text-gray-900">{campaign.name}</p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">Status</p>
+            <p className="font-medium text-gray-900">{campaign.status}</p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">Type</p>
+            <p className="font-medium text-gray-900">{campaign.type}</p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">Segment</p>
+            <p className="font-medium text-gray-900">{segmentName || 'All customers'}</p>
+          </div>
+          <div className="col-span-2">
+            <p className="text-xs text-gray-500">Subject</p>
+            <p className="font-medium text-gray-900">{campaign.subject || '-'}</p>
+          </div>
+          <div className="col-span-2">
+            <p className="text-xs text-gray-500">Description</p>
+            <p className="font-medium text-gray-900 whitespace-pre-wrap">{campaign.description || '-'}</p>
+          </div>
+          <div className="col-span-2">
+            <p className="text-xs text-gray-500">Content</p>
+            <p className="font-medium text-gray-900 whitespace-pre-wrap">{campaign.content || '-'}</p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-3 pt-2 border-t border-gray-100">
+          <div>
+            <p className="text-xs text-gray-500">Scheduled</p>
+            <p className="font-medium text-gray-900">{campaign.scheduledAt ? formatDateTime(campaign.scheduledAt) : '-'}</p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">Sent</p>
+            <p className="font-medium text-gray-900">{formatNumber(campaign.sentCount ?? 0)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">Opened</p>
+            <p className="font-medium text-gray-900">{formatNumber(campaign.readCount ?? campaign.openCount ?? 0)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">Clicked</p>
+            <p className="font-medium text-gray-900">{formatNumber(campaign.clickCount ?? 0)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-gray-500">Created At</p>
+            <p className="font-medium text-gray-900">{formatDateTime(campaign.createdAt)}</p>
+          </div>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
@@ -564,12 +721,13 @@ function SegmentsList({ segments, loading, loadingMore, hasMore, loadMoreRef, on
   );
 }
 
-function CreateCampaignModal({ open, segments, initialValues, onClose, onCreated }: {
+function CreateCampaignModal({ open, segments, initialValues, editingCampaign, onClose, onSaved }: {
   open: boolean;
   segments: Segment[];
   initialValues?: Partial<CreateCampaignFormValues> | null;
+  editingCampaign?: Campaign | null;
   onClose: () => void;
-  onCreated: () => void;
+  onSaved: (campaign: Campaign | null, mode: 'create' | 'edit') => void | Promise<void>;
 }) {
   const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm<CreateCampaignFormValues>({
     defaultValues: {
@@ -616,12 +774,19 @@ function CreateCampaignModal({ open, segments, initialValues, onClose, onCreated
     }
 
     try {
-      await campaignApi.create(payload);
-      toast.success('Campaign created');
+      if (editingCampaign) {
+        const res = await campaignApi.update(editingCampaign.id, payload);
+        const updatedCampaign = (res.data?.data || null) as Campaign | null;
+        toast.success('Campaign updated');
+        await onSaved(updatedCampaign, 'edit');
+      } else {
+        await campaignApi.create(payload);
+        toast.success('Campaign created');
+        await onSaved(null, 'create');
+      }
       reset();
-      onCreated();
     } catch {
-      toast.error('Failed to create campaign');
+      toast.error(editingCampaign ? 'Failed to update campaign' : 'Failed to create campaign');
     }
   };
 
@@ -629,13 +794,13 @@ function CreateCampaignModal({ open, segments, initialValues, onClose, onCreated
     <Modal
       open={open}
       onClose={onClose}
-      title="Create Campaign"
+      title={editingCampaign ? 'Edit Campaign' : 'Create Campaign'}
       size="lg"
       footer={
         <>
           <button onClick={onClose} className="btn-secondary">Cancel</button>
           <button form="create-campaign-form" type="submit" disabled={isSubmitting} className="btn-primary">
-            {isSubmitting ? 'Creating...' : 'Create Campaign'}
+            {isSubmitting ? (editingCampaign ? 'Saving...' : 'Creating...') : (editingCampaign ? 'Save Changes' : 'Create Campaign')}
           </button>
         </>
       }

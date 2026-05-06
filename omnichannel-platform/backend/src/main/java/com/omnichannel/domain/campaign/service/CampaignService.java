@@ -77,8 +77,8 @@ public class CampaignService {
                 .filter(c -> !c.isDeleted())
                 .orElseThrow(() -> new ResourceNotFoundException("Campaign not found: " + id));
 
-        if (campaign.getStatus() != CampaignStatus.DRAFT) {
-            throw new BusinessException("Only DRAFT campaigns can be updated");
+        if (campaign.getStatus() != CampaignStatus.DRAFT && campaign.getStatus() != CampaignStatus.SCHEDULED) {
+            throw new BusinessException("Only DRAFT or SCHEDULED campaigns can be updated");
         }
 
         if (request.name() != null) campaign.setName(request.name());
