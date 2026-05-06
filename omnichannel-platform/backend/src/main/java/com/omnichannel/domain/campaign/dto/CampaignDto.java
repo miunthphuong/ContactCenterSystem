@@ -13,6 +13,7 @@ public record CampaignDto(
         CampaignStatus status,
         String subject,
         String content,
+        String description,
         UUID segmentId,
         LocalDateTime scheduledAt,
         LocalDateTime startedAt,

@@ -175,8 +175,8 @@ export interface Ticket {
 }
 
 // Campaign
-export type CampaignType = 'EMAIL' | 'SMS' | 'ZALO' | 'ZALO_ZNS' | 'WHATSAPP' | 'PUSH' | 'PUSH_NOTIFICATION' | 'IN_APP';
-export type CampaignStatus = 'DRAFT' | 'SCHEDULED' | 'RUNNING' | 'PAUSED' | 'COMPLETED' | 'CANCELLED';
+export type CampaignType = 'EMAIL' | 'SMS' | 'ZALO_ZNS' | 'WHATSAPP' | 'PUSH_NOTIFICATION' | 'IN_APP';
+export type CampaignStatus = 'DRAFT' | 'SCHEDULED' | 'RUNNING' | 'ACTIVE' | 'PAUSED' | 'COMPLETED' | 'CANCELLED';
 
 export interface Campaign {
   id: string;
@@ -186,6 +186,7 @@ export interface Campaign {
   subject?: string;
   content?: string;
   description?: string;
+  segmentId?: string;
   scheduledAt?: string;
   targetSegment?: Segment;
   totalRecipients: number;

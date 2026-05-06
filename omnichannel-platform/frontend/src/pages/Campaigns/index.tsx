@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Plus, Megaphone, Mail, MessageSquare, Send,
-  Play, Pause, Eye, BarChart2, Users, Calendar,
+  Play, Pause, XCircle, Users, Calendar,
 } from 'lucide-react';
+import { useLocation } from 'react-router-dom';
 import { campaignApi, segmentApi } from '../../services/api';
 import { Campaign, Segment } from '../../types';
 import Badge from '../../components/common/Badge';
-import StatusBadge from '../../components/common/StatusBadge';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
@@ -15,42 +15,61 @@ import { cn } from '../../utils/cn';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
 
-const TYPE_TABS = ['All', 'EMAIL', 'SMS', 'ZALO', 'PUSH'] as const;
+const TYPE_TABS = ['All', 'EMAIL', 'SMS', 'ZALO_ZNS', 'PUSH_NOTIFICATION'] as const;
 type TypeFilter = typeof TYPE_TABS[number];
 
 const TYPE_ICONS: Record<string, React.ReactNode> = {
   EMAIL: <Mail className="w-4 h-4" />,
   SMS: <MessageSquare className="w-4 h-4" />,
-  ZALO: <Send className="w-4 h-4" />,
-  PUSH: <Megaphone className="w-4 h-4" />,
+  ZALO_ZNS: <Send className="w-4 h-4" />,
+  PUSH_NOTIFICATION: <Megaphone className="w-4 h-4" />,
 };
 
 const STATUS_COLORS: Record<string, 'default' | 'primary' | 'success' | 'warning' | 'danger' | 'info' | 'gray'> = {
   DRAFT: 'gray',
   SCHEDULED: 'info',
   RUNNING: 'success',
+  ACTIVE: 'success',
   PAUSED: 'warning',
   COMPLETED: 'default',
   CANCELLED: 'danger',
 };
 
+const SUGGESTION_DRAFT_KEY = 'campaignSuggestionDraft';
+
+type CreateCampaignFormValues = {
+  name: string;
+  type: 'EMAIL' | 'SMS' | 'ZALO_ZNS' | 'PUSH_NOTIFICATION';
+  segmentId: string;
+  subject: string;
+  content: string;
+  scheduledAt: string;
+  description: string;
+};
+
 export default function Campaigns() {
+  const location = useLocation();
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [segments, setSegments] = useState<Segment[]>([]);
   const [loading, setLoading] = useState(true);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('All');
   const [showCreate, setShowCreate] = useState(false);
   const [activeTab, setActiveTab] = useState<'Campaigns' | 'Segments'>('Campaigns');
+  const [prefillCampaign, setPrefillCampaign] = useState<Partial<CreateCampaignFormValues> | null>(null);
 
   const load = async () => {
     setLoading(true);
     try {
       const [campRes, segRes] = await Promise.all([
-        campaignApi.getAll(0, 50).catch(() => ({ data: { data: { content: [] } } })),
-        segmentApi.getAll(0, 50).catch(() => ({ data: { data: { content: [] } } })),
+        campaignApi.getAll(0, 50),
+        segmentApi.getAll(0, 50),
       ]);
       setCampaigns(campRes.data.data?.content || []);
       setSegments(segRes.data.data?.content || []);
+    } catch {
+      setCampaigns([]);
+      setSegments([]);
+      toast.error('Failed to load campaigns or segments');
     } finally {
       setLoading(false);
     }
@@ -58,19 +77,75 @@ export default function Campaigns() {
 
   useEffect(() => { load(); }, []);
 
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('fromAI') !== '1') {
+      return;
+    }
+    const raw = localStorage.getItem(SUGGESTION_DRAFT_KEY);
+    if (!raw) {
+      return;
+    }
+    try {
+      const suggestion = JSON.parse(raw) as {
+        name?: string;
+        objective?: string;
+        channel?: string;
+        target?: string;
+      };
+      setPrefillCampaign({
+        name: suggestion.name || '',
+        type: 'EMAIL',
+        subject: suggestion.name || 'Campaign from AI suggestion',
+        content: suggestion.objective || '',
+        description: [suggestion.channel ? `Channel: ${suggestion.channel}` : '', suggestion.target ? `Target: ${suggestion.target}` : '']
+          .filter(Boolean)
+          .join(' | '),
+      });
+      setShowCreate(true);
+      setActiveTab('Campaigns');
+    } finally {
+      localStorage.removeItem(SUGGESTION_DRAFT_KEY);
+    }
+  }, [location.search]);
+
   const handleLaunch = async (id: string) => {
     try {
       await campaignApi.launch(id);
       toast.success('Campaign launched');
-      load();
+      await load();
     } catch {
       toast.error('Failed to launch campaign');
+    }
+  };
+
+  const handlePause = async (id: string) => {
+    try {
+      await campaignApi.pause(id);
+      toast.success('Campaign paused');
+      await load();
+    } catch {
+      toast.error('Failed to pause campaign');
+    }
+  };
+
+  const handleCancel = async (id: string) => {
+    try {
+      await campaignApi.cancel(id);
+      toast.success('Campaign cancelled');
+      await load();
+    } catch {
+      toast.error('Failed to cancel campaign');
     }
   };
 
   const filtered = campaigns.filter((c) =>
     typeFilter === 'All' || c.type === typeFilter
   );
+
+  const segmentNameById = useMemo(() => {
+    return new Map(segments.map((segment) => [segment.id, segment.name]));
+  }, [segments]);
 
   return (
     <div className="p-6 space-y-4">
@@ -80,7 +155,7 @@ export default function Campaigns() {
           <h1 className="text-2xl font-bold text-gray-900">Campaigns</h1>
           <p className="text-sm text-gray-500 mt-0.5">Manage marketing campaigns & audience segments</p>
         </div>
-        <button onClick={() => setShowCreate(true)} className="btn-primary flex items-center gap-2">
+        <button onClick={() => { setPrefillCampaign(null); setShowCreate(true); }} className="btn-primary flex items-center gap-2">
           <Plus className="w-4 h-4" /> New Campaign
         </button>
       </div>
@@ -89,7 +164,7 @@ export default function Campaigns() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
           { label: 'Total', value: campaigns.length, color: 'text-gray-900' },
-          { label: 'Running', value: campaigns.filter((c) => c.status === 'RUNNING').length, color: 'text-green-600' },
+          { label: 'Running', value: campaigns.filter((c) => c.status === 'RUNNING' || c.status === 'ACTIVE').length, color: 'text-green-600' },
           { label: 'Scheduled', value: campaigns.filter((c) => c.status === 'SCHEDULED').length, color: 'text-blue-600' },
           { label: 'Completed', value: campaigns.filter((c) => c.status === 'COMPLETED').length, color: 'text-gray-500' },
         ].map((stat) => (
@@ -147,7 +222,7 @@ export default function Campaigns() {
               title="No campaigns found"
               description="Create your first campaign to engage customers"
               action={
-                <button onClick={() => setShowCreate(true)} className="btn-primary">
+                <button onClick={() => { setPrefillCampaign(null); setShowCreate(true); }} className="btn-primary">
                   New Campaign
                 </button>
               }
@@ -155,7 +230,14 @@ export default function Campaigns() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {filtered.map((campaign) => (
-                <CampaignCard key={campaign.id} campaign={campaign} onLaunch={handleLaunch} onRefresh={load} />
+                <CampaignCard
+                  key={campaign.id}
+                  campaign={campaign}
+                  segmentName={campaign.segmentId ? segmentNameById.get(campaign.segmentId) : campaign.targetSegment?.name}
+                  onLaunch={handleLaunch}
+                  onPause={handlePause}
+                  onCancel={handleCancel}
+                />
               ))}
             </div>
           )}
@@ -169,17 +251,32 @@ export default function Campaigns() {
       <CreateCampaignModal
         open={showCreate}
         segments={segments}
-        onClose={() => setShowCreate(false)}
-        onCreated={() => { setShowCreate(false); load(); }}
+        onClose={() => {
+          setShowCreate(false);
+          setPrefillCampaign(null);
+        }}
+        initialValues={prefillCampaign}
+        onCreated={async () => {
+          setShowCreate(false);
+          setPrefillCampaign(null);
+          await load();
+        }}
       />
     </div>
   );
 }
 
-function CampaignCard({ campaign, onLaunch, onRefresh }: {
-  campaign: Campaign; onLaunch: (id: string) => void; onRefresh: () => void;
+function CampaignCard({ campaign, segmentName, onLaunch, onPause, onCancel }: {
+  campaign: Campaign;
+  segmentName?: string;
+  onLaunch: (id: string) => void;
+  onPause: (id: string) => void;
+  onCancel: (id: string) => void;
 }) {
   const statusVariant = STATUS_COLORS[campaign.status] || 'gray';
+  const canLaunch = campaign.status === 'DRAFT' || campaign.status === 'SCHEDULED' || campaign.status === 'PAUSED';
+  const canPause = campaign.status === 'RUNNING' || campaign.status === 'ACTIVE';
+  const canCancel = campaign.status !== 'COMPLETED' && campaign.status !== 'CANCELLED';
 
   return (
     <div className="card hover:shadow-md transition-shadow">
@@ -206,7 +303,7 @@ function CampaignCard({ campaign, onLaunch, onRefresh }: {
           <p className="text-[10px] text-gray-400">Sent</p>
         </div>
         <div className="bg-gray-50 rounded-lg p-2">
-          <p className="text-sm font-bold text-blue-600">{formatNumber(campaign.openCount ?? 0)}</p>
+          <p className="text-sm font-bold text-blue-600">{formatNumber(campaign.readCount ?? campaign.openCount ?? 0)}</p>
           <p className="text-[10px] text-gray-400">Opened</p>
         </div>
         <div className="bg-gray-50 rounded-lg p-2">
@@ -220,10 +317,10 @@ function CampaignCard({ campaign, onLaunch, onRefresh }: {
           <Calendar className="w-3.5 h-3.5" />
           {campaign.scheduledAt ? formatDateTime(campaign.scheduledAt) : 'Not scheduled'}
         </div>
-        {campaign.targetSegment && (
+        {segmentName && (
           <div className="flex items-center gap-1">
             <Users className="w-3.5 h-3.5" />
-            {campaign.targetSegment.name}
+            {segmentName}
           </div>
         )}
       </div>
@@ -231,7 +328,7 @@ function CampaignCard({ campaign, onLaunch, onRefresh }: {
       <div className="flex items-center justify-between pt-3 border-t border-gray-100">
         <span className="text-xs text-gray-400">{formatRelativeTime(campaign.createdAt)}</span>
         <div className="flex gap-1">
-          {campaign.status === 'DRAFT' && (
+          {canLaunch && (
             <button
               onClick={() => onLaunch(campaign.id)}
               className="flex items-center gap-1 px-2.5 py-1.5 bg-green-600 text-white text-xs rounded-lg hover:bg-green-700 transition-colors"
@@ -239,9 +336,22 @@ function CampaignCard({ campaign, onLaunch, onRefresh }: {
               <Play className="w-3 h-3" /> Launch
             </button>
           )}
-          <button className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
-            <BarChart2 className="w-4 h-4" />
-          </button>
+          {canPause && (
+            <button
+              onClick={() => onPause(campaign.id)}
+              className="flex items-center gap-1 px-2.5 py-1.5 bg-amber-500 text-white text-xs rounded-lg hover:bg-amber-600 transition-colors"
+            >
+              <Pause className="w-3 h-3" /> Pause
+            </button>
+          )}
+          {canCancel && (
+            <button
+              onClick={() => onCancel(campaign.id)}
+              className="flex items-center gap-1 px-2.5 py-1.5 bg-rose-500 text-white text-xs rounded-lg hover:bg-rose-600 transition-colors"
+            >
+              <XCircle className="w-3 h-3" /> Cancel
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -303,14 +413,59 @@ function SegmentsList({ segments, loading, onRefresh }: {
   );
 }
 
-function CreateCampaignModal({ open, segments, onClose, onCreated }: {
-  open: boolean; segments: Segment[]; onClose: () => void; onCreated: () => void;
+function CreateCampaignModal({ open, segments, initialValues, onClose, onCreated }: {
+  open: boolean;
+  segments: Segment[];
+  initialValues?: Partial<CreateCampaignFormValues> | null;
+  onClose: () => void;
+  onCreated: () => void;
 }) {
-  const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm();
+  const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm<CreateCampaignFormValues>({
+    defaultValues: {
+      name: '',
+      type: 'EMAIL',
+      segmentId: '',
+      subject: '',
+      content: '',
+      scheduledAt: '',
+      description: '',
+    },
+  });
 
-  const onSubmit = async (data: Record<string, unknown>) => {
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    reset({
+      name: initialValues?.name || '',
+      type: initialValues?.type || 'EMAIL',
+      segmentId: initialValues?.segmentId || '',
+      subject: initialValues?.subject || '',
+      content: initialValues?.content || '',
+      scheduledAt: initialValues?.scheduledAt || '',
+      description: initialValues?.description || '',
+    });
+  }, [open, initialValues, reset]);
+
+  const onSubmit = async (data: CreateCampaignFormValues) => {
+    const payload: Record<string, unknown> = {
+      name: data.name,
+      type: data.type,
+      subject: data.subject,
+      content: data.content,
+    };
+    if (data.segmentId) {
+      payload.segmentId = data.segmentId;
+    }
+    if (data.scheduledAt) {
+      payload.scheduledAt = data.scheduledAt;
+    }
+    if (data.description) {
+      payload.description = data.description;
+    }
+
     try {
-      await campaignApi.create(data);
+      await campaignApi.create(payload);
       toast.success('Campaign created');
       reset();
       onCreated();
@@ -345,8 +500,8 @@ function CreateCampaignModal({ open, segments, onClose, onCreated }: {
             <select {...register('type', { required: true })} className="input-field">
               <option value="EMAIL">Email</option>
               <option value="SMS">SMS</option>
-              <option value="ZALO">Zalo</option>
-              <option value="PUSH">Push Notification</option>
+                <option value="ZALO_ZNS">Zalo ZNS</option>
+                <option value="PUSH_NOTIFICATION">Push Notification</option>
             </select>
           </div>
           <div>

@@ -47,7 +47,9 @@ const PRIORITY_STYLE: Record<AICampaignSuggestion['priority'], { label: string; 
   low:    { label: 'Ưu tiên thấp',  bg: 'bg-blue-50',   text: 'text-blue-600',   dot: 'bg-blue-400' },
 };
 
-function CampaignCard({ campaign }: { campaign: AICampaignSuggestion }) {
+const CAMPAIGN_DRAFT_STORAGE_KEY = 'campaignSuggestionDraft';
+
+function CampaignCard({ campaign, onCreateCampaign }: { campaign: AICampaignSuggestion; onCreateCampaign: (campaign: AICampaignSuggestion) => void }) {
   const style = PRIORITY_STYLE[campaign.priority];
   return (
     <div className={cn('rounded-xl border p-4 flex flex-col gap-2', style.bg, 'border-gray-200')}>
@@ -94,6 +96,14 @@ function CampaignCard({ campaign }: { campaign: AICampaignSuggestion }) {
           </div>
         </div>
       )}
+      <div className="pt-2">
+        <button
+          onClick={() => onCreateCampaign(campaign)}
+          className="btn-secondary w-full text-sm"
+        >
+          Tạo chiến dịch từ gợi ý
+        </button>
+      </div>
     </div>
   );
 }
@@ -186,6 +196,11 @@ export default function AIAnalysisDetail() {
     deleteAnalysis(analysis.id);
     toast.success('Đã xóa phân tích');
     navigate('/reports/analyses');
+  };
+
+  const handleCreateCampaign = (campaign: AICampaignSuggestion) => {
+    localStorage.setItem(CAMPAIGN_DRAFT_STORAGE_KEY, JSON.stringify(campaign));
+    navigate('/campaigns?fromAI=1');
   };
 
   if (loading) return <div className="flex justify-center py-24"><LoadingSpinner size="lg" /></div>;
@@ -317,7 +332,7 @@ export default function AIAnalysisDetail() {
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {analysis.campaignSuggestions.map((c, i) => (
-              <CampaignCard key={i} campaign={c} />
+              <CampaignCard key={i} campaign={c} onCreateCampaign={handleCreateCampaign} />
             ))}
           </div>
         </div>

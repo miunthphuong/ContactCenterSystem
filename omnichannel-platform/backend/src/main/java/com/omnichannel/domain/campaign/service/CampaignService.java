@@ -47,12 +47,21 @@ public class CampaignService {
 
     @Transactional
     public CampaignDto create(CreateCampaignRequest request, String userEmail) {
+        CampaignStatus initialStatus = CampaignStatus.DRAFT;
+        if (request.scheduledAt() != null) {
+            if (request.scheduledAt().isBefore(LocalDateTime.now())) {
+                throw new BusinessException("Scheduled time must be in the future");
+            }
+            initialStatus = CampaignStatus.SCHEDULED;
+        }
+
         Campaign campaign = Campaign.builder()
                 .name(request.name())
                 .type(request.type())
-                .status(CampaignStatus.DRAFT)
+                .status(initialStatus)
                 .subject(request.subject())
                 .content(request.content())
+                .description(request.description())
                 .segmentId(request.segmentId())
                 .scheduledAt(request.scheduledAt())
                 .createdByEmail(userEmail)
@@ -75,6 +84,7 @@ public class CampaignService {
         if (request.name() != null) campaign.setName(request.name());
         if (request.subject() != null) campaign.setSubject(request.subject());
         if (request.content() != null) campaign.setContent(request.content());
+        if (request.description() != null) campaign.setDescription(request.description());
         if (request.segmentId() != null) campaign.setSegmentId(request.segmentId());
         if (request.scheduledAt() != null) campaign.setScheduledAt(request.scheduledAt());
 
@@ -220,7 +230,7 @@ public class CampaignService {
     private CampaignDto mapToDto(Campaign c) {
         return new CampaignDto(
                 c.getId(), c.getName(), c.getType(), c.getStatus(),
-                c.getSubject(), c.getContent(), c.getSegmentId(),
+            c.getSubject(), c.getContent(), c.getDescription(), c.getSegmentId(),
                 c.getScheduledAt(), c.getStartedAt(), c.getCompletedAt(),
                 c.getTotalRecipients(), c.getSentCount(), c.getDeliveredCount(),
                 c.getReadCount(), c.getClickCount(), c.getFailedCount(),

@@ -160,7 +160,7 @@ export const campaignApi = {
   update: (id: string, data: Record<string, unknown>) =>
     api.put(`/campaigns/${id}`, data),
   schedule: (id: string, scheduledAt: string) =>
-    api.put(`/campaigns/${id}/schedule`, { scheduledAt }),
+    api.put(`/campaigns/${id}/schedule`, null, { params: { scheduledAt } }),
   launch: (id: string) => api.put(`/campaigns/${id}/launch`),
   pause: (id: string) => api.put(`/campaigns/${id}/pause`),
   cancel: (id: string) => api.put(`/campaigns/${id}/cancel`),

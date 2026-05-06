@@ -12,6 +12,7 @@ public record CreateCampaignRequest(
         @NotNull(message = "Campaign type is required") CampaignType type,
         String subject,
         String content,
+        String description,
         UUID segmentId,
         LocalDateTime scheduledAt
 ) {}
