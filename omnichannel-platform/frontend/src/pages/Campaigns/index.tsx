@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Plus, Megaphone, Mail, MessageSquare, Send,
   Play, Pause, XCircle, Users, Calendar,
@@ -36,6 +36,7 @@ const STATUS_COLORS: Record<string, 'default' | 'primary' | 'success' | 'warning
 };
 
 const SUGGESTION_DRAFT_KEY = 'campaignSuggestionDraft';
+const CAMPAIGN_PAGE_SIZE = 12;
 
 type CreateCampaignFormValues = {
   name: string;
@@ -51,31 +52,91 @@ export default function Campaigns() {
   const location = useLocation();
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [segments, setSegments] = useState<Segment[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loadingCampaigns, setLoadingCampaigns] = useState(true);
+  const [loadingSegments, setLoadingSegments] = useState(true);
+  const [loadingMoreCampaigns, setLoadingMoreCampaigns] = useState(false);
+  const [campaignPage, setCampaignPage] = useState(0);
+  const [hasMoreCampaigns, setHasMoreCampaigns] = useState(true);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('All');
   const [showCreate, setShowCreate] = useState(false);
   const [activeTab, setActiveTab] = useState<'Campaigns' | 'Segments'>('Campaigns');
   const [prefillCampaign, setPrefillCampaign] = useState<Partial<CreateCampaignFormValues> | null>(null);
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
-  const load = async () => {
-    setLoading(true);
+  const loadSegments = useCallback(async () => {
+    setLoadingSegments(true);
     try {
-      const [campRes, segRes] = await Promise.all([
-        campaignApi.getAll(0, 50),
-        segmentApi.getAll(0, 50),
-      ]);
-      setCampaigns(campRes.data.data?.content || []);
+      const segRes = await segmentApi.getAll(0, 50);
       setSegments(segRes.data.data?.content || []);
     } catch {
-      setCampaigns([]);
       setSegments([]);
-      toast.error('Failed to load campaigns or segments');
+      toast.error('Failed to load segments');
     } finally {
-      setLoading(false);
+      setLoadingSegments(false);
     }
-  };
+  }, []);
 
-  useEffect(() => { load(); }, []);
+  const loadCampaignPage = useCallback(async (page: number, append: boolean) => {
+    if (append) {
+      setLoadingMoreCampaigns(true);
+    } else {
+      setLoadingCampaigns(true);
+    }
+
+    try {
+      const campRes = await campaignApi.getAll(page, CAMPAIGN_PAGE_SIZE);
+      const paged = campRes.data.data;
+      const nextItems = paged?.content || [];
+
+      setCampaigns((prev) => (append ? [...prev, ...nextItems] : nextItems));
+      setCampaignPage(paged?.page ?? page);
+      setHasMoreCampaigns(!(paged?.last ?? nextItems.length < CAMPAIGN_PAGE_SIZE));
+    } catch {
+      if (!append) {
+        setCampaigns([]);
+      }
+      toast.error(append ? 'Failed to load more campaigns' : 'Failed to load campaigns');
+    } finally {
+      if (append) {
+        setLoadingMoreCampaigns(false);
+      } else {
+        setLoadingCampaigns(false);
+      }
+    }
+  }, []);
+
+  const reloadCampaigns = useCallback(async () => {
+    setCampaignPage(0);
+    setHasMoreCampaigns(true);
+    await loadCampaignPage(0, false);
+  }, [loadCampaignPage]);
+
+  useEffect(() => {
+    void Promise.all([reloadCampaigns(), loadSegments()]);
+  }, [reloadCampaigns, loadSegments]);
+
+  useEffect(() => {
+    if (activeTab !== 'Campaigns' || !hasMoreCampaigns || loadingCampaigns || loadingMoreCampaigns) {
+      return;
+    }
+
+    const sentinel = loadMoreRef.current;
+    if (!sentinel) {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting && !loadingMoreCampaigns && hasMoreCampaigns) {
+          void loadCampaignPage(campaignPage + 1, true);
+        }
+      },
+      { root: null, rootMargin: '200px 0px', threshold: 0.1 }
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [activeTab, campaignPage, hasMoreCampaigns, loadCampaignPage, loadingCampaigns, loadingMoreCampaigns]);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -113,7 +174,7 @@ export default function Campaigns() {
     try {
       await campaignApi.launch(id);
       toast.success('Campaign launched');
-      await load();
+      await reloadCampaigns();
     } catch {
       toast.error('Failed to launch campaign');
     }
@@ -123,7 +184,7 @@ export default function Campaigns() {
     try {
       await campaignApi.pause(id);
       toast.success('Campaign paused');
-      await load();
+      await reloadCampaigns();
     } catch {
       toast.error('Failed to pause campaign');
     }
@@ -133,7 +194,7 @@ export default function Campaigns() {
     try {
       await campaignApi.cancel(id);
       toast.success('Campaign cancelled');
-      await load();
+      await reloadCampaigns();
     } catch {
       toast.error('Failed to cancel campaign');
     }
@@ -214,9 +275,9 @@ export default function Campaigns() {
             ))}
           </div>
 
-          {loading ? (
+          {loadingCampaigns && campaigns.length === 0 ? (
             <div className="flex justify-center py-16"><LoadingSpinner size="lg" /></div>
-          ) : filtered.length === 0 ? (
+          ) : filtered.length === 0 && !hasMoreCampaigns ? (
             <EmptyState
               icon={<Megaphone className="w-8 h-8 text-gray-400" />}
               title="No campaigns found"
@@ -228,24 +289,38 @@ export default function Campaigns() {
               }
             />
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-              {filtered.map((campaign) => (
-                <CampaignCard
-                  key={campaign.id}
-                  campaign={campaign}
-                  segmentName={campaign.segmentId ? segmentNameById.get(campaign.segmentId) : campaign.targetSegment?.name}
-                  onLaunch={handleLaunch}
-                  onPause={handlePause}
-                  onCancel={handleCancel}
-                />
-              ))}
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {filtered.map((campaign) => (
+                  <CampaignCard
+                    key={campaign.id}
+                    campaign={campaign}
+                    segmentName={campaign.segmentId ? segmentNameById.get(campaign.segmentId) : campaign.targetSegment?.name}
+                    onLaunch={handleLaunch}
+                    onPause={handlePause}
+                    onCancel={handleCancel}
+                  />
+                ))}
+              </div>
+
+              {filtered.length === 0 && hasMoreCampaigns && (
+                <div className="text-center text-sm text-gray-500 py-2">Loading more campaigns for this filter...</div>
+              )}
+
+              <div ref={loadMoreRef} className="flex items-center justify-center py-2 min-h-8">
+                {loadingMoreCampaigns && <LoadingSpinner size="sm" />}
+              </div>
+
+              {!hasMoreCampaigns && filtered.length > 0 && (
+                <p className="text-center text-xs text-gray-400">You have reached the end of the list</p>
+              )}
             </div>
           )}
         </>
       )}
 
       {activeTab === 'Segments' && (
-        <SegmentsList segments={segments} loading={loading} onRefresh={load} />
+        <SegmentsList segments={segments} loading={loadingSegments} onRefresh={loadSegments} />
       )}
 
       <CreateCampaignModal
@@ -259,7 +334,7 @@ export default function Campaigns() {
         onCreated={async () => {
           setShowCreate(false);
           setPrefillCampaign(null);
-          await load();
+          await reloadCampaigns();
         }}
       />
     </div>
