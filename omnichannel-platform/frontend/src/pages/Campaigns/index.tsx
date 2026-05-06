@@ -37,6 +37,7 @@ const STATUS_COLORS: Record<string, 'default' | 'primary' | 'success' | 'warning
 
 const SUGGESTION_DRAFT_KEY = 'campaignSuggestionDraft';
 const CAMPAIGN_PAGE_SIZE = 12;
+const SEGMENT_PAGE_SIZE = 12;
 
 type CreateCampaignFormValues = {
   name: string;
@@ -55,26 +56,52 @@ export default function Campaigns() {
   const [loadingCampaigns, setLoadingCampaigns] = useState(true);
   const [loadingSegments, setLoadingSegments] = useState(true);
   const [loadingMoreCampaigns, setLoadingMoreCampaigns] = useState(false);
+  const [loadingMoreSegments, setLoadingMoreSegments] = useState(false);
   const [campaignPage, setCampaignPage] = useState(0);
+  const [segmentPage, setSegmentPage] = useState(0);
   const [hasMoreCampaigns, setHasMoreCampaigns] = useState(true);
+  const [hasMoreSegments, setHasMoreSegments] = useState(true);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('All');
   const [showCreate, setShowCreate] = useState(false);
   const [activeTab, setActiveTab] = useState<'Campaigns' | 'Segments'>('Campaigns');
   const [prefillCampaign, setPrefillCampaign] = useState<Partial<CreateCampaignFormValues> | null>(null);
-  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const campaignLoadMoreRef = useRef<HTMLDivElement | null>(null);
+  const segmentLoadMoreRef = useRef<HTMLDivElement | null>(null);
 
-  const loadSegments = useCallback(async () => {
-    setLoadingSegments(true);
+  const loadSegmentPage = useCallback(async (page: number, append: boolean) => {
+    if (append) {
+      setLoadingMoreSegments(true);
+    } else {
+      setLoadingSegments(true);
+    }
+
     try {
-      const segRes = await segmentApi.getAll(0, 50);
-      setSegments(segRes.data.data?.content || []);
+      const segRes = await segmentApi.getAll(page, SEGMENT_PAGE_SIZE);
+      const paged = segRes.data.data;
+      const nextItems = paged?.content || [];
+
+      setSegments((prev) => (append ? [...prev, ...nextItems] : nextItems));
+      setSegmentPage(paged?.page ?? page);
+      setHasMoreSegments(!(paged?.last ?? nextItems.length < SEGMENT_PAGE_SIZE));
     } catch {
-      setSegments([]);
-      toast.error('Failed to load segments');
+      if (!append) {
+        setSegments([]);
+      }
+      toast.error(append ? 'Failed to load more segments' : 'Failed to load segments');
     } finally {
-      setLoadingSegments(false);
+      if (append) {
+        setLoadingMoreSegments(false);
+      } else {
+        setLoadingSegments(false);
+      }
     }
   }, []);
+
+  const reloadSegments = useCallback(async () => {
+    setSegmentPage(0);
+    setHasMoreSegments(true);
+    await loadSegmentPage(0, false);
+  }, [loadSegmentPage]);
 
   const loadCampaignPage = useCallback(async (page: number, append: boolean) => {
     if (append) {
@@ -112,15 +139,15 @@ export default function Campaigns() {
   }, [loadCampaignPage]);
 
   useEffect(() => {
-    void Promise.all([reloadCampaigns(), loadSegments()]);
-  }, [reloadCampaigns, loadSegments]);
+    void Promise.all([reloadCampaigns(), reloadSegments()]);
+  }, [reloadCampaigns, reloadSegments]);
 
   useEffect(() => {
     if (activeTab !== 'Campaigns' || !hasMoreCampaigns || loadingCampaigns || loadingMoreCampaigns) {
       return;
     }
 
-    const sentinel = loadMoreRef.current;
+    const sentinel = campaignLoadMoreRef.current;
     if (!sentinel) {
       return;
     }
@@ -137,6 +164,29 @@ export default function Campaigns() {
     observer.observe(sentinel);
     return () => observer.disconnect();
   }, [activeTab, campaignPage, hasMoreCampaigns, loadCampaignPage, loadingCampaigns, loadingMoreCampaigns]);
+
+  useEffect(() => {
+    if (activeTab !== 'Segments' || !hasMoreSegments || loadingSegments || loadingMoreSegments) {
+      return;
+    }
+
+    const sentinel = segmentLoadMoreRef.current;
+    if (!sentinel) {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting && !loadingMoreSegments && hasMoreSegments) {
+          void loadSegmentPage(segmentPage + 1, true);
+        }
+      },
+      { root: null, rootMargin: '200px 0px', threshold: 0.1 }
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [activeTab, hasMoreSegments, loadSegmentPage, loadingMoreSegments, loadingSegments, segmentPage]);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -307,7 +357,7 @@ export default function Campaigns() {
                 <div className="text-center text-sm text-gray-500 py-2">Loading more campaigns for this filter...</div>
               )}
 
-              <div ref={loadMoreRef} className="flex items-center justify-center py-2 min-h-8">
+              <div ref={campaignLoadMoreRef} className="flex items-center justify-center py-2 min-h-8">
                 {loadingMoreCampaigns && <LoadingSpinner size="sm" />}
               </div>
 
@@ -320,7 +370,14 @@ export default function Campaigns() {
       )}
 
       {activeTab === 'Segments' && (
-        <SegmentsList segments={segments} loading={loadingSegments} onRefresh={loadSegments} />
+        <SegmentsList
+          segments={segments}
+          loading={loadingSegments}
+          loadingMore={loadingMoreSegments}
+          hasMore={hasMoreSegments}
+          loadMoreRef={segmentLoadMoreRef}
+          onRefresh={reloadSegments}
+        />
       )}
 
       <CreateCampaignModal
@@ -433,8 +490,13 @@ function CampaignCard({ campaign, segmentName, onLaunch, onPause, onCancel }: {
   );
 }
 
-function SegmentsList({ segments, loading, onRefresh }: {
-  segments: Segment[]; loading: boolean; onRefresh: () => void;
+function SegmentsList({ segments, loading, loadingMore, hasMore, loadMoreRef, onRefresh }: {
+  segments: Segment[];
+  loading: boolean;
+  loadingMore: boolean;
+  hasMore: boolean;
+  loadMoreRef: React.RefObject<HTMLDivElement>;
+  onRefresh: () => Promise<void>;
 }) {
   const [showCreate, setShowCreate] = useState(false);
 
@@ -446,6 +508,7 @@ function SegmentsList({ segments, loading, onRefresh }: {
           <Plus className="w-4 h-4" /> New Segment
         </button>
       </div>
+
       {loading ? (
         <div className="flex justify-center py-16"><LoadingSpinner size="lg" /></div>
       ) : segments.length === 0 ? (
@@ -455,34 +518,47 @@ function SegmentsList({ segments, loading, onRefresh }: {
           description="Create segments to target specific customer groups"
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {segments.map((seg) => (
-            <div key={seg.id} className="card hover:shadow-md transition-shadow">
-              <div className="flex items-start justify-between mb-2">
-                <div className="w-9 h-9 bg-blue-100 rounded-lg flex items-center justify-center text-blue-600">
-                  <Users className="w-4 h-4" />
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {segments.map((seg) => (
+              <div key={seg.id} className="card hover:shadow-md transition-shadow">
+                <div className="flex items-start justify-between mb-2">
+                  <div className="w-9 h-9 bg-blue-100 rounded-lg flex items-center justify-center text-blue-600">
+                    <Users className="w-4 h-4" />
+                  </div>
+                  <span className="text-xs text-gray-400">{formatRelativeTime(seg.createdAt)}</span>
                 </div>
-                <span className="text-xs text-gray-400">{formatRelativeTime(seg.createdAt)}</span>
-              </div>
-              <h3 className="font-semibold text-gray-900 mb-1">{seg.name}</h3>
-              {seg.description && (
-                <p className="text-xs text-gray-500 mb-3 line-clamp-2">{seg.description}</p>
-              )}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1 text-sm font-medium text-blue-600">
-                  <Users className="w-3.5 h-3.5" />
-                  {formatNumber(seg.customerCount ?? 0)} customers
+                <h3 className="font-semibold text-gray-900 mb-1">{seg.name}</h3>
+                {seg.description && (
+                  <p className="text-xs text-gray-500 mb-3 line-clamp-2">{seg.description}</p>
+                )}
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1 text-sm font-medium text-blue-600">
+                    <Users className="w-3.5 h-3.5" />
+                    {formatNumber(seg.customerCount ?? 0)} customers
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
+
+          <div ref={loadMoreRef} className="flex items-center justify-center py-2 min-h-8">
+            {loadingMore && <LoadingSpinner size="sm" />}
+          </div>
+
+          {!hasMore && segments.length > 0 && (
+            <p className="text-center text-xs text-gray-400">You have reached the end of the list</p>
+          )}
         </div>
       )}
 
       <CreateSegmentModal
         open={showCreate}
         onClose={() => setShowCreate(false)}
-        onCreated={() => { setShowCreate(false); onRefresh(); }}
+        onCreated={async () => {
+          setShowCreate(false);
+          await onRefresh();
+        }}
       />
     </>
   );
