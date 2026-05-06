@@ -13,6 +13,7 @@ import SearchInput from '../../components/common/SearchInput';
 import Modal from '../../components/common/Modal';
 import { formatDateTime, formatRelativeTime, formatNumber } from '../../utils/format';
 import { cn } from '../../utils/cn';
+import { matchesIgnoringDiacritics } from '../../utils/stringNormalization';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
 
@@ -302,8 +303,6 @@ export default function Campaigns() {
   }, [segments]);
 
   const filtered = useMemo(() => {
-    const normalizedKeyword = keywordFilter.trim().toLowerCase();
-
     return campaigns.filter((campaign) => {
       const matchType = typeFilter === 'All' || campaign.type === typeFilter;
       const matchStatus = statusFilter === 'All' || campaign.status === statusFilter;
@@ -326,15 +325,16 @@ export default function Campaigns() {
         return true;
       })();
 
-      if (!normalizedKeyword) {
+      if (!keywordFilter.trim()) {
         return matchType && matchStatus && matchSegment && matchDate;
       }
 
-      const searchableText = [campaign.name, campaign.subject, campaign.content, campaign.description]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-      const matchKeyword = searchableText.includes(normalizedKeyword);
+      const matchKeyword = (
+        matchesIgnoringDiacritics(campaign.name, keywordFilter) ||
+        matchesIgnoringDiacritics(campaign.subject, keywordFilter) ||
+        matchesIgnoringDiacritics(campaign.content, keywordFilter) ||
+        matchesIgnoringDiacritics(campaign.description, keywordFilter)
+      );
 
       return matchType && matchStatus && matchSegment && matchDate && matchKeyword;
     });

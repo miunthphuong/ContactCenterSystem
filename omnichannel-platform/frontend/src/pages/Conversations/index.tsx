@@ -15,6 +15,7 @@ import ChatWindow from './ChatWindow';
 import { channelApi, conversationApi, customerApi } from '../../services/api';
 import { formatRelativeTime, truncate } from '../../utils/format';
 import { cn } from '../../utils/cn';
+import { matchesIgnoringDiacritics } from '../../utils/stringNormalization';
 
 const STATUS_FILTERS: { label: string; value: string }[] = [
   { label: 'All', value: '' },
@@ -106,11 +107,10 @@ export default function Conversations() {
     if (!matchesConversationType) return false;
 
     if (!searchQuery) return true;
-    const q = searchQuery.toLowerCase();
     return (
-      c.customer?.fullName?.toLowerCase().includes(q) ||
-      c.customer?.phone?.toLowerCase().includes(q) ||
-      c.lastMessageContent?.toLowerCase().includes(q)
+      matchesIgnoringDiacritics(c.customer?.fullName, searchQuery) ||
+      matchesIgnoringDiacritics(c.customer?.phone, searchQuery) ||
+      matchesIgnoringDiacritics(c.lastMessageContent, searchQuery)
     );
   });
 

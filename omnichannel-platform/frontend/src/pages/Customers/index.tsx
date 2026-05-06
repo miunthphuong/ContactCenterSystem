@@ -16,6 +16,7 @@ import EmptyState from '../../components/common/EmptyState';
 import Pagination from '../../components/common/Pagination';
 import Modal from '../../components/common/Modal';
 import { formatCurrency, formatRelativeTime } from '../../utils/format';
+import { matchesIgnoringDiacritics } from '../../utils/stringNormalization';
 import { getCustomerDefaultPageSize, getCustomerPageSizeOptions } from '../../utils/adminSettings';
 
 const rankColors: Record<MemberRank, { variant: 'default' | 'primary' | 'success' | 'warning' | 'danger' | 'info' | 'gray'; label: string }> = {
