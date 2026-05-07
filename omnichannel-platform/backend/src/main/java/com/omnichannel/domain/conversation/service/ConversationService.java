@@ -40,6 +40,11 @@ public class ConversationService {
     private final KafkaTemplate<String, Object> kafkaTemplate;
     private final FacebookMessengerService facebookMessengerService;
     private final WhatsAppMessengerService whatsAppMessengerService;
+    private final InstagramMessengerService instagramMessengerService;
+    private final ZaloMessengerService zaloMessengerService;
+    private final TelegramMessengerService telegramMessengerService;
+    private final EmailMessengerService emailMessengerService;
+    private final SmsMessengerService smsMessengerService;
 
     @Transactional(readOnly = true)
     public PageResponse<ConversationDto> getAll(ConversationStatus status, String channelType, Pageable pageable) {
@@ -199,6 +204,17 @@ public class ConversationService {
                     && channel.getPageId() != null) {
                 whatsAppMessengerService.sendToWhatsApp(
                         channel.getPageId(), channel.getAccessToken(), externalId, request.content());
+            } else if (channel.getType() == ChannelType.INSTAGRAM && externalId != null) {
+                instagramMessengerService.sendToInstagram(externalId, channel.getAccessToken(), request.content());
+            } else if (channel.getType() == ChannelType.ZALO_OA && externalId != null
+                    && channel.getPageId() != null) {
+                zaloMessengerService.sendToZalo(channel.getPageId(), channel.getAccessToken(), externalId, request.content());
+            } else if (channel.getType() == ChannelType.TELEGRAM && externalId != null) {
+                telegramMessengerService.sendToTelegram(channel.getAccessToken(), externalId, request.content());
+            } else if (channel.getType() == ChannelType.EMAIL && externalId != null) {
+                emailMessengerService.sendEmail(channel, externalId, "Re: " + conversation.getSubject(), request.content());
+            } else if (channel.getType() == ChannelType.SMS && externalId != null) {
+                smsMessengerService.sendSms(channel, externalId, request.content());
             }
         }
 

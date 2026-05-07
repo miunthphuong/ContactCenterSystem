@@ -1,5 +1,6 @@
 package com.omnichannel.domain.conversation.controller;
 
+import com.omnichannel.domain.conversation.dto.FacebookWebhookRequest;
 import com.omnichannel.domain.conversation.service.InstagramMessengerService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,12 +31,12 @@ public class InstagramWebhookController {
     }
 
     /**
-     * Instagram sends incoming messages here.
+     * Instagram sends incoming DM messages here (same format as Facebook Messenger).
      */
     @PostMapping("/instagram")
-    public ResponseEntity<String> receive(@RequestBody Object request) {
-        log.debug("Received Instagram webhook: {}", request);
-        // TODO: Parse and process Instagram webhook payload
+    public ResponseEntity<String> receive(@RequestBody FacebookWebhookRequest request) {
+        log.debug("Received Instagram webhook: object={}", request.getObject());
+        instagramMessengerService.processWebhook(request);
         return ResponseEntity.ok("EVENT_RECEIVED");
     }
 }

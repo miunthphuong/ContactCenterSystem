@@ -118,16 +118,86 @@ springdoc:
 facebook:
   verify-token: ${FACEBOOK_VERIFY_TOKEN:omnichannel-verify-token}
   app-secret: ${FACEBOOK_APP_SECRET:}
+  auto-provision: ${FACEBOOK_AUTO_PROVISION:false}
+  channel-name: ${FACEBOOK_CHANNEL_NAME:Facebook Messenger}
+  page-id: ${FACEBOOK_PAGE_ID:}
+  access-token: ${FACEBOOK_ACCESS_TOKEN:}
+  webhook-url: ${FACEBOOK_WEBHOOK_URL:}
 
 instagram:
   verify-token: ${INSTAGRAM_VERIFY_TOKEN:omnichannel-verify-token}
-  app-id: ${INSTAGRAM_APP_ID:}
-  app-secret: ${INSTAGRAM_APP_SECRET:}
+  auto-provision: ${INSTAGRAM_AUTO_PROVISION:false}
+  channel-name: ${INSTAGRAM_CHANNEL_NAME:Instagram Direct}
+  page-id: ${INSTAGRAM_PAGE_ID:}
   access-token: ${INSTAGRAM_ACCESS_TOKEN:}
+  webhook-url: ${INSTAGRAM_WEBHOOK_URL:}
+
 zalo:
   verify-token: ${ZALO_VERIFY_TOKEN:omnichannel-zalo-token}
+  auto-provision: ${ZALO_AUTO_PROVISION:false}
+  channel-name: ${ZALO_CHANNEL_NAME:Zalo OA}
   app-id: ${ZALO_APP_ID:}
   access-token: ${ZALO_ACCESS_TOKEN:}
+  webhook-url: ${ZALO_WEBHOOK_URL:}
+
+telegram:
+  verify-token: ${TELEGRAM_VERIFY_TOKEN:omnichannel-telegram-token}
+  auto-provision: ${TELEGRAM_AUTO_PROVISION:false}
+  channel-name: ${TELEGRAM_CHANNEL_NAME:Telegram Bot}
+  bot-token: ${TELEGRAM_BOT_TOKEN:}
+  webhook-url: ${TELEGRAM_WEBHOOK_URL:}
+
+webchat:
+  auto-provision: ${WEBCHAT_AUTO_PROVISION:true}
+  channel-name: ${WEBCHAT_CHANNEL_NAME:Web Chat}
+  widget-url: ${WEBCHAT_WIDGET_URL:}
+
+email:
+  verify-token: ${EMAIL_VERIFY_TOKEN:omnichannel-email-token}
+  auto-provision: ${EMAIL_AUTO_PROVISION:false}
+  channel-name: ${EMAIL_CHANNEL_NAME:Email Support}
+  mailgun-api-key: ${EMAIL_MAILGUN_API_KEY:}
+  mailgun-domain: ${EMAIL_MAILGUN_DOMAIN:}
+  identifier: ${EMAIL_IDENTIFIER:}
+
+sms:
+  verify-token: ${SMS_VERIFY_TOKEN:omnichannel-sms-token}
+  auto-provision: ${SMS_AUTO_PROVISION:false}
+  channel-name: ${SMS_CHANNEL_NAME:SMS Support}
+  twilio-account-sid: ${SMS_TWILIO_ACCOUNT_SID:}
+  twilio-auth-token: ${SMS_TWILIO_AUTH_TOKEN:}
+  identifier: ${SMS_IDENTIFIER:}
+
+tiktok:
+  auto-provision: ${TIKTOK_AUTO_PROVISION:false}
+  channel-name: ${TIKTOK_CHANNEL_NAME:TikTok Shop}
+
+shopee:
+  auto-provision: ${SHOPEE_AUTO_PROVISION:false}
+  channel-name: ${SHOPEE_CHANNEL_NAME:Shopee Chat}
+
+lazada:
+  auto-provision: ${LAZADA_AUTO_PROVISION:false}
+  channel-name: ${LAZADA_CHANNEL_NAME:Lazada Chat}
+
+tiki:
+  auto-provision: ${TIKI_AUTO_PROVISION:false}
+  channel-name: ${TIKI_CHANNEL_NAME:Tiki Chat}
+
+youtube:
+  auto-provision: ${YOUTUBE_AUTO_PROVISION:false}
+  channel-name: ${YOUTUBE_CHANNEL_NAME:YouTube Comments}
+
+google-business:
+  auto-provision: ${GOOGLE_BUSINESS_AUTO_PROVISION:false}
+  channel-name: ${GOOGLE_BUSINESS_CHANNEL_NAME:Google Business}
+
+call:
+  auto-provision: ${CALL_AUTO_PROVISION:false}
+  channel-name: ${CALL_CHANNEL_NAME:Phone Calls}
+
+generic-channel:
+  verify-token: ${GENERIC_CHANNEL_VERIFY_TOKEN:omnichannel-verify-token}
 
 whatsapp:
   verify-token: ${WHATSAPP_VERIFY_TOKEN:omnichannel-whatsapp-token}

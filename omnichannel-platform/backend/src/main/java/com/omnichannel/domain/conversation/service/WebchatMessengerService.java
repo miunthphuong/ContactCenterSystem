@@ -1,0 +1,165 @@
+package com.omnichannel.domain.conversation.service;
+
+import com.omnichannel.domain.chatbot.service.ChatbotService;
+import com.omnichannel.domain.conversation.dto.MessageDto;
+import com.omnichannel.domain.conversation.dto.WebchatWebhookRequest;
+import com.omnichannel.domain.conversation.entity.*;
+import com.omnichannel.domain.conversation.repository.ChannelRepository;
+import com.omnichannel.domain.conversation.repository.ConversationRepository;
+import com.omnichannel.domain.conversation.repository.MessageRepository;
+import com.omnichannel.domain.customer.entity.Customer;
+import com.omnichannel.domain.customer.repository.CustomerRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class WebchatMessengerService {
+
+    private final ChannelRepository channelRepository;
+    private final CustomerRepository customerRepository;
+    private final ConversationRepository conversationRepository;
+    private final MessageRepository messageRepository;
+    private final SimpMessagingTemplate messagingTemplate;
+    private final ChatbotService chatbotService;
+
+    @Transactional
+    public MessageDto processIncoming(WebchatWebhookRequest request) {
+        if (request.getSessionId() == null || request.getMessage() == null || request.getMessage().isBlank()) {
+            throw new IllegalArgumentException("sessionId and message are required");
+        }
+
+        Channel channel;
+        if (request.getChannelId() != null && !request.getChannelId().isBlank()) {
+            channel = channelRepository.findById(UUID.fromString(request.getChannelId()))
+                    .filter(ch -> ch.isActive() && !ch.isDeleted())
+                    .orElse(null);
+        } else {
+            channel = channelRepository.findByTypeAndActiveTrue(ChannelType.WEBCHAT).orElse(null);
+        }
+
+        if (channel == null) {
+            log.warn("No active Webchat channel found");
+            throw new IllegalStateException("No active Webchat channel configured");
+        }
+
+        return handleIncomingMessage(channel, request.getSessionId(),
+                request.getVisitorName(), request.getMessage());
+    }
+
+    @Transactional
+    public MessageDto handleIncomingMessage(Channel channel, String sessionId, String visitorName, String text) {
+        String displayName = (visitorName != null && !visitorName.isBlank()) ? visitorName : "Web Visitor";
+
+        Customer customer = customerRepository.findByExternalIdAndDeletedFalse(sessionId)
+                .orElseGet(() -> {
+                    Customer c = Customer.builder()
+                            .fullName(displayName)
+                            .externalId(sessionId)
+                            .source("WEBCHAT")
+                            .build();
+                    return customerRepository.save(c);
+                });
+
+        Conversation conversation = conversationRepository
+                .findFirstByCustomerIdAndChannelIdAndStatusNotAndDeletedFalse(
+                        customer.getId(), channel.getId(), ConversationStatus.CLOSED)
+                .orElseGet(() -> {
+                    Conversation c = Conversation.builder()
+                            .customer(customer)
+                            .channel(channel)
+                            .status(ConversationStatus.OPEN)
+                            .priority("MEDIUM")
+                            .subject("Web Chat")
+                            .lastMessageAt(LocalDateTime.now())
+                            .build();
+                    return conversationRepository.save(c);
+                });
+
+        Message message = Message.builder()
+                .conversation(conversation)
+                .senderType(SenderType.CUSTOMER)
+                .senderId(customer.getId())
+                .senderName(customer.getFullName())
+                .senderAvatar(customer.getAvatar())
+                .messageType(MessageType.TEXT)
+                .content(text)
+                .build();
+        message = messageRepository.save(message);
+
+        conversation.setLastMessageContent(text);
+        conversation.setLastMessageAt(LocalDateTime.now());
+        conversation.setUnreadCount(conversation.getUnreadCount() + 1);
+        conversationRepository.save(conversation);
+
+        MessageDto dto = new MessageDto(
+                message.getId(),
+                conversation.getId(),
+                SenderType.CUSTOMER,
+                customer.getId(),
+                customer.getFullName(),
+                customer.getAvatar(),
+                MessageType.TEXT,
+                text,
+                null, null, null,
+                false, false, null,
+                message.getCreatedAt()
+        );
+
+        // Broadcast to agents via WebSocket
+        messagingTemplate.convertAndSend("/topic/conversations/" + conversation.getId(), dto);
+
+        // Broadcast to the webchat widget (subscribed by session)
+        messagingTemplate.convertAndSend("/topic/webchat/" + sessionId, dto);
+
+        log.info("Webchat message from sessionId={} saved in conversation={}", sessionId, conversation.getId());
+
+        // Chatbot auto-reply (reply goes back to visitor via WebSocket)
+        String aiReply = chatbotService.processAutoReply(conversation, text);
+        if (aiReply != null) {
+            sendToWebchat(conversation, sessionId, aiReply, channel);
+        }
+
+        return dto;
+    }
+
+    public void sendToWebchat(Conversation conversation, String sessionId, String text, Channel channel) {
+        // For webchat, "sending" means broadcasting back via WebSocket to the visitor's session
+        Message botMsg = Message.builder()
+                .conversation(conversation)
+                .senderType(SenderType.BOT)
+                .senderName("Bot")
+                .messageType(MessageType.TEXT)
+                .content(text)
+                .build();
+        botMsg = messageRepository.save(botMsg);
+
+        MessageDto dto = new MessageDto(
+                botMsg.getId(),
+                conversation.getId(),
+                SenderType.BOT,
+                null,
+                "Bot",
+                null,
+                MessageType.TEXT,
+                text,
+                null, null, null,
+                false, false, null,
+                botMsg.getCreatedAt()
+        );
+
+        // Notify agents
+        messagingTemplate.convertAndSend("/topic/conversations/" + conversation.getId(), dto);
+        // Notify the visitor widget
+        messagingTemplate.convertAndSend("/topic/webchat/" + sessionId, dto);
+
+        log.info("Webchat bot reply sent to sessionId={}", sessionId);
+    }
+}

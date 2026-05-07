@@ -1,6 +1,8 @@
 package com.omnichannel.domain.conversation.service;
 
 import com.omnichannel.domain.chatbot.service.ChatbotService;
+import com.omnichannel.domain.conversation.dto.FacebookWebhookRequest;
+import com.omnichannel.domain.conversation.dto.MessageDto;
 import com.omnichannel.domain.conversation.entity.*;
 import com.omnichannel.domain.conversation.repository.ChannelRepository;
 import com.omnichannel.domain.conversation.repository.ConversationRepository;
@@ -15,10 +17,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestTemplate;
 
+import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class InstagramMessengerService {
+
     private final ChannelRepository channelRepository;
     private final CustomerRepository customerRepository;
     private final ConversationRepository conversationRepository;
@@ -30,30 +38,39 @@ public class InstagramMessengerService {
     @Value("${instagram.verify-token:omnichannel-verify-token}")
     private String verifyToken;
 
-    private static final String IG_SEND_URL = "https://graph.facebook.com/v19.0/me/messages"; // Instagram Graph API endpoint
+    // Instagram DMs use the same Graph API endpoint as Facebook Messenger
+    private static final String IG_SEND_URL = "https://graph.facebook.com/v19.0/me/messages";
 
     public boolean verifyToken(String token) {
         return verifyToken.equals(token);
     }
 
-    // Đăng bài lên Instagram
-    public void postToInstagram(String accessToken, String imageUrl, String caption) {
-        // TODO: Gọi Instagram Graph API để đăng bài
-        log.info("Post to Instagram: {} - {}", imageUrl, caption);
-    }
-
-    // Lấy thông tin người dùng Instagram
-    public Object getInstagramUserInfo(String accessToken, String igUserId) {
-        // TODO: Gọi Instagram Graph API để lấy thông tin user
-        log.info("Get Instagram user info: {}", igUserId);
-        return null;
-    }
-
     @Transactional
-    public void processWebhook(Object request) {
-        // TODO: Parse Instagram webhook payload and handle messages
-        log.info("Received Instagram webhook payload: {}", request);
-        // Ví dụ: parse JSON, lấy IG userId, text, channel, gọi handleIncomingMessage
+    public void processWebhook(FacebookWebhookRequest request) {
+        if (!"instagram".equals(request.getObject())) return;
+
+        for (FacebookWebhookRequest.Entry entry : request.getEntry()) {
+            String igPageId = entry.getId();
+            Channel channel = channelRepository.findByPageIdAndActiveTrue(igPageId).orElse(null);
+            if (channel == null) {
+                log.warn("No active Instagram channel found for pageId={}", igPageId);
+                continue;
+            }
+
+            List<FacebookWebhookRequest.Messaging> messagingList = entry.getMessaging();
+            if (messagingList == null) continue;
+
+            for (FacebookWebhookRequest.Messaging msg : messagingList) {
+                if (msg.getMessage() == null) continue;
+                if (Boolean.TRUE.equals(msg.getMessage().getIsEcho())) continue;
+
+                String igUserId = msg.getSender().getId();
+                String text = msg.getMessage().getText();
+                if (text == null || text.isBlank()) continue;
+
+                handleIncomingMessage(channel, igUserId, text);
+            }
+        }
     }
 
     @Transactional
@@ -78,8 +95,8 @@ public class InstagramMessengerService {
                             .channel(channel)
                             .status(ConversationStatus.OPEN)
                             .priority("MEDIUM")
-                            .subject("Instagram Messenger")
-                            .lastMessageAt(java.time.LocalDateTime.now())
+                            .subject("Instagram Direct")
+                            .lastMessageAt(LocalDateTime.now())
                             .build();
                     return conversationRepository.save(c);
                 });
@@ -96,27 +113,43 @@ public class InstagramMessengerService {
         message = messageRepository.save(message);
 
         conversation.setLastMessageContent(text);
-        conversation.setLastMessageAt(java.time.LocalDateTime.now());
+        conversation.setLastMessageAt(LocalDateTime.now());
         conversation.setUnreadCount(conversation.getUnreadCount() + 1);
         conversationRepository.save(conversation);
 
-        // Broadcast to agents via WebSocket
-        // (Có thể dùng MessageDto tương tự Facebook)
-        log.info("Instagram message from user {} saved in conversation {}", igUserId, conversation.getId());
+        MessageDto dto = new MessageDto(
+                message.getId(),
+                conversation.getId(),
+                SenderType.CUSTOMER,
+                customer.getId(),
+                customer.getFullName(),
+                customer.getAvatar(),
+                MessageType.TEXT,
+                text,
+                null, null, null,
+                false, false, null,
+                message.getCreatedAt()
+        );
+        messagingTemplate.convertAndSend("/topic/conversations/" + conversation.getId(), dto);
 
-        // TODO: Trigger chatbot auto-reply nếu cần
+        log.info("Instagram message from igUserId={} saved in conversation={}", igUserId, conversation.getId());
+
+        String aiReply = chatbotService.processAutoReply(conversation, text);
+        if (aiReply != null) {
+            sendToInstagram(igUserId, channel.getAccessToken(), aiReply);
+        }
     }
 
     public void sendToInstagram(String igUserId, String accessToken, String text) {
         try {
             String url = IG_SEND_URL + "?access_token=" + accessToken;
-            java.util.Map<String, Object> body = new java.util.HashMap<>();
-            body.put("recipient", java.util.Map.of("id", igUserId));
-            body.put("message", java.util.Map.of("text", text));
-            restTemplate.postForObject(url, body, java.util.Map.class);
-            log.info("Sent reply to Instagram user {}", igUserId);
+            Map<String, Object> body = new HashMap<>();
+            body.put("recipient", Map.of("id", igUserId));
+            body.put("message", Map.of("text", text));
+            restTemplate.postForObject(url, body, Map.class);
+            log.info("Sent reply to Instagram igUserId={}", igUserId);
         } catch (Exception e) {
-            log.error("Failed to send message to Instagram user {}: {}", igUserId, e.getMessage());
+            log.error("Failed to send message to Instagram igUserId={}: {}", igUserId, e.getMessage());
         }
     }
 }
