@@ -77,7 +77,11 @@ public class EmailMessengerService {
         }
         if (channel == null) {
             // Fallback: first active EMAIL channel
-            channel = channelRepository.findByTypeAndActiveTrue(ChannelType.EMAIL).orElse(null);
+            channel = channelRepository.findByType(ChannelType.EMAIL).stream()
+                    .filter(Channel::isActive)
+                    .filter(ch -> !ch.isDeleted())
+                    .findFirst()
+                    .orElse(null);
         }
         if (channel == null) {
             log.warn("No active Email channel found for to={}", toEmail);

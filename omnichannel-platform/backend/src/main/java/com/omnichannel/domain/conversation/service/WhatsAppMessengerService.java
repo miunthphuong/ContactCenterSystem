@@ -94,7 +94,10 @@ public class WhatsAppMessengerService {
 
                 // Find the channel by phone number ID (stored in pageId field)
                 Channel channel = channelRepository.findByPageIdAndActiveTrue(phoneNumberId)
-                        .orElseGet(() -> channelRepository.findByTypeAndActiveTrue(ChannelType.WHATSAPP)
+                        .orElseGet(() -> channelRepository.findByType(ChannelType.WHATSAPP).stream()
+                                .filter(Channel::isActive)
+                                .filter(ch -> !ch.isDeleted())
+                                .findFirst()
                                 .orElse(null));
                 if (channel == null) {
                     log.warn("No active WhatsApp channel found for phoneNumberId={}", phoneNumberId);

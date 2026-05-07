@@ -62,10 +62,18 @@ public class GenericChannelMessengerService {
         if (pageId != null && !pageId.isBlank()) {
             channel = channelRepository.findByPageIdAndActiveTrue(pageId).orElse(null);
             if (channel == null || channel.getType() != channelType) {
-                channel = channelRepository.findByTypeAndActiveTrue(channelType).orElse(null);
+                channel = channelRepository.findByType(channelType).stream()
+                        .filter(Channel::isActive)
+                        .filter(ch -> !ch.isDeleted())
+                        .findFirst()
+                        .orElse(null);
             }
         } else {
-            channel = channelRepository.findByTypeAndActiveTrue(channelType).orElse(null);
+            channel = channelRepository.findByType(channelType).stream()
+                    .filter(Channel::isActive)
+                    .filter(ch -> !ch.isDeleted())
+                    .findFirst()
+                    .orElse(null);
         }
 
         if (channel == null) {

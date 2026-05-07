@@ -42,7 +42,11 @@ public class WebchatMessengerService {
                     .filter(ch -> ch.isActive() && !ch.isDeleted())
                     .orElse(null);
         } else {
-            channel = channelRepository.findByTypeAndActiveTrue(ChannelType.WEBCHAT).orElse(null);
+            channel = channelRepository.findByType(ChannelType.WEBCHAT).stream()
+                    .filter(Channel::isActive)
+                    .filter(ch -> !ch.isDeleted())
+                    .findFirst()
+                    .orElse(null);
         }
 
         if (channel == null) {

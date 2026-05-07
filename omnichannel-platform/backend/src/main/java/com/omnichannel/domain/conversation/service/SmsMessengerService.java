@@ -63,7 +63,11 @@ public class SmsMessengerService {
                     .findFirst().orElse(null);
         }
         if (channel == null) {
-            channel = channelRepository.findByTypeAndActiveTrue(ChannelType.SMS).orElse(null);
+            channel = channelRepository.findByType(ChannelType.SMS).stream()
+                    .filter(Channel::isActive)
+                    .filter(ch -> !ch.isDeleted())
+                    .findFirst()
+                    .orElse(null);
         }
         if (channel == null) {
             log.warn("No active SMS channel found for to={}", toPhone);
