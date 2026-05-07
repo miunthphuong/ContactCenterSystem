@@ -202,14 +202,20 @@ public class WhatsAppMessengerService {
                 false, false, null,
                 message.getCreatedAt()
         );
-        messagingTemplate.convertAndSend("/topic/conversations/" + conversation.getId(), dto);
-
-        log.info("WhatsApp message from waId={} saved in conversation={}", waId, conversation.getId());
+        try {
+            messagingTemplate.convertAndSend("/topic/conversations/" + conversation.getId(), dto);
+            log.info("WhatsApp message from waId={} saved in conversation={} and broadcast to agents", waId, conversation.getId());
+        } catch (Exception e) {
+            log.error("Failed to broadcast WhatsApp message to agents: {}", e.getMessage(), e);
+        }
 
         // Trigger chatbot auto-reply
         String aiReply = chatbotService.processAutoReply(conversation, text);
         if (aiReply != null) {
+            log.info("WhatsApp chatbot auto-reply generated for conversation={}, sending to phone={}", conversation.getId(), waId);
             sendToWhatsApp(channel.getPageId(), channel.getAccessToken(), waId, aiReply);
+        } else {
+            log.debug("WhatsApp chatbot auto-reply disabled or AI key not configured for conversation={}", conversation.getId());
         }
     }
 

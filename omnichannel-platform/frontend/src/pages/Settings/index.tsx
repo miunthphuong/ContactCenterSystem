@@ -1060,37 +1060,69 @@ const handleDelete = async (id: string) => {
       </Modal>
 
       {/* ── WhatsApp Business ── */}
+      <SettingsSection title="WhatsApp Business" description="Nhận và trả lời tin nhắn từ WhatsApp Business Account của bạn">
+        <WebhookInfoBox url={waWebhookUrl} color="green" envVar="WHATSAPP_VERIFY_TOKEN" verifyToken={waVerifyToken} />
+        <div className="flex gap-2 mb-3 justify-end">
+          <button
+            onClick={testWhatsAppWebhook}
+            disabled={testingWaWebhook || !canManageChannels}
+            className="btn-secondary flex items-center gap-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Zap className="w-4 h-4" /> {testingWaWebhook ? 'Testing...' : 'Test Webhook'}
+          </button>
+          <button
+            onClick={() => setShowWaModal(true)}
+            className="btn-primary flex items-center gap-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={!canManageChannels}
+            title={!canManageChannels ? 'Only Admin/Super Admin can manage channels' : undefined}
+          >
+            <Plus className="w-4 h-4" /> Kết nối WhatsApp
+          </button>
+        </div>
+        {loading ? (
+          <p className="text-sm text-gray-400 text-center py-4">Đang tải...</p>
+        ) : waChannels.length === 0 ? (
+          <p className="text-sm text-gray-400 text-center py-4">Chưa có WhatsApp nào được kết nối</p>
+        ) : (
+          <div className="space-y-2">
+            {waChannels.map((ch) => (
+              <ChannelCard key={ch.id} ch={ch} icon="💚" idLabel="Phone Number ID"
+                onToggle={handleToggle} onDelete={handleDelete} onEdit={canManageChannels ? openEdit : undefined} />
+            ))}
+          </div>
+        )}
+      </SettingsSection>
 
-{/* ── Zalo OA ── */}
-<SettingsSection title="Zalo OA" description="Nhận và trả lời tin nhắn từ Zalo Official Account của bạn">
-  <WebhookInfoBox
-    url={`${webhookBase}/zalo`}
-    color="teal"
-    envVar="ZALO_VERIFY_TOKEN"
-  />
+      {/* ── Zalo OA ── */}
+      <SettingsSection title="Zalo OA" description="Nhận và trả lời tin nhắn từ Zalo Official Account của bạn">
+        <WebhookInfoBox
+          url={`${webhookBase}/zalo`}
+          color="teal"
+          envVar="ZALO_VERIFY_TOKEN"
+        />
   <div className="flex justify-end mb-3">
-    <button
-      onClick={() => setShowZaloModal(true)}
-      className="btn-primary flex items-center gap-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-      disabled={!canManageChannels}
-      title={!canManageChannels ? 'Only Admin/Super Admin can manage channels' : undefined}
-    >
-      <Plus className="w-4 h-4" /> Kết nối Zalo OA
-    </button>
-  </div>
-  {loading ? (
-    <p className="text-sm text-gray-400 text-center py-4">Đang tải...</p>
-  ) : zaloChannels.length === 0 ? (
-    <p className="text-sm text-gray-400 text-center py-4">Chưa có OA nào được kết nối</p>
-  ) : (
-    <div className="space-y-2">
-      {zaloChannels.map((ch) => (
-        <ChannelCard key={ch.id} ch={ch} icon="🟦" idLabel="App ID"
-          onToggle={handleToggle} onDelete={handleDelete} onEdit={canManageChannels ? openEdit : undefined} />
-      ))}
-    </div>
-  )}
-</SettingsSection>
+        <button
+          onClick={() => setShowZaloModal(true)}
+          className="btn-primary flex items-center gap-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+          disabled={!canManageChannels}
+          title={!canManageChannels ? 'Only Admin/Super Admin can manage channels' : undefined}
+        >
+          <Plus className="w-4 h-4" /> Kết nối Zalo OA
+        </button>
+        </div>
+        {loading ? (
+          <p className="text-sm text-gray-400 text-center py-4">Đang tải...</p>
+        ) : zaloChannels.length === 0 ? (
+          <p className="text-sm text-gray-400 text-center py-4">Chưa có OA nào được kết nối</p>
+        ) : (
+          <div className="space-y-2">
+            {zaloChannels.map((ch) => (
+              <ChannelCard key={ch.id} ch={ch} icon="🟦" idLabel="App ID"
+                onToggle={handleToggle} onDelete={handleDelete} onEdit={canManageChannels ? openEdit : undefined} />
+            ))}
+          </div>
+        )}
+      </SettingsSection>
 
       {/* ── Social Marketplace Channels (TikTok, YouTube, Google Business) ── */}
       <SettingsSection title="Social Media & Content Platforms" description="TikTok, YouTube, Google Business">
@@ -1427,6 +1459,48 @@ const handleDelete = async (id: string) => {
       </Modal>
 
       {/* ── WhatsApp Connect Modal ── */}
+      <Modal open={showWaModal} onClose={() => { setShowWaModal(false); waForm.reset({ verifyToken: 'omnichannel-whatsapp-token' }); }} title="Kết nối WhatsApp Business"
+        footer={
+          <>
+            <button onClick={() => { setShowWaModal(false); waForm.reset({ verifyToken: 'omnichannel-whatsapp-token' }); }} className="btn-secondary">Huỷ</button>
+            <button form="wa-form" type="submit" disabled={waForm.formState.isSubmitting} className="btn-primary">
+              {waForm.formState.isSubmitting ? 'Đang kết nối...' : 'Kết nối'}
+            </button>
+          </>
+        }
+      >
+        <form id="wa-form" onSubmit={waForm.handleSubmit(onCreateWhatsApp)} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Tên kênh *</label>
+            <input {...waForm.register('name', { required: true })} placeholder="VD: WhatsApp Support" className="input-field" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Phone Number ID *</label>
+            <input {...waForm.register('phoneNumberId', { required: true })} placeholder="VD: 1024199447453710" className="input-field" />
+            <p className="text-xs text-gray-400 mt-1">Tìm trong WhatsApp Business App → Settings → Phone Numbers</p>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Access Token *</label>
+            <input {...waForm.register('accessToken', { required: true })} type="password" placeholder="EAAB..." className="input-field" />
+            <p className="text-xs text-gray-400 mt-1">Tạo từ Meta Business Account hoặc Graph API</p>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Verify Token</label>
+            <input {...waForm.register('verifyToken')} placeholder="omnichannel-whatsapp-token" className="input-field" />
+            <p className="text-xs text-gray-400 mt-1">Token dùng để xác nhận webhook (giữ giá trị mặc định nếu không thay đổi)</p>
+          </div>
+          <div className="p-3 bg-blue-50 border border-blue-100 rounded-xl text-xs text-blue-700">
+            <strong>Các bước cấu hình:</strong>
+            <ol className="mt-1 ml-3 list-decimal space-y-1">
+              <li>Vào Meta Business Account → WhatsApp Business App</li>
+              <li>Đi đến API Settings → Webhooks</li>
+              <li>Cấu hình Callback URL và Verify Token như ở trên</li>
+              <li>Subscribe webhook events: messages, message_status</li>
+              <li>Thêm phone number và tạo Access Token từ System User hoặc App</li>
+            </ol>
+          </div>
+        </form>
+      </Modal>
 
 {/* ── Zalo Connect Modal ── */}
 <Modal open={showZaloModal} onClose={() => { setShowZaloModal(false); zaloForm.reset(); }} title="Kết nối Zalo OA"
