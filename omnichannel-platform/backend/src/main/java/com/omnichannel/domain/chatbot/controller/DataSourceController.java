@@ -3,6 +3,7 @@ package com.omnichannel.domain.chatbot.controller;
 import com.omnichannel.domain.chatbot.dto.BotDataSourceDto;
 import com.omnichannel.domain.chatbot.dto.CrawlSiteRequest;
 import com.omnichannel.domain.chatbot.dto.CreateDataSourceRequest;
+import com.omnichannel.domain.chatbot.dto.UpdateDataSourceRequest;
 import com.omnichannel.domain.chatbot.service.DataSourceService;
 import com.omnichannel.shared.dto.ApiResponse;
 import jakarta.validation.Valid;
@@ -72,5 +73,13 @@ public class DataSourceController {
             @PathVariable UUID id,
             @RequestParam(required = false) Boolean isActive) {
         return ResponseEntity.ok(ApiResponse.ok("Status updated", service.toggleActive(id, isActive)));
+    }
+
+    @PatchMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    public ResponseEntity<ApiResponse<BotDataSourceDto>> update(
+            @PathVariable UUID id,
+            @RequestBody UpdateDataSourceRequest req) {
+        return ResponseEntity.ok(ApiResponse.ok("Updated", service.update(id, req)));
     }
 }

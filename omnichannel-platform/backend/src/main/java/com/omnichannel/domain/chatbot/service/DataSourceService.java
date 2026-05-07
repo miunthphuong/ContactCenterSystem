@@ -3,6 +3,7 @@ package com.omnichannel.domain.chatbot.service;
 import com.omnichannel.domain.chatbot.dto.BotDataSourceDto;
 import com.omnichannel.domain.chatbot.dto.CrawlSiteRequest;
 import com.omnichannel.domain.chatbot.dto.CreateDataSourceRequest;
+import com.omnichannel.domain.chatbot.dto.UpdateDataSourceRequest;
 import com.omnichannel.domain.chatbot.entity.*;
 import com.omnichannel.domain.chatbot.repository.BotDataChunkRepository;
 import com.omnichannel.domain.chatbot.repository.BotDataSourceRepository;
@@ -34,9 +35,12 @@ public class DataSourceService {
 
     // ── CRUD ────────────────────────────────────────────────────────────────
 
+    /** Returns ALL sources (active and inactive) so admin can manage them. */
     public List<BotDataSourceDto> findAll() {
         return sourceRepo.findAll().stream()
-                .filter(s -> s.getIsActive() != null && s.getIsActive())
+                .sorted(java.util.Comparator.comparing(
+                        BotDataSource::getCreatedAt,
+                        java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())))
                 .map(this::toDto).toList();
     }
 
@@ -47,6 +51,8 @@ public class DataSourceService {
 
     public BotDataSourceDto create(CreateDataSourceRequest req) {
         String currentUser = getCurrentUserEmail();
+        String originalContent = (req.type() == BotDataSourceType.TEXT && req.textContent() != null)
+                ? req.textContent() : null;
         BotDataSource source = BotDataSource.builder()
                 .name(req.name())
                 .type(req.type())
@@ -55,12 +61,13 @@ public class DataSourceService {
                 .uploadedBy(currentUser)
                 .uploadedAt(LocalDateTime.now())
                 .isActive(true)
+                .originalContent(originalContent)
                 .build();
         source = sourceRepo.save(source);
 
         // Delegate to separate bean so @Async proxy is used (avoids self-invocation)
         if (req.type() == BotDataSourceType.TEXT && req.textContent() != null) {
-            asyncProcessor.processTextAsync(source.getId(), req.textContent(), req.name());
+            asyncProcessor.processTextAsync(source.getId(), stripHtml(req.textContent()), req.name());
         } else if (req.type() == BotDataSourceType.URL && req.sourceUrl() != null) {
             asyncProcessor.crawlUrlAsync(source.getId(), req.sourceUrl());
         }
@@ -140,6 +147,27 @@ public class DataSourceService {
         return toDto(source);
     }
 
+    @Transactional
+    public BotDataSourceDto update(UUID id, UpdateDataSourceRequest req) {
+        BotDataSource source = sourceRepo.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Data source not found: " + id));
+        if (req.name() != null && !req.name().isBlank()) {
+            source.setName(req.name());
+        }
+        if (req.textContent() != null && !req.textContent().isBlank()) {
+            source.setOriginalContent(req.textContent());
+            chunkRepo.deleteByDataSourceId(id);
+            source.setStatus(BotDataSourceStatus.PENDING);
+            source.setChunkCount(0);
+            source.setErrorMsg(null);
+            sourceRepo.save(source);
+            asyncProcessor.processTextAsync(source.getId(), stripHtml(req.textContent()), source.getName());
+            return toDto(source);
+        }
+        sourceRepo.save(source);
+        return toDto(source);
+    }
+
     // ── RAG search ───────────────────────────────────────────────────────────
 
     public List<BotDataChunk> findRelevantChunks(String query, int maxChunks) {
@@ -158,6 +186,7 @@ public class DataSourceService {
         return new BotDataSourceDto(
                 s.getId(), s.getName(), s.getType(), s.getSourceUrl(),
                 s.getStatus(), s.getChunkCount(), s.getErrorMsg(),
+                s.getOriginalContent(),
                 s.getUploadedBy(), s.getUploadedAt(), s.getIsActive(),
                 s.getCreatedAt(), s.getUpdatedAt()
         );
@@ -169,6 +198,20 @@ public class DataSourceService {
             return auth.getName();
         }
         return "system";
+    }
+
+    /** Strips HTML tags from content (for AI processing, removes Quill HTML markup). */
+    private String stripHtml(String html) {
+        if (html == null) return "";
+        return html
+                .replaceAll("<[^>]*>", " ")
+                .replace("&nbsp;", " ")
+                .replace("&amp;", "&")
+                .replace("&lt;", "<")
+                .replace("&gt;", ">")
+                .replace("&quot;", "\"")
+                .replaceAll("\\s+", " ")
+                .trim();
     }
 
     private String extractTextFromFile(MultipartFile file, String filename) {

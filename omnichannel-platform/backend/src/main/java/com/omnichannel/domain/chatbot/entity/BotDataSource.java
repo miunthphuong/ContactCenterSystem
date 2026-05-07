@@ -39,6 +39,9 @@ public class BotDataSource {
     @Column(name = "error_msg", columnDefinition = "text")
     private String errorMsg;
 
+    @Column(name = "original_content", columnDefinition = "text")
+    private String originalContent;
+
     @Column(name = "uploaded_by", length = 255)
     private String uploadedBy;
 

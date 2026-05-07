@@ -14,6 +14,7 @@ public record BotDataSourceDto(
         BotDataSourceStatus status,
         int chunkCount,
         String errorMsg,
+        String originalContent,
         String uploadedBy,
         LocalDateTime uploadedAt,
         Boolean isActive,

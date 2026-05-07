@@ -1,8 +1,10 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  Globe, FileText, Plus, Trash2, RefreshCw,
-  CheckCircle, AlertCircle, Clock, Loader2, Upload, Eye, EyeOff,
+  Globe, FileText, Plus, Trash2, RefreshCw, ToggleLeft, ToggleRight,
+  CheckCircle, AlertCircle, Clock, Loader2, Upload, Pencil,
+  X, Link2, FilePlus2,
 } from 'lucide-react';
+import 'quill/dist/quill.snow.css';
 import toast from 'react-hot-toast';
 import { dataSourceApi } from '../../services/api';
 import Modal from '../common/Modal';
@@ -20,157 +22,208 @@ interface DataSource {
   status: SourceStatus;
   chunkCount: number;
   errorMsg: string | null;
+  originalContent: string | null;
   uploadedBy: string | null;
   uploadedAt: string | null;
   isActive: boolean | null;
   createdAt: string;
+  updatedAt: string;
 }
 
-// ── Helpers ─────────────────────────────────────────────────────────────────
+interface UrlRow { id: number; name: string; url: string; crawlSite: boolean; maxPages: number; }
+interface FileRow { id: number; file: File; name: string; }
+
+// ── Rich Text Editor (Quill v2) ──────────────────────────────────────────────
+
+interface RichEditorProps { value: string; onChange: (v: string) => void; placeholder?: string; }
+
+function RichTextEditor({ value, onChange, placeholder = '' }: RichEditorProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const quillRef     = useRef<any>(null);
+  const onChangeRef  = useRef(onChange);
+  const suppressRef  = useRef(false);
+
+  useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
+
+  useEffect(() => {
+    if (!containerRef.current) return;
+    import('quill').then(({ default: Quill }) => {
+      if (!containerRef.current || quillRef.current) return;
+      const q = new Quill(containerRef.current, {
+        theme: 'snow',
+        placeholder,
+        modules: {
+          toolbar: [
+            [{ header: [1, 2, 3, false] }],
+            ['bold', 'italic', 'underline', 'strike'],
+            [{ list: 'ordered' }, { list: 'bullet' }],
+            [{ indent: '-1' }, { indent: '+1' }],
+            ['link', 'clean'],
+          ],
+        },
+      });
+      quillRef.current = q;
+      if (value) { suppressRef.current = true; q.clipboard.dangerouslyPasteHTML(value); suppressRef.current = false; }
+      q.on('text-change', () => { if (!suppressRef.current) onChangeRef.current(q.root.innerHTML); });
+    });
+    return () => { quillRef.current = null; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div className="border border-gray-300 rounded-lg overflow-hidden">
+      <div ref={containerRef} style={{ minHeight: 220 }} />
+    </div>
+  );
+}
+
+// ── Status / helpers ─────────────────────────────────────────────────────────
 
 const StatusIcon = ({ status }: { status: SourceStatus }) => {
   switch (status) {
-    case 'READY':      return <CheckCircle className="w-4 h-4 text-green-500" />;
-    case 'FAILED':     return <AlertCircle className="w-4 h-4 text-red-500" />;
-    case 'PROCESSING': return <Loader2 className="w-4 h-4 text-blue-500 animate-spin" />;
-    default:           return <Clock className="w-4 h-4 text-gray-400" />;
+    case 'READY':      return <CheckCircle className="w-3.5 h-3.5 text-green-500" />;
+    case 'FAILED':     return <AlertCircle className="w-3.5 h-3.5 text-red-500" />;
+    case 'PROCESSING': return <Loader2 className="w-3.5 h-3.5 text-blue-500 animate-spin" />;
+    default:           return <Clock className="w-3.5 h-3.5 text-gray-400" />;
   }
 };
 
-const statusLabel: Record<SourceStatus, string> = {
-  PENDING:    'Chờ xử lý',
-  PROCESSING: 'Đang xử lý',
-  READY:      'Sẵn sàng',
-  FAILED:     'Lỗi',
+const statusLabel: Record<SourceStatus, string> = { PENDING: 'Chờ xử lý', PROCESSING: 'Đang xử lý', READY: 'Sẵn sàng', FAILED: 'Lỗi' };
+const statusColor: Record<SourceStatus, string> = {
+  READY:      'bg-green-50 text-green-700 border-green-100',
+  FAILED:     'bg-red-50 text-red-700 border-red-100',
+  PROCESSING: 'bg-blue-50 text-blue-700 border-blue-100',
+  PENDING:    'bg-gray-50 text-gray-500 border-gray-200',
 };
+
+function getInitials(email: string | null): string {
+  if (!email) return '?';
+  return email.split('@')[0].split(/[._-]/).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('');
+}
+
+function fmtDate(dt: string | null) {
+  if (!dt) return '';
+  try { return new Date(dt).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+  catch { return ''; }
+}
+
+let _rid = 1;
+const nid = () => ++_rid;
+const emptyUrl = (): UrlRow => ({ id: nid(), name: '', url: '', crawlSite: false, maxPages: 10 });
 
 // ── Component ────────────────────────────────────────────────────────────────
 
 export default function DataSourcesTab() {
   const [sources, setSources]     = useState<DataSource[]>([]);
   const [loading, setLoading]     = useState(true);
-  const [showModal, setShowModal] = useState(false);
+  const [showCreate, setShowCreate] = useState(false);
   const [saving, setSaving]       = useState(false);
 
-  // Form state
-  const [form, setForm] = useState({
-    name: '',
-    type: 'URL' as SourceType,
-    sourceUrl: '',
-    textContent: '',
-    crawlSite: false,
-    maxPages: 10,
-    file: null as File | null,
-  });
+  // Create form
+  const [activeTab, setActiveTab]     = useState<SourceType>('URL');
+  const [urlRows, setUrlRows]         = useState<UrlRow[]>([emptyUrl()]);
+  const [fileRows, setFileRows]       = useState<FileRow[]>([]);
+  const [textName, setTextName]       = useState('');
+  const [richContent, setRichContent] = useState('');
+
+  // Edit
+  const [editTarget, setEditTarget]   = useState<DataSource | null>(null);
+  const [editName, setEditName]       = useState('');
+  const [editContent, setEditContent] = useState('');
+  const [editSaving, setEditSaving]   = useState(false);
 
   const load = useCallback(async () => {
-    try {
-      const res = await dataSourceApi.list();
-      setSources(res.data?.data ?? []);
-    } catch {
-      toast.error('Không thể tải danh sách nguồn dữ liệu');
-    } finally {
-      setLoading(false);
-    }
+    try { const res = await dataSourceApi.list(); setSources(res.data?.data ?? []); }
+    catch { toast.error('Không thể tải danh sách nguồn dữ liệu'); }
+    finally { setLoading(false); }
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  useEffect(() => { load(); }, [load]);
 
-  // Poll sources that are PENDING / PROCESSING
   useEffect(() => {
-    const hasPending = sources.some(
-      (s) => s.status === 'PENDING' || s.status === 'PROCESSING',
-    );
-    if (!hasPending) return;
-    const timer = setInterval(load, 4000);
-    return () => clearInterval(timer);
+    const hp = sources.some((s) => s.status === 'PENDING' || s.status === 'PROCESSING');
+    if (!hp) return;
+    const t = setInterval(load, 4000);
+    return () => clearInterval(t);
   }, [sources, load]);
 
+  const resetCreate = () => { setUrlRows([emptyUrl()]); setFileRows([]); setTextName(''); setRichContent(''); setActiveTab('URL'); };
+
+  // ── Handlers ─────────────────────────────────────────────────────────────
+
   const handleCreate = async () => {
-    if (!form.name.trim()) { toast.error('Vui lòng nhập tên nguồn dữ liệu'); return; }
-    if (form.type === 'URL' && !form.sourceUrl.trim()) {
-      toast.error('Vui lòng nhập URL'); return;
-    }
-    if (form.type === 'TEXT' && !form.textContent.trim()) {
-      toast.error('Vui lòng nhập nội dung văn bản'); return;
-    }
-    if (form.type === 'FILE' && !form.file) {
-      toast.error('Vui lòng chọn file'); return;
-    }
     setSaving(true);
     try {
-      if (form.type === 'FILE' && form.file) {
-        await dataSourceApi.upload(form.name.trim(), form.file);
-      } else if (form.type === 'URL' && form.crawlSite) {
-        await dataSourceApi.crawlSite({
-          name: form.name.trim(),
-          rootUrl: form.sourceUrl.trim(),
-          maxPages: Math.max(1, Math.min(30, Number(form.maxPages) || 10)),
-        });
+      if (activeTab === 'URL') {
+        const valid = urlRows.filter((r) => r.url.trim());
+        if (!valid.length) { toast.error('Vui lòng nhập ít nhất một URL'); setSaving(false); return; }
+        await Promise.all(valid.map((r) => {
+          const name = r.name.trim() || (() => { try { return new URL(r.url.trim()).hostname; } catch { return r.url.trim(); } })();
+          return r.crawlSite
+            ? dataSourceApi.crawlSite({ name, rootUrl: r.url.trim(), maxPages: Math.min(30, r.maxPages || 10) })
+            : dataSourceApi.create({ name, type: 'URL', sourceUrl: r.url.trim() });
+        }));
+        toast.success(`Đã thêm ${valid.length} URL – đang xử lý...`);
+      } else if (activeTab === 'FILE') {
+        if (!fileRows.length) { toast.error('Vui lòng chọn ít nhất một file'); setSaving(false); return; }
+        await Promise.all(fileRows.map((r) => dataSourceApi.upload(r.name.trim() || r.file.name, r.file)));
+        toast.success(`Đã thêm ${fileRows.length} file – đang xử lý...`);
       } else {
-        await dataSourceApi.create({
-          name: form.name.trim(),
-          type: form.type,
-          sourceUrl: form.type === 'URL' ? form.sourceUrl.trim() : null,
-          textContent: form.type === 'TEXT' ? form.textContent.trim() : null,
-        });
+        if (!textName.trim()) { toast.error('Vui lòng nhập tên'); setSaving(false); return; }
+        const stripped = richContent.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+        if (!stripped) { toast.error('Vui lòng nhập nội dung'); setSaving(false); return; }
+        await dataSourceApi.create({ name: textName.trim(), type: 'TEXT', textContent: richContent });
+        toast.success('Đã thêm nguồn văn bản – đang xử lý...');
       }
-      toast.success('Đã thêm nguồn dữ liệu – đang xử lý...');
-      setShowModal(false);
-      setForm({
-        name: '',
-        type: 'URL',
-        sourceUrl: '',
-        textContent: '',
-        crawlSite: false,
-        maxPages: 10,
-        file: null,
-      });
-      load();
-    } catch {
-      toast.error('Thêm nguồn dữ liệu thất bại');
-    } finally {
-      setSaving(false);
-    }
+      setShowCreate(false); resetCreate(); load();
+    } catch (err: any) {
+      toast.error('Thêm thất bại: ' + (err?.response?.data?.message ?? err?.message ?? ''));
+    } finally { setSaving(false); }
+  };
+
+  const openEdit = (src: DataSource) => { setEditTarget(src); setEditName(src.name); setEditContent(src.originalContent ?? ''); };
+
+  const handleSaveEdit = async () => {
+    if (!editTarget || !editName.trim()) { toast.error('Tên không được trống'); return; }
+    setEditSaving(true);
+    try {
+      const payload: { name?: string; textContent?: string } = { name: editName.trim() };
+      if (editTarget.type === 'TEXT') payload.textContent = editContent;
+      const res = await dataSourceApi.update(editTarget.id, payload);
+      const updated: DataSource = res.data?.data;
+      setSources((prev) => prev.map((s) => (s.id === editTarget.id ? updated : s)));
+      toast.success('Đã cập nhật'); setEditTarget(null);
+    } catch { toast.error('Cập nhật thất bại'); }
+    finally { setEditSaving(false); }
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Xoá nguồn dữ liệu này? Chatbot sẽ không còn dùng nội dung này.')) return;
-    try {
-      await dataSourceApi.delete(id);
-      toast.success('Đã xoá');
-      setSources((prev) => prev.filter((s) => s.id !== id));
-    } catch {
-      toast.error('Xoá thất bại');
-    }
+    if (!confirm('Xoá nguồn dữ liệu này?')) return;
+    try { await dataSourceApi.delete(id); toast.success('Đã xoá'); setSources((prev) => prev.filter((s) => s.id !== id)); }
+    catch { toast.error('Xoá thất bại'); }
   };
 
   const handleRecrawl = async (id: string) => {
-    try {
-      await dataSourceApi.recrawl(id);
-      toast.success('Đang thu thập lại...');
-      load();
-    } catch {
-      toast.error('Không thể khởi động lại thu thập');
-    }
+    try { await dataSourceApi.recrawl(id); toast.success('Đang thu thập lại...'); load(); }
+    catch { toast.error('Không thể khởi động lại'); }
   };
 
-  const handleToggleActive = async (id: string, currentActive: boolean | null) => {
+  const handleToggle = async (id: string, current: boolean | null) => {
+    const next = !current;
     try {
-      const newActive = !currentActive;
-      await dataSourceApi.toggleActive(id, newActive);
-      toast.success(newActive ? 'Bật nguồn dữ liệu' : 'Tắt nguồn dữ liệu');
-      setSources((prev) =>
-        prev.map((s) =>
-          s.id === id ? { ...s, isActive: newActive } : s,
-        ),
-      );
-    } catch {
-      toast.error('Không thể cập nhật trạng thái');
-    }
+      await dataSourceApi.toggleActive(id, next);
+      toast.success(next ? 'Bật nguồn dữ liệu – AI sẽ sử dụng' : 'Tắt nguồn dữ liệu – AI bỏ qua');
+      setSources((prev) => prev.map((s) => (s.id === id ? { ...s, isActive: next } : s)));
+    } catch { toast.error('Cập nhật thất bại'); }
   };
+
+  const onPickFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const rows: FileRow[] = Array.from(e.target.files ?? []).map((f) => ({ id: nid(), file: f, name: f.name.replace(/\.[^.]+$/, '') }));
+    setFileRows((prev) => [...prev, ...rows]);
+    e.target.value = '';
+  };
+
+  // ── Render ────────────────────────────────────────────────────────────────
 
   return (
     <div className="space-y-4">
@@ -178,257 +231,272 @@ export default function DataSourcesTab() {
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-base font-semibold text-gray-900">Nguồn dữ liệu Chatbot</h3>
-          <p className="text-sm text-gray-500 mt-0.5">
-            Thêm URL, nội dung văn bản để chatbot trả lời dựa trên thông tin doanh nghiệp của bạn.
-          </p>
+          <p className="text-sm text-gray-500 mt-0.5">Quản lý thông tin doanh nghiệp giúp chatbot trả lời chính xác hơn.</p>
         </div>
-        <button
-          onClick={() => setShowModal(true)}
-          className="inline-flex items-center gap-1.5 px-3 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700"
-        >
+        <button onClick={() => { resetCreate(); setShowCreate(true); }}
+          className="inline-flex items-center gap-1.5 px-3 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition">
           <Plus className="w-4 h-4" /> Thêm nguồn
         </button>
       </div>
 
       {/* List */}
       {loading ? (
-        <div className="flex items-center justify-center h-24">
-          <Loader2 className="w-6 h-6 animate-spin text-blue-500" />
-        </div>
+        <div className="flex items-center justify-center h-24"><Loader2 className="w-6 h-6 animate-spin text-blue-500" /></div>
       ) : sources.length === 0 ? (
         <div className="border-2 border-dashed border-gray-200 rounded-xl p-8 text-center">
           <Globe className="w-10 h-10 text-gray-300 mx-auto mb-2" />
           <p className="text-gray-500 text-sm">Chưa có nguồn dữ liệu nào.</p>
-          <p className="text-gray-400 text-xs mt-1">
-            Thêm URL trang web hoặc nội dung văn bản để chatbot sử dụng khi trả lời khách hàng.
-          </p>
         </div>
       ) : (
         <div className="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden">
-          {sources.map((src) => (
-            <div key={src.id} className="flex items-start gap-3 p-4 bg-white hover:bg-gray-50">
-              {/* Icon */}
-              <div className="mt-0.5">
-                {src.type === 'URL'
-                  ? <Globe className="w-5 h-5 text-blue-400" />
-                  : <FileText className="w-5 h-5 text-purple-400" />}
-              </div>
+          {sources.map((src) => {
+            const inactive = src.isActive === false;
+            return (
+              <div key={src.id} className={`flex items-start gap-3 p-4 transition hover:bg-gray-50 ${inactive ? 'opacity-50 bg-gray-50' : 'bg-white'}`}>
+                {/* Type icon */}
+                <div className="mt-0.5 shrink-0">
+                  {src.type === 'URL' ? <Globe className="w-5 h-5 text-blue-400" />
+                    : src.type === 'FILE' ? <FilePlus2 className="w-5 h-5 text-orange-400" />
+                    : <FileText className="w-5 h-5 text-purple-400" />}
+                </div>
 
-              {/* Info */}
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-medium text-gray-900 text-sm truncate">{src.name}</span>
-                  <span className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full
-                    ${src.status === 'READY'      ? 'bg-green-50 text-green-700'
-                    : src.status === 'FAILED'     ? 'bg-red-50 text-red-700'
-                    : src.status === 'PROCESSING' ? 'bg-blue-50 text-blue-700'
-                    : 'bg-gray-100 text-gray-500'}`}>
-                    <StatusIcon status={src.status} />
-                    {statusLabel[src.status]}
-                  </span>
-                  {src.isActive === false && (
-                    <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">
-                      <EyeOff className="w-3 h-3" /> Tắt
+                {/* Info */}
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className={`font-medium text-sm ${inactive ? 'text-gray-400 line-through' : 'text-gray-900'}`}>{src.name}</span>
+                    <span className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border ${statusColor[src.status]}`}>
+                      <StatusIcon status={src.status} />{statusLabel[src.status]}
                     </span>
-                  )}
-                </div>
-                {src.sourceUrl && src.sourceUrl.startsWith('http') && (
-                  <a
-                    href={src.sourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-xs text-blue-500 hover:underline truncate block mt-0.5"
-                  >
-                    {src.sourceUrl}
-                  </a>
-                )}
-                {src.sourceUrl && !src.sourceUrl.startsWith('http') && (
-                  <p className="text-xs text-gray-500 truncate mt-0.5">{src.sourceUrl}</p>
-                )}
-                <div className="text-xs text-gray-400 mt-1">
-                  {src.chunkCount > 0 && <span>{src.chunkCount} đoạn văn bản</span>}
-                  {src.errorMsg && (
-                    <span className="text-red-500 ml-2">{src.errorMsg}</span>
-                  )}
-                  {src.uploadedBy && (
-                    <span className="ml-2">• Thêm bởi: <span className="text-gray-600">{src.uploadedBy}</span></span>
-                  )}
-                  {src.uploadedAt && (
-                    <span className="ml-2">• {new Date(src.uploadedAt).toLocaleDateString('vi-VN')}</span>
-                  )}
-                </div>
-              </div>
+                    {inactive && (
+                      <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 border border-gray-200">
+                        Không dùng
+                      </span>
+                    )}
+                  </div>
 
-              {/* Actions */}
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  onClick={() => handleToggleActive(src.id, src.isActive)}
-                  title={src.isActive === false ? 'Bật' : 'Tắt'}
-                  className="p-1.5 rounded hover:bg-gray-100 text-gray-500 hover:text-gray-700"
-                >
-                  {src.isActive === false ? (
-                    <EyeOff className="w-4 h-4" />
-                  ) : (
-                    <Eye className="w-4 h-4" />
-                  )}
-                </button>
-                {src.type === 'URL' && (
-                  <button
-                    onClick={() => handleRecrawl(src.id)}
-                    title="Thu thập lại"
-                    className="p-1.5 rounded hover:bg-gray-100 text-gray-500 hover:text-blue-600"
-                  >
-                    <RefreshCw className="w-4 h-4" />
+                  {src.sourceUrl?.startsWith('http') ? (
+                    <a href={src.sourceUrl} target="_blank" rel="noopener noreferrer"
+                      className="text-xs text-blue-500 hover:underline truncate block mt-0.5 max-w-sm">{src.sourceUrl}</a>
+                  ) : src.sourceUrl ? (
+                    <p className="text-xs text-gray-400 truncate mt-0.5">{src.sourceUrl}</p>
+                  ) : null}
+
+                  <div className="flex items-center flex-wrap gap-x-3 gap-y-0.5 mt-1.5">
+                    {src.chunkCount > 0 && <span className="text-xs text-gray-500">{src.chunkCount} đoạn văn bản</span>}
+                    {src.uploadedBy && (
+                      <span className="inline-flex items-center gap-1 text-xs text-gray-500">
+                        <span className="w-4 h-4 rounded-full bg-indigo-100 text-indigo-700 font-bold text-[9px] flex items-center justify-center shrink-0">
+                          {getInitials(src.uploadedBy)}
+                        </span>
+                        <span className="truncate max-w-[140px]">{src.uploadedBy}</span>
+                      </span>
+                    )}
+                    {src.uploadedAt && <span className="text-xs text-gray-400">{fmtDate(src.uploadedAt)}</span>}
+                    {src.errorMsg && <span className="text-xs text-red-500">{src.errorMsg}</span>}
+                  </div>
+                </div>
+
+                {/* Actions */}
+                <div className="flex items-center gap-0.5 shrink-0">
+                  <button onClick={() => handleToggle(src.id, src.isActive)}
+                    title={inactive ? 'Bật – AI sẽ dùng dữ liệu này' : 'Tắt – AI bỏ qua dữ liệu này'}
+                    className={`p-1 rounded transition ${inactive ? 'text-gray-400 hover:text-green-600 hover:bg-green-50' : 'text-green-600 hover:text-gray-400 hover:bg-gray-100'}`}>
+                    {inactive ? <ToggleLeft className="w-7 h-7" /> : <ToggleRight className="w-7 h-7" />}
                   </button>
-                )}
-                <button
-                  onClick={() => handleDelete(src.id)}
-                  title="Xoá"
-                  className="p-1.5 rounded hover:bg-gray-100 text-gray-500 hover:text-red-600"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                  <button onClick={() => openEdit(src)} title="Chỉnh sửa"
+                    className="p-1.5 rounded hover:bg-gray-100 text-gray-400 hover:text-blue-600 transition">
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  {src.type === 'URL' && (
+                    <button onClick={() => handleRecrawl(src.id)} title="Thu thập lại"
+                      className="p-1.5 rounded hover:bg-gray-100 text-gray-400 hover:text-blue-600 transition">
+                      <RefreshCw className="w-4 h-4" />
+                    </button>
+                  )}
+                  <button onClick={() => handleDelete(src.id)} title="Xoá"
+                    className="p-1.5 rounded hover:bg-red-50 text-gray-400 hover:text-red-600 transition">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
-      {/* Add Modal */}
-      <Modal
-        open={showModal}
-        onClose={() => setShowModal(false)}
-        title="Thêm nguồn dữ liệu"
-        size="md"
-      >
-        <div className="space-y-4">
-          {/* Type selector */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Loại nguồn</label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {(['URL', 'TEXT', 'FILE'] as SourceType[]).map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setForm((f) => ({ ...f, type: t }))}
-                  className={`flex items-center gap-2 p-3 rounded-lg border text-sm transition
-                    ${form.type === t
-                      ? 'border-blue-500 bg-blue-50 text-blue-700'
-                      : 'border-gray-200 hover:border-gray-300 text-gray-700'}`}
-                >
-                  {t === 'URL'
-                    ? <Globe className="w-4 h-4" />
-                    : t === 'TEXT' ? <FileText className="w-4 h-4" />
-                      : <Upload className="w-4 h-4" />}
-                  {t === 'URL' ? 'Trang web / URL' : t === 'TEXT' ? 'Văn bản thủ công' : 'File PDF/DOCX'}
-                </button>
+      {/* ── CREATE MODAL ─────────────────────────────────────────────────── */}
+      <Modal open={showCreate} onClose={() => setShowCreate(false)} title="Thêm nguồn dữ liệu" size="lg">
+        <div className="space-y-5">
+          {/* Tab */}
+          <div className="flex gap-1 bg-gray-100 p-1 rounded-lg">
+            {([
+              { type: 'URL' as SourceType,  icon: <Link2 className="w-4 h-4" />,    label: 'URL / Website' },
+              { type: 'FILE' as SourceType, icon: <Upload className="w-4 h-4" />,   label: 'File PDF/DOCX' },
+              { type: 'TEXT' as SourceType, icon: <FileText className="w-4 h-4" />, label: 'Văn bản' },
+            ]).map(({ type, icon, label }) => (
+              <button key={type} onClick={() => setActiveTab(type)}
+                className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-md text-sm font-medium transition
+                  ${activeTab === type ? 'bg-white text-blue-700 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}>
+                {icon}{label}
+              </button>
+            ))}
+          </div>
+
+          {/* URL panel */}
+          {activeTab === 'URL' && (
+            <div className="space-y-3">
+              <p className="text-xs text-gray-500">Thêm một hoặc nhiều URL. Mỗi URL tạo một nguồn dữ liệu riêng.</p>
+              {urlRows.map((row, i) => (
+                <div key={row.id} className="flex gap-2 items-start border border-gray-200 rounded-lg p-3">
+                  <div className="flex-1 space-y-1.5">
+                    <input type="text" value={row.name} placeholder={`Tên nguồn (VD: Trang chính sách ${i + 1})`}
+                      onChange={(e) => setUrlRows((prev) => prev.map((r) => r.id === row.id ? { ...r, name: e.target.value } : r))}
+                      className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                    <input type="url" value={row.url} placeholder="https://example.com/chinh-sach"
+                      onChange={(e) => setUrlRows((prev) => prev.map((r) => r.id === row.id ? { ...r, url: e.target.value } : r))}
+                      className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                    <div className="flex items-center gap-4">
+                      <label className="inline-flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer select-none">
+                        <input type="checkbox" checked={row.crawlSite}
+                          onChange={(e) => setUrlRows((prev) => prev.map((r) => r.id === row.id ? { ...r, crawlSite: e.target.checked } : r))} />
+                        Crawl nhiều trang
+                      </label>
+                      {row.crawlSite && (
+                        <label className="flex items-center gap-1.5 text-xs text-gray-600">
+                          Số trang tối đa:
+                          <input type="number" min={1} max={30} value={row.maxPages}
+                            onChange={(e) => setUrlRows((prev) => prev.map((r) => r.id === row.id ? { ...r, maxPages: Number(e.target.value) } : r))}
+                            className="w-16 border border-gray-300 rounded px-2 py-0.5 text-xs focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                        </label>
+                      )}
+                    </div>
+                  </div>
+                  {urlRows.length > 1 && (
+                    <button onClick={() => setUrlRows((prev) => prev.filter((r) => r.id !== row.id))}
+                      className="p-1.5 rounded hover:bg-red-50 text-gray-400 hover:text-red-500 shrink-0 mt-0.5">
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
               ))}
+              <button onClick={() => setUrlRows((prev) => [...prev, emptyUrl()])}
+                className="inline-flex items-center gap-1.5 text-sm text-blue-600 hover:text-blue-700">
+                <Plus className="w-4 h-4" /> Thêm URL khác
+              </button>
             </div>
-          </div>
+          )}
 
-          {/* Name */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Tên nguồn dữ liệu <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="text"
-              value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-              placeholder="Ví dụ: Trang giới thiệu sản phẩm, Chính sách đổi trả..."
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-
-          {/* URL input */}
-          {form.type === 'URL' && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                URL trang web <span className="text-red-500">*</span>
+          {/* FILE panel */}
+          {activeTab === 'FILE' && (
+            <div className="space-y-3">
+              <label className="flex flex-col items-center justify-center w-full h-28 border-2 border-dashed border-gray-300 rounded-xl cursor-pointer hover:border-blue-400 hover:bg-blue-50 transition">
+                <Upload className="w-7 h-7 text-gray-400 mb-1" />
+                <span className="text-sm text-gray-500">Kéo thả hoặc <span className="text-blue-600 font-medium">chọn nhiều file</span></span>
+                <span className="text-xs text-gray-400 mt-0.5">PDF, DOCX, TXT, MD, CSV</span>
+                <input type="file" multiple accept=".pdf,.docx,.txt,.md,.csv" className="hidden" onChange={onPickFiles} />
               </label>
-              <input
-                type="url"
-                value={form.sourceUrl}
-                onChange={(e) => setForm((f) => ({ ...f, sourceUrl: e.target.value }))}
-                placeholder="https://example.com/chinh-sach"
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-              <p className="text-xs text-gray-400 mt-1">
-                Hệ thống sẽ tự động thu thập nội dung từ trang này.
-              </p>
-              <label className="inline-flex items-center gap-2 mt-3 text-sm text-gray-700">
-                <input
-                  type="checkbox"
-                  checked={form.crawlSite}
-                  onChange={(e) => setForm((f) => ({ ...f, crawlSite: e.target.checked }))}
-                />
-                Crawl nhiều trang trong cùng website
-              </label>
-              {form.crawlSite && (
-                <div className="mt-2">
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Số trang tối đa (1-30)</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={30}
-                    value={form.maxPages}
-                    onChange={(e) => setForm((f) => ({ ...f, maxPages: Number(e.target.value) }))}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
+              {fileRows.length > 0 && (
+                <div className="space-y-2">
+                  {fileRows.map((row) => (
+                    <div key={row.id} className="flex items-center gap-2 p-2 border border-gray-200 rounded-lg">
+                      <FileText className="w-4 h-4 text-gray-400 shrink-0" />
+                      <span className="text-xs text-gray-500 w-28 truncate shrink-0">{row.file.name}</span>
+                      <input type="text" value={row.name} placeholder="Tên nguồn..."
+                        onChange={(e) => setFileRows((prev) => prev.map((r) => r.id === row.id ? { ...r, name: e.target.value } : r))}
+                        className="flex-1 border border-gray-300 rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                      <button onClick={() => setFileRows((prev) => prev.filter((r) => r.id !== row.id))}
+                        className="p-1 rounded hover:bg-red-50 text-gray-400 hover:text-red-500">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
           )}
 
-          {/* Text content */}
-          {form.type === 'TEXT' && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Nội dung <span className="text-red-500">*</span>
-              </label>
-              <textarea
-                rows={8}
-                value={form.textContent}
-                onChange={(e) => setForm((f) => ({ ...f, textContent: e.target.value }))}
-                placeholder="Dán nội dung chính sách, thông tin khuyến mãi, mô tả sản phẩm... vào đây."
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
-              />
+          {/* TEXT panel */}
+          {activeTab === 'TEXT' && (
+            <div className="space-y-3">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Tên nguồn <span className="text-red-500">*</span></label>
+                <input type="text" value={textName} onChange={(e) => setTextName(e.target.value)}
+                  placeholder="Ví dụ: Chính sách bảo hành tháng 5"
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Nội dung <span className="text-red-500">*</span></label>
+                <RichTextEditor key="create-editor" value={richContent} onChange={setRichContent}
+                  placeholder="Nhập chính sách, thông tin khuyến mãi, mô tả sản phẩm..." />
+              </div>
             </div>
           )}
 
-          {form.type === 'FILE' && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                File <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="file"
-                accept=".pdf,.docx,.txt,.md,.csv"
-                onChange={(e) => setForm((f) => ({ ...f, file: e.target.files?.[0] ?? null }))}
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
-              />
-              <p className="text-xs text-gray-400 mt-1">Hỗ trợ PDF, DOCX, TXT, MD, CSV</p>
-            </div>
-          )}
-
-          {/* Actions */}
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              onClick={() => setShowModal(false)}
-              className="px-4 py-2 text-sm text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50"
-            >
-              Huỷ
-            </button>
-            <button
-              onClick={handleCreate}
-              disabled={saving}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 disabled:opacity-50"
-            >
-              {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-              Thêm nguồn
+          <div className="flex justify-end gap-2 pt-1">
+            <button onClick={() => setShowCreate(false)}
+              className="px-4 py-2 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50">Huỷ</button>
+            <button onClick={handleCreate} disabled={saving}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 disabled:opacity-50">
+              {saving && <Loader2 className="w-4 h-4 animate-spin" />}Thêm nguồn
             </button>
           </div>
         </div>
       </Modal>
+
+      {/* ── EDIT MODAL ───────────────────────────────────────────────────── */}
+      <Modal open={!!editTarget} onClose={() => setEditTarget(null)} title={`Chỉnh sửa: ${editTarget?.name ?? ''}`} size="lg">
+        {editTarget && (
+          <div className="space-y-4">
+            {editTarget.uploadedBy && (
+              <div className="flex items-center gap-2 text-sm text-gray-500 bg-gray-50 rounded-lg px-3 py-2">
+                <span className="w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center shrink-0">
+                  {getInitials(editTarget.uploadedBy)}
+                </span>
+                <span>Thêm bởi <strong>{editTarget.uploadedBy}</strong></span>
+                {editTarget.uploadedAt && <span className="ml-1 text-gray-400">• {fmtDate(editTarget.uploadedAt)}</span>}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Tên nguồn</label>
+              <input type="text" value={editName} onChange={(e) => setEditName(e.target.value)}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+            </div>
+
+            {editTarget.type === 'TEXT' && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Nội dung</label>
+                <RichTextEditor key={`edit-${editTarget.id}`} value={editContent} onChange={setEditContent} placeholder="Nhập nội dung..." />
+                <p className="text-xs text-gray-400 mt-1">Sau khi lưu, chatbot sẽ cập nhật theo nội dung mới.</p>
+              </div>
+            )}
+
+            {editTarget.type === 'URL' && (
+              <div className="text-sm text-gray-500 bg-blue-50 border border-blue-100 rounded-lg px-3 py-2">
+                URL: <a href={editTarget.sourceUrl ?? ''} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">{editTarget.sourceUrl}</a>
+                <p className="text-xs text-gray-400 mt-1">Để cập nhật nội dung, dùng nút <strong>Thu thập lại</strong> ở danh sách.</p>
+              </div>
+            )}
+
+            {editTarget.type === 'FILE' && (
+              <div className="text-sm text-gray-500 bg-orange-50 border border-orange-100 rounded-lg px-3 py-2">
+                File: <strong>{editTarget.sourceUrl}</strong>
+                <p className="text-xs text-gray-400 mt-1">Để thay thế, xoá nguồn này và tải lên file mới.</p>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button onClick={() => setEditTarget(null)}
+                className="px-4 py-2 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50">Huỷ</button>
+              <button onClick={handleSaveEdit} disabled={editSaving}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 disabled:opacity-50">
+                {editSaving && <Loader2 className="w-4 h-4 animate-spin" />}Lưu thay đổi
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
+
