@@ -538,30 +538,38 @@ const zaloChannels = channels.filter((c) => c.type === 'ZALO');
 const [showIgModal, setShowIgModal] = useState(false);
 const igForm = useForm<{ name: string; pageId: string; accessToken: string }>();
 const igChannels = channels.filter((c) => c.type === 'INSTAGRAM');
-const isLocalHost = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
-const webhookBase = isLocalHost
-  ? 'http://localhost:8081/api/v1/webhook'
-  : `${window.location.origin}/api/v1/webhook`;
-const igWebhookUrl = `${webhookBase}/instagram`;
 
-const onCreateInstagram = async (data: { name: string; pageId: string; accessToken: string }) => {
-  if (!canManageChannels) {
-    toast.error('Only Admin/Super Admin can manage channels');
-    return;
-  }
-  try {
-    const r = await channelApi.create({
-      name: data.name, type: 'INSTAGRAM',
-      pageId: data.pageId, accessToken: data.accessToken, webhookUrl: igWebhookUrl,
-    });
-    setChannels((prev) => [...prev, r.data?.data]);
-    toast.success('Instagram connected!');
-    igForm.reset();
-    setShowIgModal(false);
-  } catch {
-    toast.error('Failed to connect Instagram channel');
-  }
-};
+// Telegram integration
+const [showTelegramModal, setShowTelegramModal] = useState(false);
+const telegramForm = useForm<{ name: string; botToken: string }>();
+const telegramChannels = channels.filter((c) => c.type === 'TELEGRAM');
+
+// Email integration
+const [showEmailModal, setShowEmailModal] = useState(false);
+const emailForm = useForm<{ name: string; mailgunDomain: string; mailgunApiKey: string; identifier: string }>();
+const emailChannels = channels.filter((c) => c.type === 'EMAIL');
+
+// SMS integration
+const [showSmsModal, setShowSmsModal] = useState(false);
+const smsForm = useForm<{ name: string; twilioAccountSid: string; twilioAuthToken: string; identifier: string }>();
+const smsChannels = channels.filter((c) => c.type === 'SMS');
+
+// Webchat integration
+const [showWebchatModal, setShowWebchatModal] = useState(false);
+const webchatForm = useForm<{ name: string }>();
+const webchatChannels = channels.filter((c) => c.type === 'WEBCHAT');
+
+// Generic channels
+const [showGenericModal, setShowGenericModal] = useState<string | null>(null);
+const genericForm = useForm<{ name: string; pageId: string }>();
+const genericChannelTypes = ['TIKTOK', 'SHOPEE', 'LAZADA', 'TIKI', 'YOUTUBE', 'GOOGLE_BUSINESS', 'CALL'];
+
+  const isLocalHost = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
+  const webhookBase = isLocalHost
+    ? 'http://localhost:8081/api/v1/webhook'
+    : `${window.location.origin}/api/v1/webhook`;
+  const igWebhookUrl = `${webhookBase}/instagram`;
+
   const editForm = useForm<{ name: string; accessToken: string }>();
 
   const fbWebhookUrl = `${webhookBase}/facebook`;
@@ -659,6 +667,128 @@ const handleDelete = async (id: string) => {
     }
   };
 
+  const onCreateInstagram = async (data: { name: string; pageId: string; accessToken: string }) => {
+    if (!canManageChannels) {
+      toast.error('Only Admin/Super Admin can manage channels');
+      return;
+    }
+    try {
+      const r = await channelApi.create({
+        name: data.name, type: 'INSTAGRAM',
+        pageId: data.pageId, accessToken: data.accessToken, webhookUrl: igWebhookUrl,
+      });
+      setChannels((prev) => [...prev, r.data?.data]);
+      toast.success('Instagram connected!');
+      igForm.reset();
+      setShowIgModal(false);
+    } catch {
+      toast.error('Failed to connect Instagram channel');
+    }
+  };
+
+  const onCreateTelegram = async (data: { name: string; botToken: string }) => {
+    if (!canManageChannels) {
+      toast.error('Only Admin/Super Admin can manage channels');
+      return;
+    }
+    try {
+      const telegramWebhookUrl = `${webhookBase}/telegram/${data.botToken}`;
+      const r = await channelApi.create({
+        name: data.name, type: 'TELEGRAM',
+        accessToken: data.botToken,
+        webhookUrl: telegramWebhookUrl,
+      });
+      setChannels((prev) => [...prev, r.data?.data]);
+      toast.success('Telegram bot connected!');
+      telegramForm.reset();
+      setShowTelegramModal(false);
+    } catch {
+      toast.error('Failed to connect Telegram bot');
+    }
+  };
+
+  const onCreateEmail = async (data: { name: string; mailgunDomain: string; mailgunApiKey: string; identifier: string }) => {
+    if (!canManageChannels) {
+      toast.error('Only Admin/Super Admin can manage channels');
+      return;
+    }
+    try {
+      const r = await channelApi.create({
+        name: data.name, type: 'EMAIL',
+        pageId: data.mailgunDomain,
+        accessToken: data.mailgunApiKey,
+        identifier: data.identifier,
+        webhookUrl: `${webhookBase}/email`,
+      });
+      setChannels((prev) => [...prev, r.data?.data]);
+      toast.success('Email channel configured!');
+      emailForm.reset();
+      setShowEmailModal(false);
+    } catch {
+      toast.error('Failed to configure email channel');
+    }
+  };
+
+  const onCreateSms = async (data: { name: string; twilioAccountSid: string; twilioAuthToken: string; identifier: string }) => {
+    if (!canManageChannels) {
+      toast.error('Only Admin/Super Admin can manage channels');
+      return;
+    }
+    try {
+      const r = await channelApi.create({
+        name: data.name, type: 'SMS',
+        pageId: data.twilioAccountSid,
+        accessToken: data.twilioAuthToken,
+        identifier: data.identifier,
+        webhookUrl: `${webhookBase}/sms`,
+      });
+      setChannels((prev) => [...prev, r.data?.data]);
+      toast.success('SMS channel configured!');
+      smsForm.reset();
+      setShowSmsModal(false);
+    } catch {
+      toast.error('Failed to configure SMS channel');
+    }
+  };
+
+  const onCreateWebchat = async (data: { name: string }) => {
+    if (!canManageChannels) {
+      toast.error('Only Admin/Super Admin can manage channels');
+      return;
+    }
+    try {
+      const r = await channelApi.create({
+        name: data.name, type: 'WEBCHAT',
+      });
+      setChannels((prev) => [...prev, r.data?.data]);
+      toast.success('Webchat channel created!');
+      webchatForm.reset();
+      setShowWebchatModal(false);
+    } catch {
+      toast.error('Failed to create webchat channel');
+    }
+  };
+
+  const onCreateGeneric = async (data: { name: string; pageId: string }, channelType: string) => {
+    if (!canManageChannels) {
+      toast.error('Only Admin/Super Admin can manage channels');
+      return;
+    }
+    try {
+      const r = await channelApi.create({
+        name: data.name, type: channelType,
+        pageId: data.pageId,
+        webhookUrl: `${webhookBase}/generic/${channelType}/${data.pageId}`,
+      });
+      setChannels((prev) => [...prev, r.data?.data]);
+      toast.success(`${channelType} channel created!`);
+      genericForm.reset();
+      setShowGenericModal(null);
+    } catch {
+      toast.error(`Failed to create ${channelType} channel`);
+    }
+  };
+
   const openEdit = (ch: ChannelRecord) => {
     setEditChannel(ch);
     setShowEditToken(false);
@@ -688,7 +818,7 @@ const handleDelete = async (id: string) => {
 
   const fbChannels = channels.filter((c) => c.type === 'FACEBOOK_MESSENGER');
   const waChannels = channels.filter((c) => c.type === 'WHATSAPP');
-  const otherChannels = channels.filter((c) => c.type !== 'FACEBOOK_MESSENGER' && c.type !== 'WHATSAPP');
+  const otherChannels = channels.filter((c) => !['FACEBOOK_MESSENGER', 'WHATSAPP', 'INSTAGRAM', 'ZALO', 'TELEGRAM', 'EMAIL', 'SMS', 'WEBCHAT', 'TIKTOK', 'SHOPEE', 'LAZADA', 'TIKI', 'YOUTUBE', 'GOOGLE_BUSINESS', 'CALL'].includes(c.type));
 
   const waVerifyToken = (() => {
     const activeWa = waChannels.find((c) => c.active) ?? waChannels[0];
@@ -862,37 +992,145 @@ const handleDelete = async (id: string) => {
   )}
 </SettingsSection>
 
-      <SettingsSection title="WhatsApp Business" description="Nhận và trả lời tin nhắn từ số WhatsApp Business của bạn">
-        <WebhookInfoBox url={waWebhookUrl} color="green" verifyToken={waVerifyToken} />
-        <div className="flex justify-end gap-2 mb-3">
+      {/* ── Telegram ── */}
+      <SettingsSection title="Telegram" description="Nhận và trả lời tin nhắn từ Telegram Bot của bạn">
+        <WebhookInfoBox url={`${webhookBase}/telegram/{botToken}`} color="teal" />
+        <div className="flex justify-end mb-3">
           <button
-            onClick={testWhatsAppWebhook}
-            disabled={testingWaWebhook}
-            className="btn-secondary text-sm"
-          >
-            {testingWaWebhook ? 'Đang test...' : 'Test Webhook'}
-          </button>
-          <button
-            onClick={() => setShowWaModal(true)}
+            onClick={() => setShowTelegramModal(true)}
             className="btn-primary flex items-center gap-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
             disabled={!canManageChannels}
-            title={!canManageChannels ? 'Only Admin/Super Admin can manage channels' : undefined}
           >
-            <Plus className="w-4 h-4" /> Kết nối WhatsApp
+            <Plus className="w-4 h-4" /> Kết nối Telegram Bot
           </button>
         </div>
         {loading ? (
           <p className="text-sm text-gray-400 text-center py-4">Đang tải...</p>
-        ) : waChannels.length === 0 ? (
-          <p className="text-sm text-gray-400 text-center py-4">Chưa có số WhatsApp nào được kết nối</p>
+        ) : telegramChannels.length === 0 ? (
+          <p className="text-sm text-gray-400 text-center py-4">Chưa có bot nào được kết nối</p>
         ) : (
           <div className="space-y-2">
-            {waChannels.map((ch) => (
-              <ChannelCard key={ch.id} ch={ch} icon="💬" idLabel="Phone Number ID"
+            {telegramChannels.map((ch) => (
+              <ChannelCard key={ch.id} ch={ch} icon="🤖" idLabel="Bot Token"
                 onToggle={handleToggle} onDelete={handleDelete} onEdit={canManageChannels ? openEdit : undefined} />
             ))}
           </div>
         )}
+      </SettingsSection>
+
+      {/* ── Email ── */}
+      <SettingsSection title="Email (Mailgun)" description="Nhận email và trả lời qua email gateway">
+        <WebhookInfoBox url={`${webhookBase}/email`} envVar="MAILGUN_DOMAIN" />
+        <div className="flex justify-end mb-3">
+          <button
+            onClick={() => setShowEmailModal(true)}
+            className="btn-primary flex items-center gap-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={!canManageChannels}
+          >
+            <Plus className="w-4 h-4" /> Cấu hình Email
+          </button>
+        </div>
+        {loading ? (
+          <p className="text-sm text-gray-400 text-center py-4">Đang tải...</p>
+        ) : emailChannels.length === 0 ? (
+          <p className="text-sm text-gray-400 text-center py-4">Chưa có email nào được cấu hình</p>
+        ) : (
+          <div className="space-y-2">
+            {emailChannels.map((ch) => (
+              <ChannelCard key={ch.id} ch={ch} icon="📧" idLabel="Email"
+                onToggle={handleToggle} onDelete={handleDelete} onEdit={canManageChannels ? openEdit : undefined} />
+            ))}
+          </div>
+        )}
+      </SettingsSection>
+
+      {/* ── SMS ── */}
+      <SettingsSection title="SMS (Twilio)" description="Nhận SMS và trả lời tin nhắn SMS">
+        <WebhookInfoBox url={`${webhookBase}/sms`} envVar="TWILIO_ACCOUNT_SID" />
+        <div className="flex justify-end mb-3">
+          <button
+            onClick={() => setShowSmsModal(true)}
+            className="btn-primary flex items-center gap-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={!canManageChannels}
+          >
+            <Plus className="w-4 h-4" /> Cấu hình SMS
+          </button>
+        </div>
+        {loading ? (
+          <p className="text-sm text-gray-400 text-center py-4">Đang tải...</p>
+        ) : smsChannels.length === 0 ? (
+          <p className="text-sm text-gray-400 text-center py-4">Chưa có SMS nào được cấu hình</p>
+        ) : (
+          <div className="space-y-2">
+            {smsChannels.map((ch) => (
+              <ChannelCard key={ch.id} ch={ch} icon="💬" idLabel="Phone"
+                onToggle={handleToggle} onDelete={handleDelete} onEdit={canManageChannels ? openEdit : undefined} />
+            ))}
+          </div>
+        )}
+      </SettingsSection>
+
+      {/* ── Webchat ── */}
+      <SettingsSection title="Web Chat Widget" description="Chat trực tiếp từ website của bạn">
+        <WebhookInfoBox url={`${webhookBase}/webchat`} color="green" />
+        <div className="flex justify-end mb-3">
+          <button
+            onClick={() => setShowWebchatModal(true)}
+            className="btn-primary flex items-center gap-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={!canManageChannels}
+          >
+            <Plus className="w-4 h-4" /> Tạo Webchat
+          </button>
+        </div>
+        {loading ? (
+          <p className="text-sm text-gray-400 text-center py-4">Đang tải...</p>
+        ) : webchatChannels.length === 0 ? (
+          <p className="text-sm text-gray-400 text-center py-4">Chưa có webchat nào được tạo</p>
+        ) : (
+          <div className="space-y-2">
+            {webchatChannels.map((ch) => (
+              <ChannelCard key={ch.id} ch={ch} icon="💻" 
+                onToggle={handleToggle} onDelete={handleDelete} onEdit={canManageChannels ? openEdit : undefined} />
+            ))}
+          </div>
+        )}
+      </SettingsSection>
+
+      {/* ── Marketplace Channels ── */}
+      <SettingsSection title="Marketplace & Social Channels" description="TikTok, Shopee, Lazada, Tiki, YouTube, Google Business, Phone Call">
+        {genericChannelTypes.map((type) => {
+          const typeChannels = channels.filter((c) => c.type === type);
+          const icons: Record<string, string> = {
+            TIKTOK: '🎵', SHOPEE: '🛒', LAZADA: '🛍️', TIKI: '🎁',
+            YOUTUBE: '🎬', GOOGLE_BUSINESS: '🔍', CALL: '☎️'
+          };
+          return (
+            <div key={type} className="mb-6 pb-6 border-b border-gray-100 last:border-b-0">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="font-medium text-gray-900">{type}</h3>
+                <button
+                  onClick={() => { genericForm.reset(); setShowGenericModal(type); }}
+                  className="btn-primary flex items-center gap-2 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled={!canManageChannels}
+                >
+                  <Plus className="w-3 h-3" /> Add
+                </button>
+              </div>
+              {loading ? (
+                <p className="text-xs text-gray-400">Đang tải...</p>
+              ) : typeChannels.length === 0 ? (
+                <p className="text-xs text-gray-400">Chưa có kênh nào</p>
+              ) : (
+                <div className="space-y-2">
+                  {typeChannels.map((ch) => (
+                    <ChannelCard key={ch.id} ch={ch} icon={icons[type] || '📱'} idLabel="Shop ID"
+                      onToggle={handleToggle} onDelete={handleDelete} onEdit={canManageChannels ? openEdit : undefined} />
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </SettingsSection>
 
       {/* ── Other channels ── */}
@@ -1029,65 +1267,135 @@ const handleDelete = async (id: string) => {
       <label className="block text-sm font-medium text-gray-700 mb-1">Access Token *</label>
       <input {...zaloForm.register('accessToken', { required: true })} type="password" placeholder="ZALO_ACCESS_TOKEN" className="input-field" />
     </div>
-    <div className="p-3 bg-amber-50 border border-amber-100 rounded-xl text-xs text-amber-700">
-      <strong>Các bước cấu hình:</strong>
-      <ol className="mt-1 ml-3 list-decimal space-y-1">
-        <li>Vào Zalo OA Portal → Cài đặt → Webhook</li>
-        <li>Nhập Webhook URL và Verify Token ở trên</li>
-        <li>Lấy App ID và Access Token từ Zalo OA Portal</li>
-      </ol>
-    </div>
   </form>
 </Modal>
 
-      <Modal open={showWaModal} onClose={() => { setShowWaModal(false); waForm.reset({ verifyToken: 'omnichannel-whatsapp-token' }); }} title="Kết nối WhatsApp Business"
+      {/* ── Telegram Connect Modal ── */}
+      <Modal open={showTelegramModal} onClose={() => { setShowTelegramModal(false); telegramForm.reset(); }} title="Kết nối Telegram Bot"
         footer={
           <>
-            <button onClick={() => { setShowWaModal(false); waForm.reset({ verifyToken: 'omnichannel-whatsapp-token' }); }} className="btn-secondary">Huỷ</button>
-            <button form="wa-form" type="submit" disabled={waForm.formState.isSubmitting} className="btn-primary">
-              {waForm.formState.isSubmitting ? 'Đang kết nối...' : 'Kết nối'}
+            <button onClick={() => { setShowTelegramModal(false); telegramForm.reset(); }} className="btn-secondary">Huỷ</button>
+            <button form="telegram-form" type="submit" disabled={telegramForm.formState.isSubmitting} className="btn-primary">
+              {telegramForm.formState.isSubmitting ? 'Đang kết nối...' : 'Kết nối'}
             </button>
           </>
         }
       >
-        <form id="wa-form" onSubmit={waForm.handleSubmit(onCreateWhatsApp)} className="space-y-4">
+        <form id="telegram-form" onSubmit={telegramForm.handleSubmit(onCreateTelegram)} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Tên Bot *</label>
+            <input {...telegramForm.register('name', { required: true })} placeholder="VD: Support Bot" className="input-field" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Bot Token *</label>
+            <input {...telegramForm.register('botToken', { required: true })} type="password" placeholder="123456789:ABCD..." className="input-field" />
+            <p className="text-xs text-gray-400 mt-1">Lấy từ BotFather trên Telegram</p>
+          </div>
+        </form>
+      </Modal>
+
+      {/* ── Email Connect Modal ── */}
+      <Modal open={showEmailModal} onClose={() => { setShowEmailModal(false); emailForm.reset(); }} title="Cấu hình Email (Mailgun)"
+        footer={
+          <>
+            <button onClick={() => { setShowEmailModal(false); emailForm.reset(); }} className="btn-secondary">Huỷ</button>
+            <button form="email-form" type="submit" disabled={emailForm.formState.isSubmitting} className="btn-primary">
+              {emailForm.formState.isSubmitting ? 'Đang cấu hình...' : 'Cấu hình'}
+            </button>
+          </>
+        }
+      >
+        <form id="email-form" onSubmit={emailForm.handleSubmit(onCreateEmail)} className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Tên kênh *</label>
-            <input {...waForm.register('name', { required: true })} placeholder="VD: WhatsApp Hỗ trợ" className="input-field" />
+            <input {...emailForm.register('name', { required: true })} placeholder="VD: Email Support" className="input-field" />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Phone Number ID *</label>
-            <input {...waForm.register('phoneNumberId', { required: true })} placeholder="VD: 123456789012345" className="input-field" />
-            <p className="text-xs text-gray-400 mt-1">Tìm trong WhatsApp Manager → Phone Numbers</p>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Mailgun Domain *</label>
+            <input {...emailForm.register('mailgunDomain', { required: true })} placeholder="mg.example.com" className="input-field" />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Access Token *</label>
-            <input {...waForm.register('accessToken', { required: true })} type="password" placeholder="EAAxxxxx..." className="input-field" />
-            <p className="text-xs text-gray-400 mt-1">
-              Tạo từ{' '}
-              <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noreferrer"
-                className="text-green-600 hover:underline inline-flex items-center gap-0.5">
-                Meta Graph API Explorer <ExternalLink className="w-3 h-3" />
-              </a>
-            </p>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Mailgun API Key *</label>
+            <input {...emailForm.register('mailgunApiKey', { required: true })} type="password" placeholder="key-xxxx" className="input-field" />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Verify Token *</label>
-            <input
-              {...waForm.register('verifyToken', { required: true })}
-              placeholder="VD: omnichannel-whatsapp-token"
-              className="input-field"
-            />
-            <p className="text-xs text-gray-400 mt-1">Nhập đúng token này vào Meta Webhook Verify Token.</p>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Email Address *</label>
+            <input {...emailForm.register('identifier', { required: true })} type="email" placeholder="support@example.com" className="input-field" />
           </div>
-          <div className="p-3 bg-amber-50 border border-amber-100 rounded-xl text-xs text-amber-700">
-            <strong>Các bước cấu hình:</strong>
-            <ol className="mt-1 ml-3 list-decimal space-y-1">
-              <li>Vào Meta Developer Portal → App → WhatsApp → Configuration</li>
-              <li>Nhập Webhook URL và Verify Token ở trên</li>
-              <li>Subscribe fields: <strong>messages</strong></li>
-              <li>Lấy Phone Number ID từ WhatsApp → Getting Started</li>
-            </ol>
+        </form>
+      </Modal>
+
+      {/* ── SMS Connect Modal ── */}
+      <Modal open={showSmsModal} onClose={() => { setShowSmsModal(false); smsForm.reset(); }} title="Cấu hình SMS (Twilio)"
+        footer={
+          <>
+            <button onClick={() => { setShowSmsModal(false); smsForm.reset(); }} className="btn-secondary">Huỷ</button>
+            <button form="sms-form" type="submit" disabled={smsForm.formState.isSubmitting} className="btn-primary">
+              {smsForm.formState.isSubmitting ? 'Đang cấu hình...' : 'Cấu hình'}
+            </button>
+          </>
+        }
+      >
+        <form id="sms-form" onSubmit={smsForm.handleSubmit(onCreateSms)} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Tên kênh *</label>
+            <input {...smsForm.register('name', { required: true })} placeholder="VD: SMS Support" className="input-field" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Twilio Account SID *</label>
+            <input {...smsForm.register('twilioAccountSid', { required: true })} placeholder="AC..." className="input-field" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Twilio Auth Token *</label>
+            <input {...smsForm.register('twilioAuthToken', { required: true })} type="password" placeholder="xxxx" className="input-field" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Phone Number *</label>
+            <input {...smsForm.register('identifier', { required: true })} placeholder="+1234567890" className="input-field" />
+          </div>
+        </form>
+      </Modal>
+
+      {/* ── Webchat Connect Modal ── */}
+      <Modal open={showWebchatModal} onClose={() => { setShowWebchatModal(false); webchatForm.reset(); }} title="Tạo Webchat"
+        footer={
+          <>
+            <button onClick={() => { setShowWebchatModal(false); webchatForm.reset(); }} className="btn-secondary">Huỷ</button>
+            <button form="webchat-form" type="submit" disabled={webchatForm.formState.isSubmitting} className="btn-primary">
+              {webchatForm.formState.isSubmitting ? 'Đang tạo...' : 'Tạo'}
+            </button>
+          </>
+        }
+      >
+        <form id="webchat-form" onSubmit={webchatForm.handleSubmit(onCreateWebchat)} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Tên widget *</label>
+            <input {...webchatForm.register('name', { required: true })} placeholder="VD: Website Chat" className="input-field" />
+          </div>
+          <p className="text-xs text-gray-500 mt-2">Webchat sẽ được nhúng vào website của bạn qua script tag.</p>
+        </form>
+      </Modal>
+
+      {/* ── Generic Channel Modal ── */}
+      <Modal open={showGenericModal !== null} onClose={() => { setShowGenericModal(null); genericForm.reset(); }} title={`Thêm ${showGenericModal}`}
+        footer={
+          <>
+            <button onClick={() => { setShowGenericModal(null); genericForm.reset(); }} className="btn-secondary">Huỷ</button>
+            <button form="generic-form" type="submit" disabled={genericForm.formState.isSubmitting} className="btn-primary">
+              {genericForm.formState.isSubmitting ? 'Đang thêm...' : 'Thêm'}
+            </button>
+          </>
+        }
+      >
+        <form id="generic-form" onSubmit={genericForm.handleSubmit((data) => onCreateGeneric(data, showGenericModal!))} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Tên cửa hàng/Page *</label>
+            <input {...genericForm.register('name', { required: true })} placeholder="VD: My Shop" className="input-field" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Shop/Page ID *</label>
+            <input {...genericForm.register('pageId', { required: true })} placeholder="Shop ID hoặc Page ID" className="input-field" />
+            <p className="text-xs text-gray-400 mt-1">Tìm trên trang cấu hình của {showGenericModal}</p>
           </div>
         </form>
       </Modal>
