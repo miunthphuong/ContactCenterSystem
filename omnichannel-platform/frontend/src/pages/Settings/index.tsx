@@ -27,13 +27,61 @@ import {
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
 
-const TAB_GROUPS = [
+type TabId =
+  | 'general-company'
+  | 'general-lists'
+  | 'general-attachments'
+  | 'channels-social'
+  | 'channels-support'
+  | 'channels-marketplace'
+  | 'chatbot-assistant'
+  | 'chatbot-data'
+  | 'notifications'
+  | 'security'
+  | 'team'
+  | 'business'
+  | 'sla';
+
+type TabItem = {
+  id: TabId;
+  label: string;
+  icon: React.ReactNode;
+  children?: Array<{ id: TabId; label: string }>;
+};
+
+const TAB_GROUPS: Array<{ group: string; tabs: TabItem[] }> = [
   {
     group: 'System',
     tabs: [
-      { id: 'general', label: 'General', icon: <SettingsIcon className="w-4 h-4" /> },
-      { id: 'channels', label: 'Channels', icon: <Globe className="w-4 h-4" /> },
-      { id: 'chatbot', label: 'AI Chatbot', icon: <Bot className="w-4 h-4" /> },
+      {
+        id: 'general-company',
+        label: 'General',
+        icon: <SettingsIcon className="w-4 h-4" />,
+        children: [
+          { id: 'general-company', label: 'Company' },
+          { id: 'general-lists', label: 'List Defaults' },
+          { id: 'general-attachments', label: 'Attachments' },
+        ],
+      },
+      {
+        id: 'channels-social',
+        label: 'Channels',
+        icon: <Globe className="w-4 h-4" />,
+        children: [
+          { id: 'channels-social', label: 'Social Channels' },
+          { id: 'channels-support', label: 'Support Channels' },
+          { id: 'channels-marketplace', label: 'Marketplace' },
+        ],
+      },
+      {
+        id: 'chatbot-assistant',
+        label: 'AI Chatbot',
+        icon: <Bot className="w-4 h-4" />,
+        children: [
+          { id: 'chatbot-assistant', label: 'Assistant Config' },
+          { id: 'chatbot-data', label: 'Knowledge Data' },
+        ],
+      },
       { id: 'notifications', label: 'Notifications', icon: <Bell className="w-4 h-4" /> },
       { id: 'security', label: 'Security', icon: <Shield className="w-4 h-4" /> },
     ],
@@ -48,12 +96,10 @@ const TAB_GROUPS = [
   },
 ] as const;
 
-type TabId = typeof TAB_GROUPS[number]['tabs'][number]['id'];
-
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 export default function Settings() {
-  const [activeTab, setActiveTab] = useState<TabId>('general');
+  const [activeTab, setActiveTab] = useState<TabId>('general-company');
   const currentUser = useAppSelector((s) => s.auth.user);
 
   return (
@@ -73,21 +119,46 @@ export default function Settings() {
                   {group.group}
                 </p>
                 <div className="space-y-0.5">
-                  {group.tabs.map((tab) => (
-                    <button
-                      key={tab.id}
-                      onClick={() => setActiveTab(tab.id)}
-                      className={cn(
-                        'w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors text-left',
-                        activeTab === tab.id
-                          ? 'bg-blue-50 text-blue-700'
-                          : 'text-gray-600 hover:bg-gray-100'
-                      )}
-                    >
-                      {tab.icon}
-                      {tab.label}
-                    </button>
-                  ))}
+                  {group.tabs.map((tab) => {
+                    const isTabActive = tab.children
+                      ? tab.children.some((child) => child.id === activeTab)
+                      : activeTab === tab.id;
+
+                    return (
+                      <div key={tab.id}>
+                        <button
+                          onClick={() => setActiveTab(tab.id)}
+                          className={cn(
+                            'w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors text-left',
+                            isTabActive
+                              ? 'bg-blue-50 text-blue-700'
+                              : 'text-gray-600 hover:bg-gray-100'
+                          )}
+                        >
+                          {tab.icon}
+                          {tab.label}
+                        </button>
+                        {tab.children && isTabActive && (
+                          <div className="mt-1 ml-6 space-y-1">
+                            {tab.children.map((child) => (
+                              <button
+                                key={child.id}
+                                onClick={() => setActiveTab(child.id)}
+                                className={cn(
+                                  'w-full text-left px-2 py-1.5 rounded-md text-xs font-medium transition-colors',
+                                  activeTab === child.id
+                                    ? 'bg-blue-100 text-blue-700'
+                                    : 'text-gray-500 hover:bg-gray-100 hover:text-gray-700'
+                                )}
+                              >
+                                {child.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             ))}
@@ -96,10 +167,15 @@ export default function Settings() {
 
         {/* Content */}
         <div className="flex-1 min-w-0">
-          {activeTab === 'general' && <GeneralSettings />}
+          {activeTab === 'general-company' && <GeneralSettings view="company" />}
+          {activeTab === 'general-lists' && <GeneralSettings view="lists" />}
+          {activeTab === 'general-attachments' && <GeneralSettings view="attachments" />}
           {activeTab === 'team' && <TeamSettings currentUserId={currentUser?.id} />}
-          {activeTab === 'channels' && <ChannelSettings />}
-          {activeTab === 'chatbot' && <ChatbotSettings />}
+          {activeTab === 'channels-social' && <ChannelSettings view="social" />}
+          {activeTab === 'channels-support' && <ChannelSettings view="support" />}
+          {activeTab === 'channels-marketplace' && <ChannelSettings view="marketplace" />}
+          {activeTab === 'chatbot-assistant' && <ChatbotSettings view="assistant" />}
+          {activeTab === 'chatbot-data' && <ChatbotSettings view="data" />}
           {activeTab === 'notifications' && <NotificationSettings />}
           {activeTab === 'security' && <SecuritySettings />}
           {activeTab === 'business' && <BusinessHoursSettings />}
@@ -124,7 +200,7 @@ function SettingsSection({ title, description, children }: {
   );
 }
 
-function GeneralSettings() {
+function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }) {
   const [loadingAttachmentSettings, setLoadingAttachmentSettings] = useState(true);
   const { register, handleSubmit, watch, setValue, formState: { isSubmitting } } = useForm({
     defaultValues: {
@@ -146,6 +222,9 @@ function GeneralSettings() {
 
   const ticketPageSizeOptionsInput = watch('ticketPageSizeOptions');
   const parsedTicketPageSizeOptions = parsePageSizeOptionsInput(ticketPageSizeOptionsInput || '');
+  const showCompany = view === 'company';
+  const showLists = view === 'lists';
+  const showAttachments = view === 'attachments';
 
   useEffect(() => {
     const currentDefault = String(getCustomerDefaultPageSize());
@@ -196,6 +275,7 @@ function GeneralSettings() {
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+      {showCompany && (
       <SettingsSection title="Company Information" description="Basic information about your organization">
         <div className="space-y-4">
           <div>
@@ -226,7 +306,9 @@ function GeneralSettings() {
           </div>
         </div>
       </SettingsSection>
+      )}
 
+      {showLists && (
       <SettingsSection
         title="Customer List"
         description="Configure the page size options shown on the Customers page for admins and agents."
@@ -252,7 +334,9 @@ function GeneralSettings() {
           </div>
         </div>
       </SettingsSection>
+      )}
 
+      {showLists && (
       <SettingsSection
         title="Ticket List"
         description="Configure the page size options shown on the Tickets page for admins and agents."
@@ -278,7 +362,9 @@ function GeneralSettings() {
           </div>
         </div>
       </SettingsSection>
+      )}
 
+      {showAttachments && (
       <SettingsSection
         title="Conversation Attachments"
         description="Configure upload limits for files attached in the Conversations page."
@@ -310,6 +396,7 @@ function GeneralSettings() {
           </div>
         </div>
       </SettingsSection>
+      )}
 
       <div className="flex justify-end">
         <button type="submit" disabled={isSubmitting} className="btn-primary flex items-center gap-2">
@@ -516,7 +603,7 @@ function ChannelCard({ ch, icon, idLabel, onToggle, onDelete, onEdit }: {
   );
 }
 
-function ChannelSettings() {
+function ChannelSettings({ view }: { view: 'social' | 'support' | 'marketplace' }) {
   const currentUser = useAppSelector((s) => s.auth.user);
   const canManageChannels = currentUser?.role === 'ADMIN' || currentUser?.role === 'SUPER_ADMIN';
   const [channels, setChannels] = useState<ChannelRecord[]>([]);
@@ -563,7 +650,7 @@ const webchatChannels = channels.filter((c) => c.type === 'WEBCHAT');
 // Generic channels
 const [showGenericModal, setShowGenericModal] = useState<string | null>(null);
 const genericForm = useForm<{ name: string; pageId: string }>();
-const genericChannelTypes = ['TIKTOK', 'SHOPEE', 'LAZADA', 'TIKI', 'YOUTUBE', 'GOOGLE_BUSINESS', 'CALL'];
+const genericChannelTypes = ['TIKTOK', 'SHOPEE', 'LAZADA', 'TIKI', 'YOUTUBE', 'GOOGLE_BUSINESS', 'CALL', 'AMAZON', 'EBAY', 'ETSY', 'WALMART', 'BEST_BUY', 'TARGET', 'HOME_DEPOT', 'MERCARI'];
 
   const isLocalHost = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
   const webhookBase = isLocalHost
@@ -819,7 +906,7 @@ const handleDelete = async (id: string) => {
 
   const fbChannels = channels.filter((c) => c.type === 'FACEBOOK_MESSENGER');
   const waChannels = channels.filter((c) => c.type === 'WHATSAPP');
-  const otherChannels = channels.filter((c) => !['FACEBOOK_MESSENGER', 'WHATSAPP', 'INSTAGRAM', 'ZALO', 'TELEGRAM', 'EMAIL', 'SMS', 'WEBCHAT', 'TIKTOK', 'SHOPEE', 'LAZADA', 'TIKI', 'YOUTUBE', 'GOOGLE_BUSINESS', 'CALL'].includes(c.type));
+  const otherChannels = channels.filter((c) => !['FACEBOOK_MESSENGER', 'WHATSAPP', 'INSTAGRAM', 'ZALO', 'TELEGRAM', 'EMAIL', 'SMS', 'WEBCHAT', 'TIKTOK', 'SHOPEE', 'LAZADA', 'TIKI', 'YOUTUBE', 'GOOGLE_BUSINESS', 'CALL', 'AMAZON', 'EBAY', 'ETSY', 'WALMART', 'BEST_BUY', 'TARGET', 'HOME_DEPOT', 'MERCARI'].includes(c.type));
 
   const waVerifyToken = (() => {
     const activeWa = waChannels.find((c) => c.active) ?? waChannels[0];
@@ -859,9 +946,15 @@ const handleDelete = async (id: string) => {
     }
   };
 
+  const showSocial = view === 'social';
+  const showSupport = view === 'support';
+  const showMarketplace = view === 'marketplace';
+
   return (
     <div className="space-y-6">
 
+      {showSocial && (
+        <>
       {/* ── Facebook Messenger ── */}
       <SettingsSection title="Facebook Messenger" description="Nhận và trả lời tin nhắn từ Facebook Page của bạn">
         <WebhookInfoBox url={fbWebhookUrl} color="blue" envVar="FACEBOOK_VERIFY_TOKEN" />
@@ -992,7 +1085,11 @@ const handleDelete = async (id: string) => {
     </div>
   )}
 </SettingsSection>
+        </>
+      )}
 
+      {showSupport && (
+        <>
       {/* ── Telegram ── */}
       <SettingsSection title="Telegram" description="Nhận và trả lời tin nhắn từ Telegram Bot của bạn">
         <WebhookInfoBox url={`${webhookBase}/telegram/{botToken}`} color="teal" />
@@ -1096,14 +1193,22 @@ const handleDelete = async (id: string) => {
           </div>
         )}
       </SettingsSection>
+        </>
+      )}
 
+      {showMarketplace && (
+        <>
       {/* ── Marketplace Channels ── */}
-      <SettingsSection title="Marketplace & Social Channels" description="TikTok, Shopee, Lazada, Tiki, YouTube, Google Business, Phone Call">
+      <SettingsSection title="Marketplace & Social Channels" description="APAC: TikTok, Shopee, Lazada, Tiki | US: Amazon, eBay, Etsy, Walmart, Best Buy, Target, Home Depot, Mercari">
         {genericChannelTypes.map((type) => {
           const typeChannels = channels.filter((c) => c.type === type);
           const icons: Record<string, string> = {
+            // APAC Marketplaces
             TIKTOK: '🎵', SHOPEE: '🛒', LAZADA: '🛍️', TIKI: '🎁',
-            YOUTUBE: '🎬', GOOGLE_BUSINESS: '🔍', CALL: '☎️'
+            YOUTUBE: '🎬', GOOGLE_BUSINESS: '🔍', CALL: '☎️',
+            // US Marketplaces
+            AMAZON: '🔶', EBAY: '🔴', ETSY: '🧡', WALMART: '🔵',
+            BEST_BUY: '💛', TARGET: '🎯', HOME_DEPOT: '🧱', MERCARI: '💜'
           };
           return (
             <div key={type} className="mb-6 pb-6 border-b border-gray-100 last:border-b-0">
@@ -1135,7 +1240,7 @@ const handleDelete = async (id: string) => {
       </SettingsSection>
 
       {/* ── Other channels ── */}
-      {otherChannels.length > 0 && (
+      {otherChannels.length > 0 && !showMarketplace && (
         <SettingsSection title="Kênh khác" description="Các kênh tích hợp khác">
           <div className="space-y-2">
             {otherChannels.map((ch) => (
@@ -1154,6 +1259,8 @@ const handleDelete = async (id: string) => {
             ))}
           </div>
         </SettingsSection>
+      )}
+        </>
       )}
 
       {/* ── Facebook Connect Modal ── */}
@@ -1481,7 +1588,7 @@ function ApiKeyField({
   );
 }
 
-function ChatbotSettings() {
+function ChatbotSettings({ view }: { view: 'assistant' | 'data' }) {
   const [cfg, setCfg] = useState<ChatbotCfg | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -1560,10 +1667,14 @@ function ChatbotSettings() {
 
   const isAzure = (provider ?? cfg?.provider) === 'AZURE';
   const activeKeyOk = isAzure ? cfg?.azureApiKeyConfigured : cfg?.apiKeyConfigured;
+  const showAssistant = view === 'assistant';
+  const showData = view === 'data';
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
 
+      {showAssistant && (
+        <>
       {/* ── Status + Enable toggle ── */}
       <SettingsSection title="AI Chatbot"
         description="Tự động trả lời khách hàng từ Facebook và WhatsApp khi chưa có nhân viên tiếp nhận">
@@ -1755,21 +1866,27 @@ function ChatbotSettings() {
           ))}
         </div>
       </SettingsSection>
+        </>
+      )}
 
-      {/* ── Business Data Sources for RAG ── */}
+      {showData && (
+      /* ── Business Data Sources for RAG ── */
       <SettingsSection
         title="Nguồn dữ liệu doanh nghiệp"
         description="Chatbot sẽ tìm kiếm và dùng thông tin từ các nguồn này để trả lời khách hàng (RAG)"
       >
         <DataSourcesTab />
       </SettingsSection>
+      )}
 
-      <div className="flex justify-end">
-        <button type="submit" disabled={saving} className="btn-primary flex items-center gap-2">
-          <Save className="w-4 h-4" />
-          {saving ? 'Đang lưu...' : 'Lưu cài đặt'}
-        </button>
-      </div>
+      {showAssistant && (
+        <div className="flex justify-end">
+          <button type="submit" disabled={saving} className="btn-primary flex items-center gap-2">
+            <Save className="w-4 h-4" />
+            {saving ? 'Đang lưu...' : 'Lưu cài đặt'}
+          </button>
+        </div>
+      )}
     </form>
   );
 }

@@ -215,6 +215,22 @@ public class ConversationService {
                 emailMessengerService.sendEmail(channel, externalId, "Re: " + conversation.getSubject(), request.content());
             } else if (channel.getType() == ChannelType.SMS && externalId != null) {
                 smsMessengerService.sendSms(channel, externalId, request.content());
+            } else if (channel.getType() == ChannelType.AMAZON) {
+                log.debug("Amazon message saved, awaiting external delivery integration");
+            } else if (channel.getType() == ChannelType.EBAY) {
+                log.debug("eBay message saved, awaiting external delivery integration");
+            } else if (channel.getType() == ChannelType.ETSY) {
+                log.debug("Etsy message saved, awaiting external delivery integration");
+            } else if (channel.getType() == ChannelType.WALMART) {
+                log.debug("Walmart message saved, awaiting external delivery integration");
+            } else if (channel.getType() == ChannelType.BEST_BUY) {
+                log.debug("Best Buy message saved, awaiting external delivery integration");
+            } else if (channel.getType() == ChannelType.TARGET) {
+                log.debug("Target message saved, awaiting external delivery integration");
+            } else if (channel.getType() == ChannelType.HOME_DEPOT) {
+                log.debug("Home Depot message saved, awaiting external delivery integration");
+            } else if (channel.getType() == ChannelType.MERCARI) {
+                log.debug("Mercari message saved, awaiting external delivery integration");
             }
         }
 

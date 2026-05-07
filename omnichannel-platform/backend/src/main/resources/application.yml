@@ -196,6 +196,56 @@ call:
   auto-provision: ${CALL_AUTO_PROVISION:false}
   channel-name: ${CALL_CHANNEL_NAME:Phone Calls}
 
+# ==================== US MARKETPLACES ====================
+
+amazon:
+  enabled: ${AMAZON_ENABLED:false}
+  channel-name: ${AMAZON_CHANNEL_NAME:Amazon Marketplace}
+  seller-id: ${AMAZON_SELLER_ID:}
+  access-token: ${AMAZON_ACCESS_TOKEN:}
+
+ebay:
+  enabled: ${EBAY_ENABLED:false}
+  channel-name: ${EBAY_CHANNEL_NAME:eBay}
+  seller-id: ${EBAY_SELLER_ID:}
+  token: ${EBAY_TOKEN:}
+
+etsy:
+  enabled: ${ETSY_ENABLED:false}
+  channel-name: ${ETSY_CHANNEL_NAME:Etsy}
+  shop-id: ${ETSY_SHOP_ID:}
+  token: ${ETSY_TOKEN:}
+
+walmart:
+  enabled: ${WALMART_ENABLED:false}
+  channel-name: ${WALMART_CHANNEL_NAME:Walmart Marketplace}
+  seller-id: ${WALMART_SELLER_ID:}
+  token: ${WALMART_TOKEN:}
+
+bestbuy:
+  enabled: ${BESTBUY_ENABLED:false}
+  channel-name: ${BESTBUY_CHANNEL_NAME:Best Buy Marketplace}
+  seller-id: ${BESTBUY_SELLER_ID:}
+  token: ${BESTBUY_TOKEN:}
+
+target:
+  enabled: ${TARGET_ENABLED:false}
+  channel-name: ${TARGET_CHANNEL_NAME:Target Marketplace}
+  seller-id: ${TARGET_SELLER_ID:}
+  token: ${TARGET_TOKEN:}
+
+homedepot:
+  enabled: ${HOMEDEPOT_ENABLED:false}
+  channel-name: ${HOMEDEPOT_CHANNEL_NAME:Home Depot Marketplace}
+  seller-id: ${HOMEDEPOT_SELLER_ID:}
+  token: ${HOMEDEPOT_TOKEN:}
+
+mercari:
+  enabled: ${MERCARI_ENABLED:false}
+  channel-name: ${MERCARI_CHANNEL_NAME:Mercari}
+  seller-id: ${MERCARI_SELLER_ID:}
+  token: ${MERCARI_TOKEN:}
+
 generic-channel:
   verify-token: ${GENERIC_CHANNEL_VERIFY_TOKEN:omnichannel-verify-token}
 
