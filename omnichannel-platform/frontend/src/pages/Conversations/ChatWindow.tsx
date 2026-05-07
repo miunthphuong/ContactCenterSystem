@@ -851,9 +851,12 @@ function MessageBubble({ message, isOwn }: { message: Message; isOwn: boolean })
               </div>
             </div>
           ) : (
-            <div className={cn(isBot && 'flex flex-col gap-1')}>
+            <div className={cn((isBot || message.senderType === 'AGENT') && 'flex flex-col gap-1')}>
               <p className="whitespace-pre-wrap">{message.content}</p>
               {isBot && <Bot className="w-4 h-4 text-purple-600 flex-shrink-0 self-end" />}
+              {message.senderType === 'AGENT' && (
+                <span className="text-[10px] text-blue-400 self-end font-medium">{message.senderName}</span>
+              )}
             </div>
           )}
         </div>
