@@ -620,37 +620,33 @@ function ChannelSettings({ view }: { view: 'social' | 'support' | 'marketplace' 
   });
 const [showZaloModal, setShowZaloModal] = useState(false);
 const zaloForm = useForm<{ name: string; appId: string; accessToken: string }>();
-const zaloChannels = channels.filter((c) => c.type === 'ZALO');
 
 // Instagram integration
 const [showIgModal, setShowIgModal] = useState(false);
 const igForm = useForm<{ name: string; pageId: string; accessToken: string }>();
-const igChannels = channels.filter((c) => c.type === 'INSTAGRAM');
 
 // Telegram integration
 const [showTelegramModal, setShowTelegramModal] = useState(false);
 const telegramForm = useForm<{ name: string; botToken: string }>();
-const telegramChannels = channels.filter((c) => c.type === 'TELEGRAM');
 
 // Email integration
 const [showEmailModal, setShowEmailModal] = useState(false);
 const emailForm = useForm<{ name: string; mailgunDomain: string; mailgunApiKey: string; identifier: string }>();
-const emailChannels = channels.filter((c) => c.type === 'EMAIL');
 
 // SMS integration
 const [showSmsModal, setShowSmsModal] = useState(false);
 const smsForm = useForm<{ name: string; twilioAccountSid: string; twilioAuthToken: string; identifier: string }>();
-const smsChannels = channels.filter((c) => c.type === 'SMS');
 
 // Webchat integration
 const [showWebchatModal, setShowWebchatModal] = useState(false);
 const webchatForm = useForm<{ name: string }>();
-const webchatChannels = channels.filter((c) => c.type === 'WEBCHAT');
 
 // Generic channels
 const [showGenericModal, setShowGenericModal] = useState<string | null>(null);
 const genericForm = useForm<{ name: string; pageId: string }>();
-const genericChannelTypes = ['TIKTOK', 'SHOPEE', 'LAZADA', 'TIKI', 'YOUTUBE', 'GOOGLE_BUSINESS', 'CALL', 'AMAZON', 'EBAY', 'ETSY', 'WALMART', 'BEST_BUY', 'TARGET', 'HOME_DEPOT', 'MERCARI'];
+const socialChannelTypes = ['TIKTOK', 'YOUTUBE', 'GOOGLE_BUSINESS'];
+const supportChannelTypes = ['CALL'];
+const marketplaceChannelTypes = ['SHOPEE', 'LAZADA', 'TIKI', 'AMAZON', 'EBAY', 'ETSY', 'WALMART', 'BEST_BUY', 'TARGET', 'HOME_DEPOT', 'MERCARI'];
 
   const isLocalHost = ['localhost', '127.0.0.1', '::1'].includes(window.location.hostname);
   const webhookBase = isLocalHost
@@ -906,7 +902,17 @@ const handleDelete = async (id: string) => {
 
   const fbChannels = channels.filter((c) => c.type === 'FACEBOOK_MESSENGER');
   const waChannels = channels.filter((c) => c.type === 'WHATSAPP');
-  const otherChannels = channels.filter((c) => !['FACEBOOK_MESSENGER', 'WHATSAPP', 'INSTAGRAM', 'ZALO', 'TELEGRAM', 'EMAIL', 'SMS', 'WEBCHAT', 'TIKTOK', 'SHOPEE', 'LAZADA', 'TIKI', 'YOUTUBE', 'GOOGLE_BUSINESS', 'CALL', 'AMAZON', 'EBAY', 'ETSY', 'WALMART', 'BEST_BUY', 'TARGET', 'HOME_DEPOT', 'MERCARI'].includes(c.type));
+  const igChannels = channels.filter((c) => c.type === 'INSTAGRAM');
+  const zaloChannels = channels.filter((c) => c.type === 'ZALO');
+  const telegramChannels = channels.filter((c) => c.type === 'TELEGRAM');
+  const emailChannels = channels.filter((c) => c.type === 'EMAIL');
+  const smsChannels = channels.filter((c) => c.type === 'SMS');
+  const webchatChannels = channels.filter((c) => c.type === 'WEBCHAT');
+  const tiktokChannels = channels.filter((c) => c.type === 'TIKTOK');
+  const youtubeChannels = channels.filter((c) => c.type === 'YOUTUBE');
+  const googleBusinessChannels = channels.filter((c) => c.type === 'GOOGLE_BUSINESS');
+  const callChannels = channels.filter((c) => c.type === 'CALL');
+  const otherChannels = channels.filter((c) => !['FACEBOOK_MESSENGER', 'WHATSAPP', 'INSTAGRAM', 'ZALO', 'TELEGRAM', 'EMAIL', 'SMS', 'WEBCHAT', 'TIKTOK', 'YOUTUBE', 'GOOGLE_BUSINESS', 'CALL', 'SHOPEE', 'LAZADA', 'TIKI', 'AMAZON', 'EBAY', 'ETSY', 'WALMART', 'BEST_BUY', 'TARGET', 'HOME_DEPOT', 'MERCARI'].includes(c.type));
 
   const waVerifyToken = (() => {
     const activeWa = waChannels.find((c) => c.active) ?? waChannels[0];
@@ -1085,6 +1091,42 @@ const handleDelete = async (id: string) => {
     </div>
   )}
 </SettingsSection>
+
+      {/* ── Social Marketplace Channels (TikTok, YouTube, Google Business) ── */}
+      <SettingsSection title="Social Media & Content Platforms" description="TikTok, YouTube, Google Business">
+        {socialChannelTypes.map((type) => {
+          const typeChannels = channels.filter((c) => c.type === type);
+          const icons: Record<string, string> = {
+            TIKTOK: '🎵', YOUTUBE: '🎬', GOOGLE_BUSINESS: '🔍'
+          };
+          return (
+            <div key={type} className="mb-6 pb-6 border-b border-gray-100 last:border-b-0">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="font-medium text-gray-900">{type}</h3>
+                <button
+                  onClick={() => { genericForm.reset(); setShowGenericModal(type); }}
+                  className="btn-primary flex items-center gap-2 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled={!canManageChannels}
+                >
+                  <Plus className="w-3 h-3" /> Add
+                </button>
+              </div>
+              {loading ? (
+                <p className="text-xs text-gray-400">Đang tải...</p>
+              ) : typeChannels.length === 0 ? (
+                <p className="text-xs text-gray-400">Chưa có kênh nào</p>
+              ) : (
+                <div className="space-y-2">
+                  {typeChannels.map((ch) => (
+                    <ChannelCard key={ch.id} ch={ch} icon={icons[type] || '📱'} idLabel="Shop ID"
+                      onToggle={handleToggle} onDelete={handleDelete} onEdit={canManageChannels ? openEdit : undefined} />
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </SettingsSection>
         </>
       )}
 
@@ -1193,19 +1235,54 @@ const handleDelete = async (id: string) => {
           </div>
         )}
       </SettingsSection>
+
+      {/* ── Phone/Call ── */}
+      <SettingsSection title="Phone Channels" description="Quản lý kênh gọi điện">
+        {supportChannelTypes.map((type) => {
+          const typeChannels = channels.filter((c) => c.type === type);
+          const icons: Record<string, string> = {
+            CALL: '☎️'
+          };
+          return (
+            <div key={type} className="mb-6 pb-6 border-b border-gray-100 last:border-b-0">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="font-medium text-gray-900">{type}</h3>
+                <button
+                  onClick={() => { genericForm.reset(); setShowGenericModal(type); }}
+                  className="btn-primary flex items-center gap-2 text-xs disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled={!canManageChannels}
+                >
+                  <Plus className="w-3 h-3" /> Add
+                </button>
+              </div>
+              {loading ? (
+                <p className="text-xs text-gray-400">Đang tải...</p>
+              ) : typeChannels.length === 0 ? (
+                <p className="text-xs text-gray-400">Chưa có kênh nào</p>
+              ) : (
+                <div className="space-y-2">
+                  {typeChannels.map((ch) => (
+                    <ChannelCard key={ch.id} ch={ch} icon={icons[type] || '📱'} idLabel="Phone ID"
+                      onToggle={handleToggle} onDelete={handleDelete} onEdit={canManageChannels ? openEdit : undefined} />
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </SettingsSection>
         </>
       )}
 
       {showMarketplace && (
         <>
       {/* ── Marketplace Channels ── */}
-      <SettingsSection title="Marketplace & Social Channels" description="APAC: TikTok, Shopee, Lazada, Tiki | US: Amazon, eBay, Etsy, Walmart, Best Buy, Target, Home Depot, Mercari">
-        {genericChannelTypes.map((type) => {
+      <SettingsSection title="Marketplace Channels" description="APAC: Shopee, Lazada, Tiki | US: Amazon, eBay, Etsy, Walmart, Best Buy, Target, Home Depot, Mercari">
+        {marketplaceChannelTypes.map((type) => {
           const typeChannels = channels.filter((c) => c.type === type);
           const icons: Record<string, string> = {
             // APAC Marketplaces
-            TIKTOK: '🎵', SHOPEE: '🛒', LAZADA: '🛍️', TIKI: '🎁',
-            YOUTUBE: '🎬', GOOGLE_BUSINESS: '🔍', CALL: '☎️',
+            SHOPEE: '🛒', LAZADA: '🛍️', TIKI: '🎁',
             // US Marketplaces
             AMAZON: '🔶', EBAY: '🔴', ETSY: '🧡', WALMART: '🔵',
             BEST_BUY: '💛', TARGET: '🎯', HOME_DEPOT: '🧱', MERCARI: '💜'
