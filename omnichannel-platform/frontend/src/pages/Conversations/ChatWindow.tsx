@@ -544,8 +544,7 @@ export default function ChatWindow() {
                   key={msg.id}
                   message={msg}
                   isOwn={
-                    msg.senderType === 'AGENT' &&
-                    msg.senderId === currentUser?.id
+                    msg.senderType === 'BOT' || msg.senderType === 'AGENT'
                   }
                 />
               ))}
@@ -782,10 +781,10 @@ function MessageBubble({ message, isOwn }: { message: Message; isOwn: boolean })
         <div
           className={cn(
             'px-4 py-2.5 rounded-2xl text-sm leading-relaxed',
-            isOwn
-              ? 'bg-blue-600 text-white rounded-br-sm'
-              : isBot
-                ? 'bg-purple-50 text-gray-800 border border-purple-100 rounded-bl-sm'
+            isBot
+              ? 'bg-purple-50 text-gray-800 border border-purple-100 rounded-bl-sm'
+              : isOwn
+                ? 'bg-blue-600 text-white rounded-br-sm'
                 : 'bg-white text-gray-800 shadow-sm border border-gray-100 rounded-bl-sm'
           )}
         >
@@ -852,7 +851,10 @@ function MessageBubble({ message, isOwn }: { message: Message; isOwn: boolean })
               </div>
             </div>
           ) : (
-            <p className="whitespace-pre-wrap">{message.content}</p>
+            <div className={cn(isBot && 'flex flex-col gap-1')}>
+              <p className="whitespace-pre-wrap">{message.content}</p>
+              {isBot && <Bot className="w-4 h-4 text-purple-600 flex-shrink-0 self-end" />}
+            </div>
           )}
         </div>
         <span className={cn('text-[11px] text-gray-400', isOwn ? 'text-right' : 'text-left')}>
