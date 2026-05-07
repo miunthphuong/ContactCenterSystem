@@ -150,6 +150,12 @@ public class ConversationService {
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
+    public PageResponse<MessageDto> getMessages(UUID conversationId, Pageable pageable) {
+        Page<Message> messages = messageRepository.findByConversationIdAndIsDeletedFalseOrderByCreatedAtDesc(conversationId, pageable);
+        return PageResponse.from(messages.map(this::mapMessageToDto));
+    }
+
     @Transactional
     public MessageDto sendMessage(SendMessageRequest request, String senderEmail) {
         Conversation conversation = conversationRepository.findById(request.conversationId())

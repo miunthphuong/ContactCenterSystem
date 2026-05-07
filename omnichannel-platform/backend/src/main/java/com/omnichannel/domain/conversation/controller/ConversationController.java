@@ -42,8 +42,10 @@ public class ConversationController {
     }
 
     @GetMapping("/{id}/messages")
-    public ResponseEntity<ApiResponse<List<MessageDto>>> getMessages(@PathVariable UUID id) {
-        return ResponseEntity.ok(ApiResponse.ok(conversationService.getMessages(id)));
+    public ResponseEntity<ApiResponse<PageResponse<MessageDto>>> getMessages(
+            @PathVariable UUID id,
+            Pageable pageable) {
+        return ResponseEntity.ok(ApiResponse.ok(conversationService.getMessages(id, pageable)));
     }
 
     @GetMapping("/customer/{customerId}")
