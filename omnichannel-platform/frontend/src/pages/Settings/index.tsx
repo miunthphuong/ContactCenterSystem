@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import axios from 'axios';
 import {
   Settings as SettingsIcon, Users, Globe, Bell, Shield,
   Clock, Zap, Save, Plus, Trash2, Copy, Check,
@@ -487,7 +488,10 @@ function ChannelCard({ ch, icon, idLabel, onToggle, onDelete, onEdit }: {
       <div className="flex items-center gap-2">
         <button
           onClick={() => onToggle(ch.id)}
+          disabled={!onEdit}
+          title={!onEdit ? 'Only Admin/Super Admin can manage channels' : undefined}
           className={cn('px-2.5 py-1 rounded-lg text-xs font-medium transition-colors',
+            !onEdit && 'opacity-50 cursor-not-allowed bg-gray-100 text-gray-500',
             ch.active ? 'bg-green-100 text-green-700 hover:bg-gray-100 hover:text-gray-600'
               : 'bg-gray-100 text-gray-500 hover:bg-green-100 hover:text-green-700')}
         >
@@ -498,7 +502,12 @@ function ChannelCard({ ch, icon, idLabel, onToggle, onDelete, onEdit }: {
             <Pencil className="w-4 h-4" />
           </button>
         )}
-        <button onClick={() => onDelete(ch.id)} className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors">
+        <button
+          onClick={() => onDelete(ch.id)}
+          disabled={!onEdit}
+          title={!onEdit ? 'Only Admin/Super Admin can manage channels' : undefined}
+          className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        >
           <Trash2 className="w-4 h-4" />
         </button>
       </div>
@@ -507,6 +516,8 @@ function ChannelCard({ ch, icon, idLabel, onToggle, onDelete, onEdit }: {
 }
 
 function ChannelSettings() {
+  const currentUser = useAppSelector((s) => s.auth.user);
+  const canManageChannels = currentUser?.role === 'ADMIN' || currentUser?.role === 'SUPER_ADMIN';
   const [channels, setChannels] = useState<ChannelRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [showFbModal, setShowFbModal] = useState(false);
@@ -534,6 +545,10 @@ const webhookBase = isLocalHost
 const igWebhookUrl = `${webhookBase}/instagram`;
 
 const onCreateInstagram = async (data: { name: string; pageId: string; accessToken: string }) => {
+  if (!canManageChannels) {
+    toast.error('Only Admin/Super Admin can manage channels');
+    return;
+  }
   try {
     const r = await channelApi.create({
       name: data.name, type: 'INSTAGRAM',
@@ -560,6 +575,10 @@ const onCreateInstagram = async (data: { name: string; pageId: string; accessTok
   }, []);
 
   const onCreateZalo = async (data: { name: string; appId: string; accessToken: string }) => {
+  if (!canManageChannels) {
+    toast.error('Only Admin/Super Admin can manage channels');
+    return;
+  }
   try {
     await channelApi.create({ ...data, type: 'ZALO' });
     toast.success('Kết nối Zalo OA thành công');
@@ -572,6 +591,10 @@ const onCreateInstagram = async (data: { name: string; pageId: string; accessTok
 };
 
 const handleDelete = async (id: string) => {
+    if (!canManageChannels) {
+      toast.error('Only Admin/Super Admin can manage channels');
+      return;
+    }
     try {
       await channelApi.delete(id);
       setChannels((prev) => prev.filter((c) => c.id !== id));
@@ -582,6 +605,10 @@ const handleDelete = async (id: string) => {
   };
 
   const handleToggle = async (id: string) => {
+    if (!canManageChannels) {
+      toast.error('Only Admin/Super Admin can manage channels');
+      return;
+    }
     try {
       const r = await channelApi.toggle(id);
       const updated = r.data?.data;
@@ -592,6 +619,10 @@ const handleDelete = async (id: string) => {
   };
 
   const onCreateFacebook = async (data: { name: string; pageId: string; accessToken: string }) => {
+    if (!canManageChannels) {
+      toast.error('Only Admin/Super Admin can manage channels');
+      return;
+    }
     try {
       const r = await channelApi.create({
         name: data.name, type: 'FACEBOOK_MESSENGER',
@@ -607,6 +638,10 @@ const handleDelete = async (id: string) => {
   };
 
   const onCreateWhatsApp = async (data: { name: string; phoneNumberId: string; accessToken: string; verifyToken: string }) => {
+    if (!canManageChannels) {
+      toast.error('Only Admin/Super Admin can manage channels');
+      return;
+    }
     try {
       const r = await channelApi.create({
         name: data.name, type: 'WHATSAPP',
@@ -632,6 +667,10 @@ const handleDelete = async (id: string) => {
 
   const onEditSubmit = async (data: { name: string; accessToken: string }) => {
     if (!editChannel) return;
+    if (!canManageChannels) {
+      toast.error('Only Admin/Super Admin can update channel settings');
+      return;
+    }
     try {
       const payload: Record<string, unknown> = { name: data.name };
       if (data.accessToken.trim()) payload.accessToken = data.accessToken.trim();
@@ -640,8 +679,10 @@ const handleDelete = async (id: string) => {
       setChannels((prev) => prev.map((c) => c.id === editChannel.id ? { ...c, ...updated } : c));
       toast.success('Channel updated');
       setEditChannel(null);
-    } catch {
-      toast.error('Failed to update channel');
+    } catch (error) {
+      if (!axios.isAxiosError(error) || error.response?.status !== 403) {
+        toast.error('Failed to update channel');
+      }
     }
   };
 
@@ -694,7 +735,12 @@ const handleDelete = async (id: string) => {
       <SettingsSection title="Facebook Messenger" description="Nhận và trả lời tin nhắn từ Facebook Page của bạn">
         <WebhookInfoBox url={fbWebhookUrl} color="blue" envVar="FACEBOOK_VERIFY_TOKEN" />
         <div className="flex justify-end mb-3">
-          <button onClick={() => setShowFbModal(true)} className="btn-primary flex items-center gap-2 text-sm">
+          <button
+            onClick={() => setShowFbModal(true)}
+            className="btn-primary flex items-center gap-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={!canManageChannels}
+            title={!canManageChannels ? 'Only Admin/Super Admin can manage channels' : undefined}
+          >
             <Plus className="w-4 h-4" /> Kết nối Facebook Page
           </button>
         </div>
@@ -706,7 +752,7 @@ const handleDelete = async (id: string) => {
           <div className="space-y-2">
             {fbChannels.map((ch) => (
               <ChannelCard key={ch.id} ch={ch} icon="🔵" idLabel="Page ID"
-                onToggle={handleToggle} onDelete={handleDelete} onEdit={openEdit} />
+                onToggle={handleToggle} onDelete={handleDelete} onEdit={canManageChannels ? openEdit : undefined} />
             ))}
           </div>
         )}
@@ -716,7 +762,12 @@ const handleDelete = async (id: string) => {
       <SettingsSection title="Instagram" description="Nhận và trả lời tin nhắn từ Instagram Business của bạn">
         <WebhookInfoBox url={igWebhookUrl} color="blue" envVar="INSTAGRAM_VERIFY_TOKEN" />
         <div className="flex justify-end mb-3">
-          <button onClick={() => setShowIgModal(true)} className="btn-primary flex items-center gap-2 text-sm">
+          <button
+            onClick={() => setShowIgModal(true)}
+            className="btn-primary flex items-center gap-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={!canManageChannels}
+            title={!canManageChannels ? 'Only Admin/Super Admin can manage channels' : undefined}
+          >
             <Plus className="w-4 h-4" /> Kết nối Instagram
           </button>
         </div>
@@ -728,7 +779,7 @@ const handleDelete = async (id: string) => {
           <div className="space-y-2">
             {igChannels.map((ch) => (
               <ChannelCard key={ch.id} ch={ch} icon="🟣" idLabel="IG User/Page ID"
-                onToggle={handleToggle} onDelete={handleDelete} onEdit={openEdit} />
+                onToggle={handleToggle} onDelete={handleDelete} onEdit={canManageChannels ? openEdit : undefined} />
             ))}
           </div>
         )}
@@ -788,7 +839,12 @@ const handleDelete = async (id: string) => {
     envVar="ZALO_VERIFY_TOKEN"
   />
   <div className="flex justify-end mb-3">
-    <button onClick={() => setShowZaloModal(true)} className="btn-primary flex items-center gap-2 text-sm">
+    <button
+      onClick={() => setShowZaloModal(true)}
+      className="btn-primary flex items-center gap-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+      disabled={!canManageChannels}
+      title={!canManageChannels ? 'Only Admin/Super Admin can manage channels' : undefined}
+    >
       <Plus className="w-4 h-4" /> Kết nối Zalo OA
     </button>
   </div>
@@ -800,7 +856,7 @@ const handleDelete = async (id: string) => {
     <div className="space-y-2">
       {zaloChannels.map((ch) => (
         <ChannelCard key={ch.id} ch={ch} icon="🟦" idLabel="App ID"
-          onToggle={handleToggle} onDelete={handleDelete} onEdit={openEdit} />
+          onToggle={handleToggle} onDelete={handleDelete} onEdit={canManageChannels ? openEdit : undefined} />
       ))}
     </div>
   )}
@@ -816,7 +872,12 @@ const handleDelete = async (id: string) => {
           >
             {testingWaWebhook ? 'Đang test...' : 'Test Webhook'}
           </button>
-          <button onClick={() => setShowWaModal(true)} className="btn-primary flex items-center gap-2 text-sm">
+          <button
+            onClick={() => setShowWaModal(true)}
+            className="btn-primary flex items-center gap-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={!canManageChannels}
+            title={!canManageChannels ? 'Only Admin/Super Admin can manage channels' : undefined}
+          >
             <Plus className="w-4 h-4" /> Kết nối WhatsApp
           </button>
         </div>
@@ -828,7 +889,7 @@ const handleDelete = async (id: string) => {
           <div className="space-y-2">
             {waChannels.map((ch) => (
               <ChannelCard key={ch.id} ch={ch} icon="💬" idLabel="Phone Number ID"
-                onToggle={handleToggle} onDelete={handleDelete} onEdit={openEdit} />
+                onToggle={handleToggle} onDelete={handleDelete} onEdit={canManageChannels ? openEdit : undefined} />
             ))}
           </div>
         )}
