@@ -38,7 +38,11 @@ public class WebchatChannelBootstrapService implements ApplicationRunner {
         }
 
         // Webchat doesn't need external API keys - auto-create if not exists
-        if (channelRepository.findByTypeAndActiveTrue(ChannelType.WEBCHAT).isPresent()) {
+        // Use findByType with stream to safely handle multiple results
+        boolean hasActiveWebchat = channelRepository.findByType(ChannelType.WEBCHAT).stream()
+                .anyMatch(Channel::isActive);
+        
+        if (hasActiveWebchat) {
             log.info("Webchat channel already exists, skipping auto-provision");
             return;
         }

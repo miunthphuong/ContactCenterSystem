@@ -47,14 +47,21 @@ public class SmsChannelBootstrapService implements ApplicationRunner {
             return;
         }
 
-        Channel channel = channelRepository.findByTypeAndActiveTrue(ChannelType.SMS)
-                .orElseGet(() -> Channel.builder()
-                        .name(channelName)
-                        .type(ChannelType.SMS)
-                        .active(true)
-                        .build());
+        // Use findByType with stream to safely handle multiple results
+        boolean hasActiveSms = channelRepository.findByType(ChannelType.SMS).stream()
+                .anyMatch(Channel::isActive);
+        
+        if (hasActiveSms) {
+            log.info("SMS channel already exists, skipping auto-provision");
+            return;
+        }
 
-        channel.setName(isBlank(channelName) ? "SMS Support" : channelName);
+        Channel channel = Channel.builder()
+                .name(isBlank(channelName) ? "SMS Support" : channelName)
+                .type(ChannelType.SMS)
+                .active(true)
+                .build();
+
         channel.setAccessToken(twilioAuthToken);
         
         // Store Twilio account SID in pageId for routing

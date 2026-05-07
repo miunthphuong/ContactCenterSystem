@@ -47,14 +47,21 @@ public class ZaloChannelBootstrapService implements ApplicationRunner {
             return;
         }
 
-        Channel channel = channelRepository.findByTypeAndActiveTrue(ChannelType.ZALO_OA)
-                .orElseGet(() -> Channel.builder()
-                        .name(channelName)
-                        .type(ChannelType.ZALO_OA)
-                        .active(true)
-                        .build());
+        // Use findByType with stream to safely handle multiple results
+        boolean hasActiveZalo = channelRepository.findByType(ChannelType.ZALO_OA).stream()
+                .anyMatch(Channel::isActive);
+        
+        if (hasActiveZalo) {
+            log.info("Zalo channel already exists, skipping auto-provision");
+            return;
+        }
 
-        channel.setName(isBlank(channelName) ? "Zalo OA" : channelName);
+        Channel channel = Channel.builder()
+                .name(isBlank(channelName) ? "Zalo OA" : channelName)
+                .type(ChannelType.ZALO_OA)
+                .active(true)
+                .build();
+
         channel.setPageId(appId);       // appId stored in pageId field
         channel.setAccessToken(accessToken);
         if (!isBlank(webhookUrl)) channel.setWebhookUrl(webhookUrl);

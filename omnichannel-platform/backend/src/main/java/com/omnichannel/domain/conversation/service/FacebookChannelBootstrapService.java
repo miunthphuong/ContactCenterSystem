@@ -46,14 +46,21 @@ public class FacebookChannelBootstrapService implements ApplicationRunner {
             return;
         }
 
-        Channel channel = channelRepository.findByTypeAndActiveTrue(ChannelType.FACEBOOK_MESSENGER)
-                .orElseGet(() -> Channel.builder()
-                        .name(channelName)
-                        .type(ChannelType.FACEBOOK_MESSENGER)
-                        .active(true)
-                        .build());
+        // Use findByType with stream to safely handle multiple results
+        boolean hasActiveFacebook = channelRepository.findByType(ChannelType.FACEBOOK_MESSENGER).stream()
+                .anyMatch(Channel::isActive);
+        
+        if (hasActiveFacebook) {
+            log.info("Facebook channel already exists, skipping auto-provision");
+            return;
+        }
 
-        channel.setName(isBlank(channelName) ? "Facebook Messenger" : channelName);
+        Channel channel = Channel.builder()
+                .name(isBlank(channelName) ? "Facebook Messenger" : channelName)
+                .type(ChannelType.FACEBOOK_MESSENGER)
+                .active(true)
+                .build();
+
         channel.setPageId(pageId);
         channel.setAccessToken(accessToken);
 

@@ -48,14 +48,21 @@ public class TelegramChannelBootstrapService implements ApplicationRunner {
             return;
         }
 
-        Channel channel = channelRepository.findByTypeAndActiveTrue(ChannelType.TELEGRAM)
-                .orElseGet(() -> Channel.builder()
-                        .name(channelName)
-                        .type(ChannelType.TELEGRAM)
-                        .active(true)
-                        .build());
+        // Use findByType with stream to safely handle multiple results
+        boolean hasActiveTelegram = channelRepository.findByType(ChannelType.TELEGRAM).stream()
+                .anyMatch(Channel::isActive);
+        
+        if (hasActiveTelegram) {
+            log.info("Telegram channel already exists, skipping auto-provision");
+            return;
+        }
 
-        channel.setName(isBlank(channelName) ? "Telegram Bot" : channelName);
+        Channel channel = Channel.builder()
+                .name(isBlank(channelName) ? "Telegram Bot" : channelName)
+                .type(ChannelType.TELEGRAM)
+                .active(true)
+                .build();
+
         channel.setAccessToken(botToken);   // Bot token stored in accessToken
         if (!isBlank(webhookUrl)) {
             channel.setWebhookUrl(webhookUrl);

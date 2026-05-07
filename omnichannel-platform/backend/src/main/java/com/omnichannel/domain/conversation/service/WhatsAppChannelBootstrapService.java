@@ -46,14 +46,21 @@ public class WhatsAppChannelBootstrapService implements ApplicationRunner {
             return;
         }
 
-        Channel channel = channelRepository.findByTypeAndActiveTrue(ChannelType.WHATSAPP)
-                .orElseGet(() -> Channel.builder()
-                        .name(channelName)
-                        .type(ChannelType.WHATSAPP)
-                        .active(true)
-                        .build());
+        // Use findByType with stream to safely handle multiple results
+        boolean hasActiveWhatsApp = channelRepository.findByType(ChannelType.WHATSAPP).stream()
+                .anyMatch(Channel::isActive);
+        
+        if (hasActiveWhatsApp) {
+            log.info("WhatsApp channel already exists, skipping auto-provision");
+            return;
+        }
 
-        channel.setName(isBlank(channelName) ? "WhatsApp Business Cloud" : channelName);
+        Channel channel = Channel.builder()
+                .name(isBlank(channelName) ? "WhatsApp Business Cloud" : channelName)
+                .type(ChannelType.WHATSAPP)
+                .active(true)
+                .build();
+
         channel.setPageId(phoneNumberId);
         channel.setAccessToken(accessToken);
 

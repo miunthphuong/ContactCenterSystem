@@ -47,14 +47,21 @@ public class EmailChannelBootstrapService implements ApplicationRunner {
             return;
         }
 
-        Channel channel = channelRepository.findByTypeAndActiveTrue(ChannelType.EMAIL)
-                .orElseGet(() -> Channel.builder()
-                        .name(channelName)
-                        .type(ChannelType.EMAIL)
-                        .active(true)
-                        .build());
+        // Use findByType with stream to safely handle multiple results
+        boolean hasActiveEmail = channelRepository.findByType(ChannelType.EMAIL).stream()
+                .anyMatch(Channel::isActive);
+        
+        if (hasActiveEmail) {
+            log.info("Email channel already exists, skipping auto-provision");
+            return;
+        }
 
-        channel.setName(isBlank(channelName) ? "Email Support" : channelName);
+        Channel channel = Channel.builder()
+                .name(isBlank(channelName) ? "Email Support" : channelName)
+                .type(ChannelType.EMAIL)
+                .active(true)
+                .build();
+
         channel.setAccessToken(mailgunApiKey);
         
         // Store Mailgun domain in pageId for routing

@@ -47,14 +47,21 @@ public class InstagramChannelBootstrapService implements ApplicationRunner {
             return;
         }
 
-        Channel channel = channelRepository.findByTypeAndActiveTrue(ChannelType.INSTAGRAM)
-                .orElseGet(() -> Channel.builder()
-                        .name(channelName)
-                        .type(ChannelType.INSTAGRAM)
-                        .active(true)
-                        .build());
+        // Use findByType with stream to safely handle multiple results
+        boolean hasActiveInstagram = channelRepository.findByType(ChannelType.INSTAGRAM).stream()
+                .anyMatch(Channel::isActive);
+        
+        if (hasActiveInstagram) {
+            log.info("Instagram channel already exists, skipping auto-provision");
+            return;
+        }
 
-        channel.setName(isBlank(channelName) ? "Instagram Direct" : channelName);
+        Channel channel = Channel.builder()
+                .name(isBlank(channelName) ? "Instagram Direct" : channelName)
+                .type(ChannelType.INSTAGRAM)
+                .active(true)
+                .build();
+
         channel.setPageId(pageId);
         channel.setAccessToken(accessToken);
         if (!isBlank(webhookUrl)) channel.setWebhookUrl(webhookUrl);
