@@ -160,6 +160,32 @@ export const sendMessage = createAsyncThunk(
   }
 );
 
+export const markConversationAsRead = createAsyncThunk(
+  'conversations/markAsRead',
+  async (id: string, { rejectWithValue }) => {
+    try {
+      await conversationApi.markAsRead(id);
+      return id;
+    } catch (err: unknown) {
+      const error = err as { response?: { data?: { message?: string } } };
+      return rejectWithValue(error.response?.data?.message || 'Failed to mark as read');
+    }
+  }
+);
+
+export const toggleConversationPin = createAsyncThunk(
+  'conversations/togglePin',
+  async (id: string, { rejectWithValue }) => {
+    try {
+      await conversationApi.togglePin(id);
+      return id;
+    } catch (err: unknown) {
+      const error = err as { response?: { data?: { message?: string } } };
+      return rejectWithValue(error.response?.data?.message || 'Failed to toggle pin');
+    }
+  }
+);
+
 export const updateConversationStatus = createAsyncThunk(
   'conversations/updateStatus',
   async (
@@ -217,6 +243,13 @@ const conversationSlice = createSlice({
     },
     clearMessages(state) {
       state.messages = [];
+    },
+    resetUnreadCount(state, action: PayloadAction<string>) {
+      const conv = state.conversations.find((c) => c.id === action.payload);
+      if (conv) conv.unreadCount = 0;
+      if (state.activeConversation?.id === action.payload) {
+        state.activeConversation.unreadCount = 0;
+      }
     },
     updateConversationInList(state, action: PayloadAction<Conversation>) {
       const idx = state.conversations.findIndex(
@@ -312,6 +345,22 @@ const conversationSlice = createSlice({
         if (state.activeConversation?.id === normalized.id) {
           state.activeConversation = normalized;
         }
+      })
+      .addCase(markConversationAsRead.fulfilled, (state, action) => {
+        const id = action.payload;
+        const conv = state.conversations.find((c) => c.id === id);
+        if (conv) conv.unreadCount = 0;
+        if (state.activeConversation?.id === id) {
+          state.activeConversation.unreadCount = 0;
+        }
+      })
+      .addCase(toggleConversationPin.fulfilled, (state, action) => {
+        const id = action.payload;
+        const conv = state.conversations.find((c) => c.id === id);
+        if (conv) conv.isPinned = !conv.isPinned;
+        if (state.activeConversation?.id === id) {
+          state.activeConversation.isPinned = !state.activeConversation.isPinned;
+        }
       });
   },
 });
@@ -320,6 +369,7 @@ export const {
   setActiveConversation,
   addIncomingMessage,
   clearMessages,
+  resetUnreadCount,
   updateConversationInList,
 } = conversationSlice.actions;
 export default conversationSlice.reducer;

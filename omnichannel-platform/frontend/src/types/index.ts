@@ -132,6 +132,7 @@ export interface Conversation {
   unreadCount: number;
   hasBotMessage?: boolean;
   hasAgentMessage?: boolean;
+  isPinned?: boolean;
   createdAt: string;
 }
 

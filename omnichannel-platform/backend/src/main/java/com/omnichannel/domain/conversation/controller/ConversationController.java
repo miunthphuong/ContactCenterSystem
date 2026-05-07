@@ -105,6 +105,12 @@ public class ConversationController {
         return ResponseEntity.ok(ApiResponse.ok("Messages marked as read", null));
     }
 
+    @PutMapping("/{id}/toggle-pin")
+    public ResponseEntity<ApiResponse<Void>> togglePin(@PathVariable UUID id) {
+        conversationService.togglePin(id);
+        return ResponseEntity.ok(ApiResponse.ok("Pin status toggled", null));
+    }
+
     @GetMapping("/stats")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getStats() {
         return ResponseEntity.ok(ApiResponse.ok(conversationService.getStats()));

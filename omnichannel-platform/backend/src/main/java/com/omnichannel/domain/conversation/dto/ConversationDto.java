@@ -25,6 +25,7 @@ public record ConversationDto(
         long messageCount,
         boolean hasBotMessage,
         boolean hasAgentMessage,
+        boolean isPinned,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {}

@@ -56,6 +56,10 @@ public class Conversation extends BaseEntity {
     @Builder.Default
     private int unreadCount = 0;
 
+    @Column(nullable = false)
+    @Builder.Default
+    private boolean isPinned = false;
+
     @OneToMany(mappedBy = "conversation", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @Builder.Default
     private List<Message> messages = new ArrayList<>();

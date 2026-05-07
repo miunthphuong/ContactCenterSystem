@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Bot, Filter, Plus, RefreshCw, User, X } from 'lucide-react';
+import { ArrowUpDown, Bot, Filter, Plus, RefreshCw, User, X, Pin } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../hooks';
-import { fetchConversationById, fetchConversations, setActiveConversation } from '../../store/slices/conversationSlice';
+import { fetchConversationById, fetchConversations, markConversationAsRead, toggleConversationPin, setActiveConversation } from '../../store/slices/conversationSlice';
 import { Conversation, ConversationStatus, Channel, ChannelType, Customer } from '../../types';
 import Avatar from '../../components/common/Avatar';
 import StatusBadge from '../../components/common/StatusBadge';
@@ -47,6 +47,13 @@ const CONVERSATION_TYPE_OPTIONS: { label: string; value: string }[] = [
   { label: 'Agent', value: 'AGENT' },
 ];
 
+const SORT_OPTIONS: { label: string; value: string }[] = [
+  { label: 'Newest first', value: 'newest' },
+  { label: 'Oldest first', value: 'oldest' },
+  { label: 'Unread first', value: 'unread' },
+  { label: 'By agent', value: 'agent' },
+];
+
 export default function Conversations() {
   const dispatch = useAppDispatch();
   const { conversations, activeConversation, loading } = useAppSelector(
@@ -56,7 +63,10 @@ export default function Conversations() {
   const [channelFilter, setChannelFilter] = useState('');
   const [conversationTypeFilter, setConversationTypeFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState('newest');
   const [showFilterPanel, setShowFilterPanel] = useState(false);
+  const [showSortPanel, setShowSortPanel] = useState(false);
+  const sortRef = useRef<HTMLDivElement>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [channels, setChannels] = useState<Channel[]>([]);
@@ -86,6 +96,18 @@ export default function Conversations() {
     return () => document.removeEventListener('mousedown', handler);
   }, [showFilterPanel]);
 
+  // Close sort panel on outside click
+  useEffect(() => {
+    if (!showSortPanel) return;
+    const handler = (e: MouseEvent) => {
+      if (sortRef.current && !sortRef.current.contains(e.target as Node)) {
+        setShowSortPanel(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [showSortPanel]);
+
   const filtered = conversations.filter((c) => {
     const matchesConversationType = (() => {
       if (!conversationTypeFilter) return true;
@@ -114,12 +136,36 @@ export default function Conversations() {
     );
   });
 
+  const sorted = [...filtered].sort((a, b) => {
+    // Pinned conversations first
+    if (a.isPinned !== b.isPinned) {
+      return a.isPinned ? -1 : 1;
+    }
+    
+    if (sortBy === 'unread') {
+      const diff = (b.unreadCount || 0) - (a.unreadCount || 0);
+      if (diff !== 0) return diff;
+    }
+    if (sortBy === 'agent') {
+      const aAgent = a.assignedAgent?.fullName || '';
+      const bAgent = b.assignedAgent?.fullName || '';
+      const cmp = aAgent.localeCompare(bAgent, 'vi');
+      if (cmp !== 0) return cmp;
+    }
+    if (sortBy === 'oldest') {
+      return new Date(a.lastMessageAt || a.createdAt).getTime() - new Date(b.lastMessageAt || b.createdAt).getTime();
+    }
+    // newest (default)
+    return new Date(b.lastMessageAt || b.createdAt).getTime() - new Date(a.lastMessageAt || a.createdAt).getTime();
+  });
+
   const botConversationsCount = filtered.filter((c) => !!c.hasBotMessage).length;
   const agentConversationsCount = filtered.filter(
     (c) => !!c.hasAgentMessage || !!c.assignedAgent
   ).length;
 
   const hasActiveFilters = !!channelFilter || !!statusFilter || !!conversationTypeFilter || !!searchQuery.trim();
+  const activeSortLabel = SORT_OPTIONS.find((o) => o.value === sortBy)?.label;
   const activeChannelLabel = CHANNEL_OPTIONS.find((opt) => opt.value === channelFilter)?.label;
   const activeStatusLabel = STATUS_FILTERS.find((opt) => opt.value === statusFilter)?.label;
   const activeConversationTypeLabel = CONVERSATION_TYPE_OPTIONS.find((opt) => opt.value === conversationTypeFilter)?.label;
@@ -127,6 +173,14 @@ export default function Conversations() {
 
   const handleSelect = (conv: Conversation) => {
     dispatch(setActiveConversation(conv));
+    if (conv.unreadCount > 0) {
+      dispatch(markConversationAsRead(conv.id));
+    }
+  };
+
+  const handleTogglePin = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    dispatch(toggleConversationPin(id));
   };
 
   const handleRefresh = () => {
@@ -142,6 +196,7 @@ export default function Conversations() {
     setConversationTypeFilter('');
     setSearchQuery('');
     setShowFilterPanel(false);
+    setShowSortPanel(false);
   };
 
   const handleOpenCreateModal = async () => {
@@ -290,6 +345,45 @@ export default function Conversations() {
                   </div>
                 )}
               </div>
+              {/* Sort Dropdown */}
+              <div className="relative" ref={sortRef}>
+                <button
+                  onClick={() => { setShowSortPanel((v) => !v); setShowFilterPanel(false); }}
+                  className={cn(
+                    'p-1.5 rounded-lg transition-colors',
+                    sortBy !== 'newest'
+                      ? 'text-orange-600 bg-orange-50 hover:bg-orange-100'
+                      : 'text-gray-400 hover:text-gray-600 hover:bg-gray-100'
+                  )}
+                  title="Sort conversations"
+                >
+                  <ArrowUpDown className="w-4 h-4" />
+                  {sortBy !== 'newest' && (
+                    <span className="absolute -top-0.5 -right-0.5 w-2 h-2 bg-orange-500 rounded-full" />
+                  )}
+                </button>
+                {showSortPanel && (
+                  <div className="absolute right-0 top-full mt-1 w-44 bg-white border border-gray-200 rounded-xl shadow-lg z-50 p-2">
+                    <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-1 px-1">Sort by</p>
+                    <div className="space-y-0.5">
+                      {SORT_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.value}
+                          onClick={() => { setSortBy(opt.value); setShowSortPanel(false); }}
+                          className={cn(
+                            'w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors',
+                            sortBy === opt.value
+                              ? 'bg-orange-50 text-orange-700 font-medium'
+                              : 'text-gray-600 hover:bg-gray-50'
+                          )}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
               <button
                 onClick={handleOpenCreateModal}
                 className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
@@ -322,6 +416,11 @@ export default function Conversations() {
               {searchQuery.trim() && (
                 <span className="px-2 py-1 rounded-full bg-gray-100 text-gray-700 text-xs font-medium">
                   Search: {searchQuery.trim()}
+                </span>
+              )}
+              {sortBy !== 'newest' && (
+                <span className="px-2 py-1 rounded-full bg-orange-50 text-orange-700 text-xs font-medium">
+                  Sort: {activeSortLabel}
                 </span>
               )}
               <span className="text-xs text-gray-400">{filtered.length} result(s)</span>
@@ -385,12 +484,13 @@ export default function Conversations() {
               className="py-12"
             />
           ) : (
-            filtered.map((conv) => (
+            sorted.map((conv) => (
               <ConversationItem
                 key={conv.id}
                 conversation={conv}
                 active={activeConversation?.id === conv.id}
                 onClick={() => handleSelect(conv)}
+                onTogglePin={handleTogglePin}
               />
             ))
           )}
@@ -504,20 +604,24 @@ function ConversationItem({
   conversation: conv,
   active,
   onClick,
+  onTogglePin,
 }: {
   conversation: Conversation;
   active: boolean;
   onClick: () => void;
+  onTogglePin: (id: string, e: React.MouseEvent) => void;
 }) {
   const hasBotExecution = !!conv.hasBotMessage;
   const hasAgentExecution = !!conv.hasAgentMessage || !!conv.assignedAgent;
+  const isUnread = conv.unreadCount > 0;
 
   return (
     <button
       onClick={onClick}
       className={cn(
         'w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-gray-50 transition-colors',
-        active && 'bg-blue-50 border-r-2 border-blue-600'
+        active && 'bg-blue-50 border-r-2 border-blue-600',
+        isUnread && !active && 'bg-blue-50/40'
       )}
     >
       <div className="relative">
@@ -528,13 +632,30 @@ function ConversationItem({
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between">
-          <span className="text-sm font-medium text-gray-900 truncate">
+          <span className={cn(
+            'text-sm truncate',
+            isUnread ? 'font-bold text-gray-900' : 'font-medium text-gray-900'
+          )}>
             {conv.customer?.fullName || 'Unknown'}
             {conv.customer?.phone ? ` (${conv.customer.phone})` : ''}
           </span>
-          <span className="text-xs text-gray-400 ml-1 flex-shrink-0">
-            {formatRelativeTime(conv.lastMessageAt || conv.createdAt)}
-          </span>
+          <div className="flex items-center gap-2 ml-1 flex-shrink-0">
+            <button
+              onClick={(e) => onTogglePin(conv.id, e)}
+              className="p-1 hover:bg-gray-200 rounded transition-colors"
+              title={conv.isPinned ? 'Unpin' : 'Pin'}
+            >
+              <Pin
+                className={cn(
+                  'h-4 w-4',
+                  conv.isPinned ? 'fill-amber-500 text-amber-500' : 'text-gray-400'
+                )}
+              />
+            </button>
+            <span className="text-xs text-gray-400">
+              {formatRelativeTime(conv.lastMessageAt || conv.createdAt)}
+            </span>
+          </div>
         </div>
         <p className="text-xs text-gray-500 truncate mt-0.5">
           {truncate(conv.lastMessageContent || 'No messages yet', 50)}

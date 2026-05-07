@@ -258,6 +258,21 @@ public class ConversationService {
         });
     }
 
+    @Transactional
+    public void togglePin(UUID conversationId) {
+        conversationRepository.findById(conversationId).ifPresent(c -> {
+            if (!c.isPinned()) {
+                // Check if already at max pinned (default 3)
+                long pinnedCount = conversationRepository.countByIsPinnedTrueAndDeletedFalse();
+                if (pinnedCount >= 3) {
+                    throw new IllegalStateException("Maximum pinned conversations reached (limit: 3)");
+                }
+            }
+            c.setPinned(!c.isPinned());
+            conversationRepository.save(c);
+        });
+    }
+
     @Transactional(readOnly = true)
     public Map<String, Object> getStats() {
         Map<String, Object> stats = new HashMap<>();
@@ -294,6 +309,7 @@ public class ConversationService {
                 conversationMessages != null ? conversationMessages.size() : 0L,
                 hasBotMessage,
                 hasAgentMessage,
+                c.isPinned(),
                 c.getCreatedAt(),
                 c.getUpdatedAt()
         );
