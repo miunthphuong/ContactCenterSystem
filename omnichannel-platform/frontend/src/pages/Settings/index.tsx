@@ -10,6 +10,7 @@ import Badge from '../../components/common/Badge';
 import Modal from '../../components/common/Modal';
 import { useAppSelector } from '../../hooks';
 import { attachmentSettingsApi, authApi, channelApi, chatbotApi } from '../../services/api';
+import DataSourcesTab from '../../components/channel/DataSourcesTab';
 import { cn } from '../../utils/cn';
 import {
   formatPageSizeOptions,
@@ -1753,6 +1754,14 @@ function ChatbotSettings() {
             </div>
           ))}
         </div>
+      </SettingsSection>
+
+      {/* ── Business Data Sources for RAG ── */}
+      <SettingsSection
+        title="Nguồn dữ liệu doanh nghiệp"
+        description="Chatbot sẽ tìm kiếm và dùng thông tin từ các nguồn này để trả lời khách hàng (RAG)"
+      >
+        <DataSourcesTab />
       </SettingsSection>
 
       <div className="flex justify-end">

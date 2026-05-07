@@ -1,9 +1,12 @@
 package com.omnichannel.domain.chatbot.controller;
 
 import com.omnichannel.domain.chatbot.dto.ChatbotConfigDto;
+import com.omnichannel.domain.chatbot.dto.AskChatbotRequest;
+import com.omnichannel.domain.chatbot.dto.AskChatbotResponse;
 import com.omnichannel.domain.chatbot.dto.UpdateChatbotConfigRequest;
 import com.omnichannel.domain.chatbot.service.ChatbotService;
 import com.omnichannel.shared.dto.ApiResponse;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -26,5 +29,11 @@ public class ChatbotController {
     public ResponseEntity<ApiResponse<ChatbotConfigDto>> updateSettings(
             @RequestBody UpdateChatbotConfigRequest request) {
         return ResponseEntity.ok(ApiResponse.ok("Chatbot settings updated", chatbotService.updateConfig(request)));
+    }
+
+    @PostMapping("/ask")
+    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    public ResponseEntity<ApiResponse<AskChatbotResponse>> askChatbot(@Valid @RequestBody AskChatbotRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(chatbotService.askWithKnowledge(request.question())));
     }
 }

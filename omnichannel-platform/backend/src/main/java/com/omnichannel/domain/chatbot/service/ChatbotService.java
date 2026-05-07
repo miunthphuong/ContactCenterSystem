@@ -1,8 +1,11 @@
 package com.omnichannel.domain.chatbot.service;
 
 import com.omnichannel.domain.chatbot.dto.ChatbotConfigDto;
+import com.omnichannel.domain.chatbot.dto.AskChatbotResponse;
 import com.omnichannel.domain.chatbot.dto.UpdateChatbotConfigRequest;
+import com.omnichannel.domain.chatbot.entity.BotDataChunk;
 import com.omnichannel.domain.chatbot.entity.ChatbotConfig;
+import com.omnichannel.domain.chatbot.repository.BotDataChunkRepository;
 import com.omnichannel.domain.chatbot.repository.ChatbotConfigRepository;
 import com.omnichannel.domain.conversation.dto.MessageDto;
 import com.omnichannel.domain.conversation.entity.*;
@@ -28,10 +31,13 @@ import java.util.*;
 public class ChatbotService {
 
     private final ChatbotConfigRepository configRepository;
+    private final BotDataChunkRepository chunkRepository;
     private final MessageRepository messageRepository;
     private final ConversationRepository conversationRepository;
     private final SimpMessagingTemplate messagingTemplate;
     private final RestTemplate restTemplate;
+
+    private static final int RAG_MAX_CHUNKS = 5;
 
     @Value("${chatbot.api-key:}")
     private String anthropicApiKeyEnv;
@@ -123,6 +129,49 @@ public class ChatbotService {
 
     // ── Auto-reply logic ─────────────────────────────────────────────────────
 
+    public AskChatbotResponse askWithKnowledge(String question) {
+        ChatbotConfig cfg = loadConfig();
+        String provider = cfg.getProvider() != null ? cfg.getProvider() : "ANTHROPIC";
+        String effectiveSystemPrompt = buildRagSystemPrompt(cfg.getSystemPrompt(), question);
+        String answer;
+
+        List<Map<String, String>> messages = List.of(Map.of("role", "user", "content", question));
+
+        if ("AZURE".equalsIgnoreCase(provider)) {
+            String azureKey = resolveAzureApiKey(cfg);
+            if (azureKey == null || azureKey.isBlank()) {
+                answer = buildFallbackAnswerFromKnowledge(question);
+            } else {
+                answer = callAzureOpenAiApi(cfg, effectiveSystemPrompt, messages, azureKey);
+            }
+        } else {
+            String anthropicKey = resolveApiKey(cfg);
+            if (anthropicKey == null || anthropicKey.isBlank()) {
+                answer = buildFallbackAnswerFromKnowledge(question);
+            } else {
+                answer = callClaudeApi(cfg, effectiveSystemPrompt, messages, anthropicKey);
+            }
+        }
+
+        if (answer == null || answer.isBlank()) {
+            answer = "Hiện tại tôi chưa thể tạo câu trả lời phù hợp. Vui lòng thử lại.";
+        }
+
+        List<BotDataChunk> refsChunks = getRelevantChunks(question);
+        List<String> refs = refsChunks.stream()
+                .map(c -> {
+                    String title = c.getSourceTitle() != null ? c.getSourceTitle() : "Nguồn nội bộ";
+                    if (c.getSourceUrl() != null && !c.getSourceUrl().isBlank()) {
+                        return title + " - " + c.getSourceUrl();
+                    }
+                    return title;
+                })
+                .distinct()
+                .toList();
+
+        return new AskChatbotResponse(answer, refs);
+    }
+
     @Transactional
     public String processAutoReply(Conversation conversation, String customerMessage) {
         ChatbotConfig cfg = loadConfig();
@@ -138,6 +187,9 @@ public class ChatbotService {
             List<Map<String, String>> apiMessages = buildApiMessages(recent, customerMessage);
             if (apiMessages.isEmpty()) return null;
 
+            // ── RAG: inject business knowledge context ──────────────────────
+            String effectiveSystemPrompt = buildRagSystemPrompt(cfg.getSystemPrompt(), customerMessage);
+
             String provider = cfg.getProvider() != null ? cfg.getProvider() : "ANTHROPIC";
             String aiText;
 
@@ -147,14 +199,14 @@ public class ChatbotService {
                     log.debug("Azure API key not configured, skipping auto-reply");
                     return null;
                 }
-                aiText = callAzureOpenAiApi(cfg, apiMessages, azureKey);
+                aiText = callAzureOpenAiApi(cfg, effectiveSystemPrompt, apiMessages, azureKey);
             } else {
                 String anthropicKey = resolveApiKey(cfg);
                 if (anthropicKey == null || anthropicKey.isBlank()) {
                     log.debug("Anthropic API key not configured, skipping auto-reply");
                     return null;
                 }
-                aiText = callClaudeApi(cfg, apiMessages, anthropicKey);
+                aiText = callClaudeApi(cfg, effectiveSystemPrompt, apiMessages, anthropicKey);
             }
 
             if (aiText == null || aiText.isBlank()) return null;
@@ -223,10 +275,54 @@ public class ChatbotService {
         return merged;
     }
 
+    // ── RAG context builder ───────────────────────────────────────────────────
+
+    private String buildRagSystemPrompt(String basePrompt, String userQuery) {
+        try {
+            List<BotDataChunk> chunks = getRelevantChunks(userQuery);
+            if (chunks.isEmpty()) return basePrompt;
+
+            StringBuilder ctx = new StringBuilder();
+            ctx.append("--- THÔNG TIN DOANH NGHIỆP (dùng để trả lời khách hàng) ---\n");
+            for (BotDataChunk chunk : chunks) {
+                if (chunk.getSourceTitle() != null) {
+                    ctx.append("[Nguồn: ").append(chunk.getSourceTitle()).append("]\n");
+                }
+                ctx.append(chunk.getContent()).append("\n\n");
+            }
+            ctx.append("--- HẾT THÔNG TIN DOANH NGHIỆP ---\n\n");
+            return ctx + (basePrompt != null ? basePrompt : "");
+        } catch (Exception e) {
+            log.warn("RAG context retrieval failed: {}", e.getMessage());
+            return basePrompt;
+        }
+    }
+
+    private List<BotDataChunk> getRelevantChunks(String query) {
+        if (query == null || query.isBlank()) return List.of();
+        List<BotDataChunk> chunks = chunkRepository.searchRelevantChunks(query, RAG_MAX_CHUNKS);
+        if (chunks.isEmpty()) {
+            chunks = chunkRepository.searchByKeyword(query.trim().split("\\s+")[0], RAG_MAX_CHUNKS);
+        }
+        return chunks;
+    }
+
+    private String buildFallbackAnswerFromKnowledge(String question) {
+        List<BotDataChunk> chunks = getRelevantChunks(question);
+        if (chunks.isEmpty()) {
+            return "Hiện tại tôi chưa tìm thấy thông tin phù hợp trong dữ liệu doanh nghiệp. Bạn vui lòng cung cấp thêm chi tiết.";
+        }
+        StringBuilder sb = new StringBuilder("Dựa trên dữ liệu doanh nghiệp hiện có:\n");
+        for (int i = 0; i < Math.min(3, chunks.size()); i++) {
+            sb.append("- ").append(chunks.get(i).getContent()).append("\n");
+        }
+        return sb.toString().trim();
+    }
+
     // ── Anthropic Claude ─────────────────────────────────────────────────────
 
     @SuppressWarnings("unchecked")
-    private String callClaudeApi(ChatbotConfig cfg, List<Map<String, String>> messages, String apiKey) {
+    private String callClaudeApi(ChatbotConfig cfg, String systemPrompt, List<Map<String, String>> messages, String apiKey) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
         headers.set("x-api-key", apiKey);
@@ -235,7 +331,7 @@ public class ChatbotService {
         Map<String, Object> body = new HashMap<>();
         body.put("model", cfg.getModel() != null ? cfg.getModel() : "claude-sonnet-4-6");
         body.put("max_tokens", cfg.getMaxTokens() != null ? cfg.getMaxTokens() : 1024);
-        body.put("system", cfg.getSystemPrompt());
+        body.put("system", systemPrompt);
         body.put("messages", messages);
 
         HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);
@@ -250,7 +346,7 @@ public class ChatbotService {
     // ── Azure OpenAI ─────────────────────────────────────────────────────────
 
     @SuppressWarnings("unchecked")
-    private String callAzureOpenAiApi(ChatbotConfig cfg, List<Map<String, String>> messages, String apiKey) {
+    private String callAzureOpenAiApi(ChatbotConfig cfg, String systemPrompt, List<Map<String, String>> messages, String apiKey) {
         String endpoint  = cfg.getAzureEndpoint()   != null ? cfg.getAzureEndpoint()   : "";
         String deploy    = cfg.getAzureDeployment()  != null ? cfg.getAzureDeployment()  : "";
         String apiVersion = cfg.getAzureApiVersion() != null ? cfg.getAzureApiVersion() : "2024-12-01-preview";
@@ -266,8 +362,8 @@ public class ChatbotService {
 
         // Build message list with system message prepended
         List<Map<String, String>> azureMessages = new ArrayList<>();
-        if (cfg.getSystemPrompt() != null && !cfg.getSystemPrompt().isBlank()) {
-            azureMessages.add(Map.of("role", "system", "content", cfg.getSystemPrompt()));
+        if (systemPrompt != null && !systemPrompt.isBlank()) {
+            azureMessages.add(Map.of("role", "system", "content", systemPrompt));
         }
         azureMessages.addAll(messages);
 

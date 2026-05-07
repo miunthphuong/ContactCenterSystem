@@ -1,0 +1,22 @@
+package com.omnichannel.domain.chatbot.dto;
+
+import com.omnichannel.domain.chatbot.entity.BotDataSourceStatus;
+import com.omnichannel.domain.chatbot.entity.BotDataSourceType;
+
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+public record BotDataSourceDto(
+        UUID id,
+        String name,
+        BotDataSourceType type,
+        String sourceUrl,
+        BotDataSourceStatus status,
+        int chunkCount,
+        String errorMsg,
+        String uploadedBy,
+        LocalDateTime uploadedAt,
+        Boolean isActive,
+        LocalDateTime createdAt,
+        LocalDateTime updatedAt
+) {}

@@ -1,0 +1,242 @@
+package com.omnichannel.domain.chatbot.service;
+
+import com.omnichannel.domain.chatbot.entity.*;
+import com.omnichannel.domain.chatbot.repository.BotDataChunkRepository;
+import com.omnichannel.domain.chatbot.repository.BotDataSourceRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.ArrayDeque;
+import java.util.List;
+import java.util.Queue;
+import java.util.Set;
+import java.util.UUID;
+import java.net.URI;
+
+/**
+ * Separate Spring bean to allow @Async proxying (avoids self-invocation bypass).
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class DataSourceAsyncProcessor {
+
+    private static final int CHUNK_SIZE    = 600;
+    private static final int CHUNK_OVERLAP = 100;
+    private static final int CRAWL_TIMEOUT_MS = 10_000;
+
+    private final BotDataSourceRepository sourceRepo;
+    private final BotDataChunkRepository  chunkRepo;
+
+    @Async
+    @Transactional
+    public void processTextAsync(UUID sourceId, String text, String title) {
+        BotDataSource source = sourceRepo.findById(sourceId).orElse(null);
+        if (source == null) return;
+        try {
+            source.setStatus(BotDataSourceStatus.PROCESSING);
+            sourceRepo.save(source);
+
+            List<String> chunks = chunkText(text);
+            saveChunks(source, chunks, title, null, 0);
+
+            source.setStatus(BotDataSourceStatus.READY);
+            source.setChunkCount(chunks.size());
+            sourceRepo.save(source);
+            log.info("[DataSource] Text source '{}' processed: {} chunks", source.getName(), chunks.size());
+        } catch (Exception e) {
+            log.error("[DataSource] Text processing failed for {}: {}", sourceId, e.getMessage());
+            markFailed(source, e.getMessage());
+        }
+    }
+
+    @Async
+    @Transactional
+    public void crawlUrlAsync(UUID sourceId, String url) {
+        BotDataSource source = sourceRepo.findById(sourceId).orElse(null);
+        if (source == null) return;
+        try {
+            source.setStatus(BotDataSourceStatus.PROCESSING);
+            sourceRepo.save(source);
+
+            PageContent page = fetchPage(url);
+
+            List<String> chunks = chunkText(page.text());
+            saveChunks(source, chunks, page.title(), url, 0);
+
+            source.setStatus(BotDataSourceStatus.READY);
+            source.setChunkCount(chunks.size());
+            sourceRepo.save(source);
+            log.info("[DataSource] URL '{}' crawled: {} chunks", url, chunks.size());
+        } catch (Exception e) {
+            log.error("[DataSource] Failed to crawl URL {}: {}", url, e.getMessage());
+            markFailed(source, e.getMessage());
+        }
+    }
+
+    @Async
+    @Transactional
+    public void crawlSiteAsync(UUID sourceId, String rootUrl, int maxPages) {
+        BotDataSource source = sourceRepo.findById(sourceId).orElse(null);
+        if (source == null) return;
+        try {
+            source.setStatus(BotDataSourceStatus.PROCESSING);
+            sourceRepo.save(source);
+
+            URI root = URI.create(rootUrl);
+            String host = root.getHost();
+            if (host == null || host.isBlank()) {
+                throw new IllegalArgumentException("Invalid root URL");
+            }
+
+            Set<String> visited = new HashSet<>();
+            Queue<String> queue = new ArrayDeque<>();
+            queue.add(normalizeUrl(rootUrl));
+
+            int chunkIndex = 0;
+            int totalChunks = 0;
+            int crawledPages = 0;
+
+            while (!queue.isEmpty() && crawledPages < maxPages) {
+                String url = queue.poll();
+                if (!visited.add(url)) continue;
+
+                try {
+                    Document doc = Jsoup.connect(url)
+                            .userAgent("OmniCRM-Bot/1.0")
+                            .timeout(CRAWL_TIMEOUT_MS)
+                            .get();
+
+                    String title = doc.title();
+                    String text = extractVisibleText(doc);
+                    List<String> chunks = chunkText(text);
+                    saveChunks(source, chunks, title, url, chunkIndex);
+                    chunkIndex += chunks.size();
+                    totalChunks += chunks.size();
+                    crawledPages++;
+
+                    // Discover next same-host links
+                    for (Element a : doc.select("a[href]")) {
+                        String abs = a.absUrl("href");
+                        if (abs == null || abs.isBlank()) continue;
+                        try {
+                            String next = normalizeUrl(abs);
+                            URI nextUri = URI.create(next);
+                            if (host.equalsIgnoreCase(nextUri.getHost())
+                                    && !visited.contains(next)
+                                    && !isBinaryLikePath(nextUri.getPath())) {
+                                queue.add(next);
+                            }
+                        } catch (Exception ignored) {
+                        }
+                    }
+                } catch (Exception pageError) {
+                    log.warn("[DataSource] Skip page {}: {}", url, pageError.getMessage());
+                }
+            }
+
+            source.setStatus(BotDataSourceStatus.READY);
+            source.setChunkCount(totalChunks);
+            sourceRepo.save(source);
+            log.info("[DataSource] Site crawl '{}' done: {} pages, {} chunks", rootUrl, crawledPages, totalChunks);
+        } catch (Exception e) {
+            log.error("[DataSource] Failed to crawl site {}: {}", rootUrl, e.getMessage());
+            markFailed(source, e.getMessage());
+        }
+    }
+
+    // ── Helpers ──────────────────────────────────────────────────────────────
+
+    private List<String> chunkText(String text) {
+        List<String> chunks = new ArrayList<>();
+        if (text == null || text.isBlank()) return chunks;
+        text = text.replaceAll("\\s{3,}", "\n\n").trim();
+        int start = 0;
+        while (start < text.length()) {
+            int end = Math.min(start + CHUNK_SIZE, text.length());
+            if (end < text.length()) {
+                int breakAt = findBreakBefore(text, end);
+                if (breakAt > start) end = breakAt;
+            }
+            String chunk = text.substring(start, end).trim();
+            if (!chunk.isBlank()) chunks.add(chunk);
+
+            // Stop when reaching the end; otherwise ensure the window moves forward.
+            if (end >= text.length()) break;
+            int nextStart = Math.max(end - CHUNK_OVERLAP, start + 1);
+            if (nextStart <= start) break;
+            start = nextStart;
+        }
+        return chunks;
+    }
+
+    private int findBreakBefore(String text, int pos) {
+        for (int i = pos; i > pos - 150 && i > 0; i--) {
+            char c = text.charAt(i);
+            if (c == '\n' || c == '.' || c == '!' || c == '?') return i + 1;
+        }
+        return pos;
+    }
+
+    private void saveChunks(BotDataSource source, List<String> chunks, String title, String url, int startIndex) {
+        List<BotDataChunk> entities = new ArrayList<>();
+        for (int i = 0; i < chunks.size(); i++) {
+            entities.add(BotDataChunk.builder()
+                    .dataSource(source)
+                    .chunkIndex(startIndex + i)
+                    .content(chunks.get(i))
+                    .sourceTitle(title)
+                    .sourceUrl(url)
+                    .build());
+        }
+        chunkRepo.saveAll(entities);
+    }
+
+    private PageContent fetchPage(String url) throws Exception {
+        Document doc = Jsoup.connect(url)
+                .userAgent("OmniCRM-Bot/1.0")
+                .timeout(CRAWL_TIMEOUT_MS)
+                .get();
+        return new PageContent(doc.title(), extractVisibleText(doc));
+    }
+
+    private String extractVisibleText(Document doc) {
+        for (Element el : doc.select("nav, footer, header, script, style, noscript, iframe, aside")) {
+            el.remove();
+        }
+        return doc.body() != null ? doc.body().text() : "";
+    }
+
+    private String normalizeUrl(String url) {
+        URI uri = URI.create(url.trim());
+        String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase() : "https";
+        String host = uri.getHost() != null ? uri.getHost().toLowerCase() : "";
+        String path = uri.getPath() == null || uri.getPath().isBlank() ? "/" : uri.getPath();
+        return URI.create(scheme + "://" + host + path).toString();
+    }
+
+    private boolean isBinaryLikePath(String path) {
+        if (path == null) return false;
+        String p = path.toLowerCase();
+        return p.endsWith(".jpg") || p.endsWith(".jpeg") || p.endsWith(".png") || p.endsWith(".gif")
+                || p.endsWith(".webp") || p.endsWith(".svg") || p.endsWith(".pdf") || p.endsWith(".zip")
+                || p.endsWith(".rar") || p.endsWith(".mp4") || p.endsWith(".mp3") || p.endsWith(".ico");
+    }
+
+    private record PageContent(String title, String text) {
+    }
+
+    private void markFailed(BotDataSource source, String msg) {
+        source.setStatus(BotDataSourceStatus.FAILED);
+        source.setErrorMsg(msg != null && msg.length() > 500 ? msg.substring(0, 500) : msg);
+        sourceRepo.save(source);
+    }
+}

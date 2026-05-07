@@ -238,6 +238,25 @@ export const surveyApi = {
 export const chatbotApi = {
   getSettings: () => api.get('/chatbot/settings'),
   updateSettings: (data: Record<string, unknown>) => api.put('/chatbot/settings', data),
+  ask: (question: string) => api.post('/chatbot/ask', { question }),
+};
+
+export const dataSourceApi = {
+  list: () => api.get('/chatbot/data-sources'),
+  get: (id: string) => api.get(`/chatbot/data-sources/${id}`),
+  create: (data: Record<string, unknown>) => api.post('/chatbot/data-sources', data),
+  crawlSite: (data: Record<string, unknown>) => api.post('/chatbot/data-sources/crawl-site', data),
+  upload: (name: string, file: File) => {
+    const form = new FormData();
+    form.append('name', name);
+    form.append('file', file);
+    return api.post('/chatbot/data-sources/upload', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
+  delete: (id: string) => api.delete(`/chatbot/data-sources/${id}`),
+  recrawl: (id: string) => api.post(`/chatbot/data-sources/${id}/recrawl`),
+  toggleActive: (id: string, isActive: boolean) => api.put(`/chatbot/data-sources/${id}/active`, null, { params: { isActive } }),
 };
 
 export const analyticsApi = {
