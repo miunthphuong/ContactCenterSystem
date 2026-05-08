@@ -2,11 +2,56 @@ const CUSTOMER_PAGE_SIZE_OPTIONS_KEY = 'settings.customerPageSizeOptions';
 const CUSTOMER_DEFAULT_PAGE_SIZE_KEY = 'settings.customerDefaultPageSize';
 const TICKET_PAGE_SIZE_OPTIONS_KEY = 'settings.ticketPageSizeOptions';
 const TICKET_DEFAULT_PAGE_SIZE_KEY = 'settings.ticketDefaultPageSize';
+const DEPARTMENT_OPTIONS_KEY = 'settings.departmentOptions';
 
 const FALLBACK_CUSTOMER_PAGE_SIZE_OPTIONS = [5, 10, 20, 30, 40, 50];
 const FALLBACK_CUSTOMER_DEFAULT_PAGE_SIZE = 10;
 const FALLBACK_TICKET_PAGE_SIZE_OPTIONS = [10, 20, 30, 50];
 const FALLBACK_TICKET_DEFAULT_PAGE_SIZE = 20;
+const FALLBACK_DEPARTMENT_OPTIONS = ['Customer Support', 'Marketing', 'Admin'];
+
+function sanitizeDepartmentOptions(options: string[]) {
+  const normalized = options
+    .map((value) => value.trim())
+    .filter((value) => value.length > 0);
+
+  const unique = Array.from(new Set(normalized));
+  return unique.length > 0 ? unique : FALLBACK_DEPARTMENT_OPTIONS;
+}
+
+export function getDepartmentOptions() {
+  if (typeof window === 'undefined') return FALLBACK_DEPARTMENT_OPTIONS;
+
+  const raw = window.localStorage.getItem(DEPARTMENT_OPTIONS_KEY);
+  if (!raw) return FALLBACK_DEPARTMENT_OPTIONS;
+
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return FALLBACK_DEPARTMENT_OPTIONS;
+    return sanitizeDepartmentOptions(parsed.map(String));
+  } catch {
+    return FALLBACK_DEPARTMENT_OPTIONS;
+  }
+}
+
+export function setDepartmentOptions(options: string[]) {
+  if (typeof window === 'undefined') return;
+  const sanitized = sanitizeDepartmentOptions(options);
+  window.localStorage.setItem(DEPARTMENT_OPTIONS_KEY, JSON.stringify(sanitized));
+}
+
+export function parseDepartmentOptionsInput(input: string) {
+  return sanitizeDepartmentOptions(
+    input
+      .split(',')
+      .map((part) => part.trim())
+      .filter((value) => value.length > 0)
+  );
+}
+
+export function formatDepartmentOptions(options: string[]) {
+  return sanitizeDepartmentOptions(options).join(', ');
+}
 
 function sanitizePageSizeOptions(options: number[]) {
   const sanitized = Array.from(

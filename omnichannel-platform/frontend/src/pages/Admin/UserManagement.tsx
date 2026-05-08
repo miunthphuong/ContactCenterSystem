@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Filter,
@@ -10,6 +10,9 @@ import {
   History,
   Building2,
   Edit2,
+  ChevronUp,
+  ChevronDown,
+  Download,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Avatar from '../../components/common/Avatar';
@@ -26,7 +29,9 @@ import {
   getEffectiveRoleForUser,
 } from '../../utils/rbac';
 import { useAppSelector } from '../../hooks';
-import { formatRelativeTime } from '../../utils/format';
+import { formatRelativeTime, getUserIdShort } from '../../utils/format';
+import { getDepartmentOptions } from '../../utils/adminSettings';
+import { cn } from '../../utils/cn';
 
 const ROLE_BADGE_VARIANT: Record<BusinessRole, 'primary' | 'success' | 'warning' | 'default'> = {
   SYSTEM_ADMIN: 'primary',
@@ -44,6 +49,7 @@ const STATUS_BADGE_VARIANT: Record<UserStatus, 'success' | 'warning' | 'danger'>
 
 type RoleFilter = 'ALL' | BusinessRole;
 type StatusFilter = 'ALL' | UserStatus;
+type DepartmentFilter = 'ALL' | string;
 
 export default function UserManagement() {
   const currentUser = useAppSelector((s) => s.auth.user);
@@ -54,6 +60,7 @@ export default function UserManagement() {
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('ALL');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
+  const [departmentFilter, setDepartmentFilter] = useState<DepartmentFilter>('ALL');
   const [managers, setManagers] = useState<Record<string, { id: string; fullName: string; email: string } | null>>({});
   const [managerHistoryModal, setManagerHistoryModal] = useState<{
     isOpen: boolean;
@@ -70,6 +77,9 @@ export default function UserManagement() {
   }>({
     open: false,
   });
+
+  const [sortField, setSortField] = useState<'id' | 'fullName' | 'department' | 'manager' | 'role' | 'status' | 'lastLoginAt' | ''>('');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
 
   useEffect(() => {
     const loadUsers = async () => {
@@ -135,7 +145,7 @@ export default function UserManagement() {
   const filteredUsers = useMemo(() => {
     const q = query.trim().toLowerCase();
 
-    return users.filter((user) => {
+    let filtered = users.filter((user) => {
       const effectiveRole = getEffectiveRoleForUser(user);
       const matchesQuery = !q
         || user.fullName.toLowerCase().includes(q)
@@ -145,10 +155,56 @@ export default function UserManagement() {
 
       const matchesRole = roleFilter === 'ALL' || effectiveRole === roleFilter;
       const matchesStatus = statusFilter === 'ALL' || user.status === statusFilter;
+      const matchesDept = departmentFilter === 'ALL' || (user.department === departmentFilter);
 
-      return matchesQuery && matchesRole && matchesStatus;
+      return matchesQuery && matchesRole && matchesStatus && matchesDept;
     });
-  }, [users, query, roleFilter, statusFilter]);
+
+    // Apply sorting
+    if (sortField) {
+      filtered = [...filtered].sort((a, b) => {
+        let aVal: string | number = '';
+        let bVal: string | number = '';
+
+        if (sortField === 'id') {
+          aVal = getUserIdShort(a.id);
+          bVal = getUserIdShort(b.id);
+        } else if (sortField === 'fullName') {
+          aVal = a.fullName.toLowerCase();
+          bVal = b.fullName.toLowerCase();
+        } else if (sortField === 'department') {
+          aVal = (a.department || '').toLowerCase();
+          bVal = (b.department || '').toLowerCase();
+        } else if (sortField === 'manager') {
+          aVal = (managers[a.id]?.fullName || '').toLowerCase();
+          bVal = (managers[b.id]?.fullName || '').toLowerCase();
+        } else if (sortField === 'role') {
+          aVal = getEffectiveRoleForUser(a);
+          bVal = getEffectiveRoleForUser(b);
+        } else if (sortField === 'status') {
+          aVal = a.status;
+          bVal = b.status;
+        } else if (sortField === 'lastLoginAt') {
+          aVal = (a.lastLoginAt || '').toString();
+          bVal = (b.lastLoginAt || '').toString();
+        }
+
+        if (aVal < bVal) return sortDir === 'asc' ? -1 : 1;
+        if (aVal > bVal) return sortDir === 'asc' ? 1 : -1;
+        return 0;
+      });
+    } else {
+      // Default sort by department, then by name
+      filtered = [...filtered].sort((a, b) => {
+        const aDept = (a.department || 'Z').toLowerCase();
+        const bDept = (b.department || 'Z').toLowerCase();
+        if (aDept !== bDept) return aDept.localeCompare(bDept);
+        return a.fullName.toLowerCase().localeCompare(b.fullName.toLowerCase());
+      });
+    }
+
+    return filtered;
+  }, [users, query, roleFilter, statusFilter, departmentFilter, sortField, sortDir, managers]);
 
   const handleRoleChange = async (userId: string, role: BusinessRole) => {
     if (!canManage) return;
@@ -206,6 +262,169 @@ export default function UserManagement() {
     setEditUserModal({ open: false });
   };
 
+  const handleExportExcel = async () => {
+    if (filteredUsers.length === 0) {
+      toast.error('No users to export');
+      return;
+    }
+
+    try {
+      const ExcelJS = (await import('exceljs')).default;
+      const workbook = new ExcelJS.Workbook();
+      workbook.creator = 'Omnichannel Platform';
+      workbook.created = new Date();
+
+      const worksheet = workbook.addWorksheet('Users', {
+        views: [{ state: 'frozen', ySplit: 4 }],
+      });
+
+      worksheet.columns = [
+        { header: 'ID', key: 'id', width: 12 },
+        { header: 'User', key: 'user', width: 34 },
+        { header: 'Manager', key: 'manager', width: 30 },
+        { header: 'Role', key: 'role', width: 18 },
+        { header: 'Status', key: 'status', width: 12 },
+        { header: 'Last Login', key: 'lastLoginAt', width: 22 },
+      ];
+
+      worksheet.mergeCells('A1:F1');
+      const titleCell = worksheet.getCell('A1');
+      titleCell.value = 'USERS EXPORT';
+      titleCell.font = { name: 'Calibri', size: 16, bold: true, color: { argb: 'FFFFFFFF' } };
+      titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+      titleCell.fill = {
+        type: 'pattern',
+        pattern: 'solid',
+        fgColor: { argb: 'FF1E40AF' },
+      };
+      worksheet.getRow(1).height = 28;
+
+      worksheet.mergeCells('A2:F2');
+      const filters = [
+        query.trim() ? `Search: ${query.trim()}` : null,
+        roleFilter !== 'ALL' ? `Role: ${roleFilter}` : null,
+        statusFilter !== 'ALL' ? `Status: ${statusFilter}` : null,
+        departmentFilter !== 'ALL' ? `Department: ${departmentFilter}` : null,
+      ].filter(Boolean).join(' | ') || 'No filters';
+      worksheet.getCell('A2').value = `Generated: ${new Date().toLocaleString()} | ${filters}`;
+      worksheet.getCell('A2').font = { name: 'Calibri', size: 11, color: { argb: 'FF475569' } };
+      worksheet.getCell('A2').alignment = { horizontal: 'left', vertical: 'middle' };
+      worksheet.getRow(2).height = 20;
+
+      const headerRow = worksheet.getRow(4);
+      headerRow.values = ['', 'ID', 'User', 'Manager', 'Role', 'Status', 'Last Login'];
+      headerRow.height = 22;
+      headerRow.eachCell((cell) => {
+        cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        cell.fill = {
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: 'FF0F766E' },
+        };
+        cell.border = {
+          top: { style: 'thin', color: { argb: 'FF0B5E58' } },
+          left: { style: 'thin', color: { argb: 'FF0B5E58' } },
+          bottom: { style: 'thin', color: { argb: 'FF0B5E58' } },
+          right: { style: 'thin', color: { argb: 'FF0B5E58' } },
+        };
+      });
+
+      let currentExportDept: string | null = null;
+
+      filteredUsers.forEach((user, index) => {
+        const dept = user.department || 'No Department';
+        if (dept !== currentExportDept) {
+          const groupRow = worksheet.addRow({
+            id: `Department: ${dept}`,
+          });
+          worksheet.mergeCells(`A${groupRow.number}:F${groupRow.number}`);
+          const groupCell = groupRow.getCell(1);
+          groupCell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FF334155' } };
+          groupCell.alignment = { horizontal: 'left', vertical: 'middle' };
+          groupCell.fill = {
+            type: 'pattern',
+            pattern: 'solid',
+            fgColor: { argb: 'FFF1F5F9' },
+          };
+          groupCell.border = {
+            top: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+            left: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+            bottom: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+            right: { style: 'thin', color: { argb: 'FFCBD5E1' } },
+          };
+          currentExportDept = dept;
+        }
+
+        const effectiveRole = getEffectiveRoleForUser(user);
+        const managerName = managers[user.id]
+          ? `${managers[user.id]?.fullName}\n${managers[user.id]?.email}`
+          : '—';
+        const row = worksheet.addRow({
+          id: getUserIdShort(user.id),
+          user: `${user.fullName}\n${user.email}`,
+          manager: managerName,
+          role: ROLE_LABELS[effectiveRole],
+          status: user.status,
+          lastLoginAt: user.lastLoginAt ? formatRelativeTime(user.lastLoginAt) : 'Never',
+        });
+
+        row.eachCell((cell) => {
+          cell.font = { name: 'Calibri', size: 11, color: { argb: 'FF1F2937' } };
+          cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+          cell.border = {
+            top: { style: 'thin', color: { argb: 'FFE5E7EB' } },
+            left: { style: 'thin', color: { argb: 'FFE5E7EB' } },
+            bottom: { style: 'thin', color: { argb: 'FFE5E7EB' } },
+            right: { style: 'thin', color: { argb: 'FFE5E7EB' } },
+          };
+          if (index % 2 === 1) {
+            cell.fill = {
+              type: 'pattern',
+              pattern: 'solid',
+              fgColor: { argb: 'FFF8FAFC' },
+            };
+          }
+        });
+        row.height = 34;
+      });
+
+      worksheet.autoFilter = {
+        from: 'A4',
+        to: 'F4',
+      };
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+
+      link.href = url;
+      link.setAttribute('download', `users-export-${timestamp}.xlsx`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+
+      toast.success(`Exported ${filteredUsers.length} user(s)`);
+    } catch {
+      toast.error('Failed to export Excel file');
+    }
+  };
+
+  // Get unique departments
+  const uniqueDepartments = useMemo(() => {
+    const depts = new Set<string>();
+    getDepartmentOptions().forEach((dept) => depts.add(dept));
+    users.forEach((u) => {
+      if (u.department) depts.add(u.department);
+    });
+    return Array.from(depts).sort();
+  }, [users]);
+
   // Get manager options for dropdowns (filter by manager roles)
   const managerOptions = useMemo(
     () =>
@@ -215,6 +434,30 @@ export default function UserManagement() {
       }),
     [users]
   );
+
+  const toggleSort = (field: 'id' | 'fullName' | 'department' | 'manager' | 'role' | 'status' | 'lastLoginAt') => {
+    if (sortField === field) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDir('asc');
+    }
+  };
+
+  function SortableHeader({ label, field }: { label: string; field: 'id' | 'fullName' | 'department' | 'manager' | 'role' | 'status' | 'lastLoginAt' }) {
+    const isActive = sortField === field;
+    return (
+      <button
+        onClick={() => toggleSort(field)}
+        className="flex items-center gap-1 font-semibold text-gray-700 hover:text-gray-900 group transition-colors"
+      >
+        {label}
+        <span className={cn('transition-opacity', isActive ? 'opacity-100 text-blue-600' : 'opacity-0 group-hover:opacity-50')}>
+          {isActive && sortDir === 'desc' ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+        </span>
+      </button>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6">
@@ -243,7 +486,7 @@ export default function UserManagement() {
 
       <div className="card">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
-          <div className="relative lg:col-span-6">
+          <div className="relative lg:col-span-4">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
             <input
               value={query}
@@ -253,7 +496,7 @@ export default function UserManagement() {
             />
           </div>
 
-          <div className="lg:col-span-3">
+          <div className="lg:col-span-2">
             <select
               value={roleFilter}
               onChange={(e) => setRoleFilter(e.target.value as RoleFilter)}
@@ -266,7 +509,7 @@ export default function UserManagement() {
             </select>
           </div>
 
-          <div className="lg:col-span-3">
+          <div className="lg:col-span-2">
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
@@ -278,6 +521,30 @@ export default function UserManagement() {
               <option value="LOCKED">LOCKED</option>
             </select>
           </div>
+
+          <div className="lg:col-span-2">
+            <select
+              value={departmentFilter}
+              onChange={(e) => setDepartmentFilter(e.target.value as DepartmentFilter)}
+              className="input-field"
+            >
+              <option value="ALL">All Departments</option>
+              {uniqueDepartments.map((dept) => (
+                <option key={dept} value={dept}>{dept}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="lg:col-span-2">
+            <button
+              onClick={handleExportExcel}
+              disabled={filteredUsers.length === 0}
+              className="input-field bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors w-full flex items-center justify-center gap-2"
+            >
+              <Download className="w-4 h-4" />
+              Export
+            </button>
+          </div>
         </div>
 
         <div className="mt-3 flex items-center justify-between text-xs text-gray-500">
@@ -285,13 +552,14 @@ export default function UserManagement() {
             <Filter className="w-3.5 h-3.5" />
             Showing {filteredUsers.length} / {users.length} users
           </span>
-          {(query || roleFilter !== 'ALL' || statusFilter !== 'ALL') && (
+          {(query || roleFilter !== 'ALL' || statusFilter !== 'ALL' || departmentFilter !== 'ALL') && (
             <button
               type="button"
               onClick={() => {
                 setQuery('');
                 setRoleFilter('ALL');
                 setStatusFilter('ALL');
+                setDepartmentFilter('ALL');
               }}
               className="text-blue-600 hover:text-blue-700 font-medium"
             >
@@ -324,94 +592,106 @@ export default function UserManagement() {
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full text-sm">
-              <thead className="bg-gray-50/80">
+                <thead className="bg-gray-50/80 sticky top-0 z-10">
                 <tr className="border-b border-gray-100">
-                  <th className="px-6 py-3 text-left font-semibold text-gray-700">User</th>
-                  <th className="px-6 py-3 text-left font-semibold text-gray-700">Department</th>
-                  <th className="px-6 py-3 text-left font-semibold text-gray-700">Manager</th>
-                  <th className="px-6 py-3 text-left font-semibold text-gray-700">Role</th>
-                  <th className="px-6 py-3 text-left font-semibold text-gray-700">Status</th>
-                  <th className="px-6 py-3 text-left font-semibold text-gray-700">Last Login</th>
+                  <th className="px-6 py-3 text-left"><SortableHeader label="ID" field="id" /></th>
+                  <th className="px-6 py-3 text-left"><SortableHeader label="User" field="fullName" /></th>
+                  <th className="px-6 py-3 text-left"><SortableHeader label="Manager" field="manager" /></th>
+                  <th className="px-6 py-3 text-left"><SortableHeader label="Role" field="role" /></th>
+                  <th className="px-6 py-3 text-left"><SortableHeader label="Status" field="status" /></th>
+                  <th className="px-6 py-3 text-left"><SortableHeader label="Last Login" field="lastLoginAt" /></th>
                   <th className="px-6 py-3 text-left font-semibold text-gray-700">Actions</th>
                 </tr>
               </thead>
-              <tbody>
-                {filteredUsers.map((user) => {
+                <tbody>
+                {filteredUsers.map((user, idx) => {
                   const effectiveRole = getEffectiveRoleForUser(user);
                   const manager = managers[user.id];
+                  const currentDept = user.department || 'No Department';
+                  const prevDept = idx > 0 ? (filteredUsers[idx - 1].department || 'No Department') : null;
+                  const isDeptChange = currentDept !== prevDept;
 
-                  return (
-                    <tr key={user.id} className="border-b border-gray-100 hover:bg-blue-50/30 transition-colors">
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-3">
-                          <Avatar name={user.fullName} src={user.avatar} size="sm" />
-                          <div>
-                            <p className="font-medium text-gray-800 leading-tight">{user.fullName}</p>
-                            <p className="text-gray-500 mt-0.5">{user.email}</p>
+                    return (
+                      <React.Fragment key={user.id}>
+                      {isDeptChange && (
+                        <tr className="bg-gray-50/60 border-t-2 border-b border-gray-200">
+                          <td colSpan={7} className="px-6 py-2.5">
+                            <div className="flex items-center gap-2">
+                              <Building2 className="w-4 h-4 text-gray-600" />
+                              <span className="font-semibold text-gray-700">{currentDept}</span>
+                              <span className="ml-auto text-xs text-gray-500 bg-white rounded px-2 py-1 border border-gray-200">
+                                {filteredUsers.filter((u) => (u.department || 'No Department') === currentDept).length} users
+                              </span>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                      <tr className="border-b border-gray-100 hover:bg-blue-50/30 transition-colors">
+                        <td className="px-6 py-4 font-mono text-sm font-semibold text-blue-600">{getUserIdShort(user.id)}</td>
+                        <td className="px-6 py-4">
+                          <div className="flex items-center gap-3">
+                            <Avatar name={user.fullName} src={user.avatar} size="sm" />
+                            <div>
+                              <p className="font-medium text-gray-800 leading-tight">{user.fullName}</p>
+                              <p className="text-gray-500 mt-0.5">{user.email}</p>
+                            </div>
                           </div>
-                        </div>
-                      </td>
+                        </td>
 
-                      <td className="px-6 py-4 text-sm text-gray-600">
-                        <div className="flex items-center gap-1.5">
-                          <Building2 className="w-3.5 h-3.5 text-gray-400" />
-                          {user.department || '—'}
-                        </div>
-                      </td>
-
-                      <td className="px-6 py-4 text-sm">
-                        {manager ? (
-                          <div className="flex flex-col">
-                            <p className="font-medium text-gray-800">{manager.fullName}</p>
-                            <p className="text-gray-500 text-xs">{manager.email}</p>
-                          </div>
-                        ) : (
-                          <span className="text-gray-400">—</span>
-                        )}
-                      </td>
-
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-2">
-                          <Badge variant={ROLE_BADGE_VARIANT[effectiveRole]}>{ROLE_LABELS[effectiveRole]}</Badge>
-                        </div>
-                      </td>
-
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-2">
-                          <Badge variant={STATUS_BADGE_VARIANT[user.status]} dot>{user.status}</Badge>
-                        </div>
-                      </td>
-
-                      <td className="px-6 py-4 text-gray-500">
-                        <span className="inline-flex items-center gap-1.5">
-                          <Shield className="w-3.5 h-3.5 text-gray-400" />
-                          {user.lastLoginAt ? formatRelativeTime(user.lastLoginAt) : 'Never'}
-                        </span>
-                      </td>
-
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => openEditModal(user)}
-                            disabled={!canManage}
-                            className="inline-flex items-center gap-2 text-xs font-medium text-blue-600 hover:text-blue-700 px-3 py-1.5 rounded-md border border-blue-200 hover:bg-blue-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                            Edit
-                          </button>
-
-                          {(effectiveRole === 'AGENT' || effectiveRole === 'MARKETER') && (
-                            <button
-                              onClick={() => openManagerHistory(user)}
-                              className="inline-flex items-center gap-2 text-xs font-medium text-emerald-600 hover:text-emerald-700 px-3 py-1.5 rounded-md border border-emerald-200 hover:bg-emerald-50 transition-colors"
-                            >
-                              <History className="w-3.5 h-3.5" />
-                              History
-                            </button>
+                        <td className="px-6 py-4 text-sm">
+                          {manager ? (
+                            <div className="flex flex-col">
+                              <p className="font-medium text-gray-800">{manager.fullName}</p>
+                              <p className="text-gray-500 text-xs">{manager.email}</p>
+                            </div>
+                          ) : (
+                            <span className="text-gray-400">—</span>
                           )}
-                        </div>
-                      </td>
-                    </tr>
+                        </td>
+
+                        <td className="px-6 py-4">
+                          <div className="flex items-center gap-2">
+                            <Badge variant={ROLE_BADGE_VARIANT[effectiveRole]}>{ROLE_LABELS[effectiveRole]}</Badge>
+                          </div>
+                        </td>
+
+                        <td className="px-6 py-4">
+                          <div className="flex items-center gap-2">
+                            <Badge variant={STATUS_BADGE_VARIANT[user.status]} dot>{user.status}</Badge>
+                          </div>
+                        </td>
+
+                        <td className="px-6 py-4 text-gray-500">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Shield className="w-3.5 h-3.5 text-gray-400" />
+                            {user.lastLoginAt ? formatRelativeTime(user.lastLoginAt) : 'Never'}
+                          </span>
+                        </td>
+
+                        <td className="px-6 py-4">
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => openEditModal(user)}
+                              disabled={!canManage}
+                              className="inline-flex items-center gap-2 text-xs font-medium text-blue-600 hover:text-blue-700 px-3 py-1.5 rounded-md border border-blue-200 hover:bg-blue-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                              Edit
+                            </button>
+
+                            {(effectiveRole === 'AGENT' || effectiveRole === 'MARKETER') && (
+                              <button
+                                onClick={() => openManagerHistory(user)}
+                                className="inline-flex items-center gap-2 text-xs font-medium text-emerald-600 hover:text-emerald-700 px-3 py-1.5 rounded-md border border-emerald-200 hover:bg-emerald-50 transition-colors"
+                              >
+                                <History className="w-3.5 h-3.5" />
+                                History
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                        </tr>
+                      </React.Fragment>
                   );
                 })}
               </tbody>

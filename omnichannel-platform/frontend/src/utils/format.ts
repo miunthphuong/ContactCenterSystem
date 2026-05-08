@@ -177,3 +177,19 @@ export function getChannelLabel(type: string): string {
   };
   return labels[type] || type;
 }
+
+export function getUserIdShort(uuid: string): string {
+  // Convert UUID to 6-digit unique ID by using hash
+  // Remove hyphens and take characters, convert to number
+  const cleaned = uuid.replace(/-/g, '');
+  // Use hex to decimal conversion on a substring for consistent 6-digit output
+  let hash = 0;
+  for (let i = 0; i < cleaned.length; i++) {
+    const char = cleaned.charCodeAt(i);
+    hash = ((hash << 5) - hash) + char;
+    hash = hash & hash; // Convert to 32bit integer
+  }
+  // Convert to 6-digit positive number (000000 to 999999)
+  const sixDigit = Math.abs(hash) % 1000000;
+  return String(sixDigit).padStart(6, '0');
+}

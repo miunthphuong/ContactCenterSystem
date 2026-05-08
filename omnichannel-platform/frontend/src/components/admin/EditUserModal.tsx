@@ -5,6 +5,7 @@ import Modal from '../common/Modal';
 import { authApi } from '../../services/api';
 import { User, UserStatus } from '../../types';
 import { BUSINESS_ROLES, ROLE_LABELS, getEffectiveRoleForUser } from '../../utils/rbac';
+import { getDepartmentOptions } from '../../utils/adminSettings';
 import type { BusinessRole } from '../../utils/rbac';
 
 interface EditUserModalProps {
@@ -44,6 +45,10 @@ export default function EditUserModal({
 
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const configuredDepartments = getDepartmentOptions();
+  const departmentOptions = formData.department && !configuredDepartments.includes(formData.department)
+    ? [...configuredDepartments, formData.department]
+    : configuredDepartments;
 
   useEffect(() => {
     if (open) {
@@ -172,14 +177,18 @@ export default function EditUserModal({
         {/* Department */}
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Department</label>
-          <input
-            type="text"
+          <select
             value={formData.department}
             onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-            placeholder="e.g., Sales, Support, Technical"
             className="input-field"
             disabled={loading}
-          />
+          >
+            {departmentOptions.map((department) => (
+              <option key={department} value={department}>
+                {department}
+              </option>
+            ))}
+          </select>
         </div>
 
         {/* Role */}

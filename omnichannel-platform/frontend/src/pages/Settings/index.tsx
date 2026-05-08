@@ -12,14 +12,18 @@ import { useAppSelector } from '../../hooks';
 import { attachmentSettingsApi, authApi, channelApi, chatbotApi } from '../../services/api';
 import { cn } from '../../utils/cn';
 import {
+  formatDepartmentOptions,
   formatPageSizeOptions,
   getCompanyLanguage,
   getCompanyTimezone,
+  getDepartmentOptions,
   getCustomerDefaultPageSize,
   getCustomerPageSizeOptions,
+  parseDepartmentOptionsInput,
   parsePageSizeOptionsInput,
   setCompanyLanguage,
   setCompanyTimezone,
+  setDepartmentOptions,
   setCustomerDefaultPageSize,
   setCustomerPageSizeOptions,
   getTicketDefaultPageSize,
@@ -212,6 +216,7 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
       supportEmail: 'support@omnichannel.com',
       timezone: getCompanyTimezone(),
       language: getCompanyLanguage(),
+      departmentOptions: formatDepartmentOptions(getDepartmentOptions()),
       customerPageSizeOptions: formatPageSizeOptions(getCustomerPageSizeOptions()),
       customerDefaultPageSize: String(getCustomerDefaultPageSize()),
       ticketPageSizeOptions: formatPageSizeOptions(getTicketPageSizeOptions()),
@@ -269,12 +274,15 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
     const ticketOptions = parsePageSizeOptionsInput(data.ticketPageSizeOptions || '');
     setTicketPageSizeOptions(ticketOptions);
     setTicketDefaultPageSize(Number(data.ticketDefaultPageSize));
+    const departments = parseDepartmentOptionsInput(data.departmentOptions || '');
+    setDepartmentOptions(departments);
     const maxPinned = Number(data.maxPinnedConversations);
     if (Number.isFinite(maxPinned) && maxPinned > 0) setMaxPinnedConversations(maxPinned);
     await attachmentSettingsApi.updateSettings({
       maxFileSizeMb: Number(data.attachmentMaxFileSizeMb),
       maxFilesPerUpload: Number(data.attachmentMaxFilesPerUpload),
     });
+    setValue('departmentOptions', formatDepartmentOptions(getDepartmentOptions()));
     setValue('customerPageSizeOptions', formatPageSizeOptions(options));
     setValue('customerDefaultPageSize', String(getCustomerDefaultPageSize()));
     setValue('ticketPageSizeOptions', formatPageSizeOptions(ticketOptions));
@@ -319,6 +327,23 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
               </select>
             </div>
           </div>
+        </div>
+      </SettingsSection>
+      )}
+
+      {showLists && (
+      <SettingsSection
+        title="Department List"
+        description="Configure department options used in User Management and Edit User form."
+      >
+        <div className="space-y-2 max-w-xl">
+          <label className="block text-sm font-medium text-gray-700">Department options</label>
+          <input
+            {...register('departmentOptions')}
+            className="input-field"
+            placeholder="Customer Support, Marketing, Admin"
+          />
+          <p className="text-xs text-gray-500">Use comma-separated values. Example: Customer Support, Marketing, Admin</p>
         </div>
       </SettingsSection>
       )}
