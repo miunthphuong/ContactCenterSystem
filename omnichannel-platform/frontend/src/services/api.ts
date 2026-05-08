@@ -43,8 +43,8 @@ export const authApi = {
     api.put('/auth/profile', data),
   changePassword: (data: Record<string, unknown>) =>
     api.put('/auth/change-password', data),
-  getUsers: (page = 0, size = 20) =>
-    api.get('/auth/users', { params: { page, size } }),
+  getUsers: (page = 0, size = 20, role?: string) =>
+    api.get('/auth/users', { params: { page, size, ...(role ? { role } : {}) } }),
   updateUserRole: (id: string, role: string) =>
     api.put(`/auth/users/${id}/role`, null, { params: { role } }),
   updateUserStatus: (id: string, status: string) =>
@@ -53,6 +53,19 @@ export const authApi = {
     api.get('/auth/permissions'),
   updateRolePermissions: (role: string, permissions: Array<Record<string, unknown>>) =>
     api.put(`/auth/permissions/${role}`, { permissions }),
+  // Manager Assignments
+  assignAgentManager: (agentId: string, managerId: string, reason?: string) =>
+    api.post(`/manager-assignments/agents/${agentId}/manager`, { managerId, reason }),
+  getAgentManagerHistory: (agentId: string) =>
+    api.get(`/manager-assignments/agents/${agentId}/manager-history`),
+  getAgentCurrentManager: (agentId: string) =>
+    api.get(`/manager-assignments/agents/${agentId}/manager-current`),
+  assignMarketerManager: (marketerId: string, managerId: string, reason?: string) =>
+    api.post(`/manager-assignments/marketers/${marketerId}/manager`, { managerId, reason }),
+  getMarketerManagerHistory: (marketerId: string) =>
+    api.get(`/manager-assignments/marketers/${marketerId}/manager-history`),
+  getMarketerCurrentManager: (marketerId: string) =>
+    api.get(`/manager-assignments/marketers/${marketerId}/manager-current`),
 };
 
 export const customerApi = {

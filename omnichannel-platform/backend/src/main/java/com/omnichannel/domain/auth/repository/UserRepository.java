@@ -1,5 +1,6 @@
 package com.omnichannel.domain.auth.repository;
 
+import com.omnichannel.domain.auth.entity.Role;
 import com.omnichannel.domain.auth.entity.User;
 import com.omnichannel.domain.auth.entity.UserStatus;
 import org.springframework.data.domain.Page;
@@ -19,6 +20,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     boolean existsByEmail(String email);
 
     Page<User> findAllByDeletedFalse(Pageable pageable);
+
+    Page<User> findAllByRoleAndDeletedFalse(Role role, Pageable pageable);
+
+    Page<User> findAllByIdInAndDeletedFalse(java.util.List<UUID> ids, Pageable pageable);
 
     List<User> findAllByStatusAndDeletedFalse(UserStatus status);
 }

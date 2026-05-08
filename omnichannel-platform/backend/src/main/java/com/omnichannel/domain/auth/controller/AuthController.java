@@ -4,11 +4,14 @@ import com.omnichannel.domain.auth.dto.*;
 import com.omnichannel.domain.auth.entity.Role;
 import com.omnichannel.domain.auth.entity.User;
 import com.omnichannel.domain.auth.entity.UserStatus;
+import com.omnichannel.domain.auth.repository.AgentManagerAssignmentRepository;
+import com.omnichannel.domain.auth.repository.MarketerManagerAssignmentRepository;
 import com.omnichannel.domain.auth.repository.UserRepository;
 import com.omnichannel.domain.auth.service.AuthService;
 import com.omnichannel.domain.auth.service.RolePermissionService;
 import com.omnichannel.shared.dto.ApiResponse;
 import com.omnichannel.shared.dto.PageResponse;
+import com.omnichannel.shared.exception.BusinessException;
 import com.omnichannel.shared.exception.ResourceNotFoundException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +33,8 @@ public class AuthController {
     private final AuthService authService;
     private final UserRepository userRepository;
     private final RolePermissionService rolePermissionService;
+    private final AgentManagerAssignmentRepository agentManagerAssignmentRepository;
+    private final MarketerManagerAssignmentRepository marketerManagerAssignmentRepository;
 
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request) {
@@ -39,7 +44,17 @@ public class AuthController {
 
     @PostMapping("/register")
     @PreAuthorize("@authorizationService.can(authentication, 'USER_MANAGEMENT', 'CREATE')")
-    public ResponseEntity<ApiResponse<AuthResponse>> register(@Valid @RequestBody RegisterRequest request) {
+    public ResponseEntity<ApiResponse<AuthResponse>> register(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @Valid @RequestBody RegisterRequest request) {
+        User currentUser = (User) userDetails;
+        // Managers can only create staff of their own type
+        if (currentUser.getRole() == Role.AGENT_MANAGER && request.role() != Role.AGENT) {
+            throw new BusinessException("Agent Managers can only create Agents");
+        }
+        if (currentUser.getRole() == Role.MARKETING_MANAGER && request.role() != Role.MARKETER) {
+            throw new BusinessException("Marketing Managers can only create Marketers");
+        }
         AuthResponse response = authService.register(request);
         return ResponseEntity.ok(ApiResponse.ok("User registered successfully", response));
     }
@@ -74,44 +89,103 @@ public class AuthController {
 
     @GetMapping("/users")
     @PreAuthorize("@authorizationService.can(authentication, 'USER_MANAGEMENT', 'VIEW')")
-    public ResponseEntity<ApiResponse<PageResponse<UserDto>>> listUsers(Pageable pageable) {
-        Page<UserDto> page = userRepository.findAllByDeletedFalse(pageable)
-                .map(user -> new UserDto(
-                        user.getId(),
-                        user.getFullName(),
-                        user.getEmail(),
-                        user.getPhone(),
-                        user.getAvatar(),
-                        user.getRole(),
-                        user.getStatus(),
-                        user.getDepartment(),
-                        user.getLastLoginAt(),
-                        user.getCreatedAt()
-                ));
+    public ResponseEntity<ApiResponse<PageResponse<UserDto>>> listUsers(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @RequestParam(required = false) Role role,
+            Pageable pageable) {
+        User currentUser = (User) userDetails;
+        Page<User> userPage;
+        
+        // If manager, show only their active staff
+        if (currentUser.getRole() == Role.AGENT_MANAGER) {
+            var activeAgentIds = agentManagerAssignmentRepository
+                .findActiveAgentsByManagerId(currentUser.getId()).stream()
+                .map(a -> a.getAgentId()).toList();
+            userPage = userRepository.findAllByIdInAndDeletedFalse(activeAgentIds, pageable);
+        } else if (currentUser.getRole() == Role.MARKETING_MANAGER) {
+            var activeMarketerIds = marketerManagerAssignmentRepository
+                .findActiveMarketersByManagerId(currentUser.getId()).stream()
+                .map(a -> a.getMarketerId()).toList();
+            userPage = userRepository.findAllByIdInAndDeletedFalse(activeMarketerIds, pageable);
+        } else {
+            // System admin and others see all users
+            userPage = (role != null
+                    ? userRepository.findAllByRoleAndDeletedFalse(role, pageable)
+                    : userRepository.findAllByDeletedFalse(pageable));
+        }
+        
+        Page<UserDto> page = userPage.map(user -> new UserDto(
+                user.getId(),
+                user.getFullName(),
+                user.getEmail(),
+                user.getPhone(),
+                user.getAvatar(),
+                user.getRole(),
+                user.getStatus(),
+                user.getDepartment(),
+                user.getLastLoginAt(),
+                user.getCreatedAt()
+        ));
         return ResponseEntity.ok(ApiResponse.ok(PageResponse.from(page)));
     }
 
     @PutMapping("/users/{id}/status")
     @PreAuthorize("@authorizationService.can(authentication, 'USER_MANAGEMENT', 'UPDATE')")
     public ResponseEntity<ApiResponse<Void>> updateUserStatus(
+            @AuthenticationPrincipal UserDetails userDetails,
             @PathVariable UUID id,
             @RequestParam UserStatus status) {
-        userRepository.findById(id).ifPresent(user -> {
-            user.setStatus(status);
-            userRepository.save(user);
-        });
+        User currentUser = (User) userDetails;
+        User targetUser = userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
+        
+        // Check if manager can update this user
+        if (currentUser.getRole() == Role.AGENT_MANAGER && targetUser.getRole() == Role.AGENT) {
+            var assignment = agentManagerAssignmentRepository.findCurrentAssignmentByAgentId(id);
+            if (assignment.isEmpty() || !assignment.get().getManagerId().equals(currentUser.getId())) {
+                throw new BusinessException("You can only update agents under your management");
+            }
+        } else if (currentUser.getRole() == Role.MARKETING_MANAGER && targetUser.getRole() == Role.MARKETER) {
+            var assignment = marketerManagerAssignmentRepository.findCurrentAssignmentByMarketerId(id);
+            if (assignment.isEmpty() || !assignment.get().getManagerId().equals(currentUser.getId())) {
+                throw new BusinessException("You can only update marketers under your management");
+            }
+        } else if (currentUser.getRole() != Role.SYSTEM_ADMIN) {
+            throw new BusinessException("You do not have permission to update this user");
+        }
+        
+        targetUser.setStatus(status);
+        userRepository.save(targetUser);
         return ResponseEntity.ok(ApiResponse.ok("User status updated", null));
     }
 
     @PutMapping("/users/{id}/role")
     @PreAuthorize("@authorizationService.canManageRole(authentication, #role.name())")
     public ResponseEntity<ApiResponse<Void>> updateUserRole(
+            @AuthenticationPrincipal UserDetails userDetails,
             @PathVariable UUID id,
             @RequestParam Role role) {
-        User user = userRepository.findById(id)
+        User currentUser = (User) userDetails;
+        User targetUser = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
-        user.setRole(role);
-        userRepository.save(user);
+        
+        // Check if manager can update this user
+        if (currentUser.getRole() == Role.AGENT_MANAGER && targetUser.getRole() == Role.AGENT) {
+            var assignment = agentManagerAssignmentRepository.findCurrentAssignmentByAgentId(id);
+            if (assignment.isEmpty() || !assignment.get().getManagerId().equals(currentUser.getId())) {
+                throw new BusinessException("You can only update agents under your management");
+            }
+        } else if (currentUser.getRole() == Role.MARKETING_MANAGER && targetUser.getRole() == Role.MARKETER) {
+            var assignment = marketerManagerAssignmentRepository.findCurrentAssignmentByMarketerId(id);
+            if (assignment.isEmpty() || !assignment.get().getManagerId().equals(currentUser.getId())) {
+                throw new BusinessException("You can only update marketers under your management");
+            }
+        } else if (currentUser.getRole() != Role.SYSTEM_ADMIN) {
+            throw new BusinessException("You do not have permission to update this user");
+        }
+        
+        targetUser.setRole(role);
+        userRepository.save(targetUser);
         return ResponseEntity.ok(ApiResponse.ok("User role updated", null));
     }
 

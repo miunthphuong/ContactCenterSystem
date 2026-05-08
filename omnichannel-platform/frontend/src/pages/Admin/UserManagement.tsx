@@ -7,10 +7,13 @@ import {
   Shield,
   Users,
   UserX,
+  History,
+  Building2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Avatar from '../../components/common/Avatar';
 import Badge from '../../components/common/Badge';
+import ManagerHistoryModal from '../../components/admin/ManagerHistoryModal';
 import { authApi } from '../../services/api';
 import { User, UserStatus } from '../../types';
 import {
@@ -49,13 +52,60 @@ export default function UserManagement() {
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('ALL');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
+  const [managers, setManagers] = useState<Record<string, { id: string; fullName: string; email: string } | null>>({});
+  const [managerHistoryModal, setManagerHistoryModal] = useState<{
+    isOpen: boolean;
+    userId?: string;
+    userName?: string;
+    userType?: 'agent' | 'marketer';
+  }>({
+    isOpen: false,
+  });
 
   useEffect(() => {
     const loadUsers = async () => {
       setLoading(true);
       try {
         const response = await authApi.getUsers(0, 200);
-        setUsers(response.data?.data?.content || []);
+        const loadedUsers = response.data?.data?.content || [];
+        setUsers(loadedUsers);
+        
+        // Load manager info for agents and marketers
+        const effectiveRole = getEffectiveRoleForUser(currentUser);
+        const isSystemAdmin = effectiveRole === 'SYSTEM_ADMIN';
+        
+        const newManagers: Record<string, { id: string; fullName: string; email: string } | null> = {};
+        for (const user of loadedUsers) {
+          const userRole = getEffectiveRoleForUser(user);
+          if (userRole === 'AGENT') {
+            try {
+              const assignmentRes = await authApi.getAgentCurrentManager(user.id);
+              if (assignmentRes.data?.data) {
+                newManagers[user.id] = {
+                  id: assignmentRes.data.data.managerId,
+                  fullName: assignmentRes.data.data.managerName,
+                  email: assignmentRes.data.data.managerEmail,
+                };
+              }
+            } catch {
+              // No assignment
+            }
+          } else if (userRole === 'MARKETER') {
+            try {
+              const assignmentRes = await authApi.getMarketerCurrentManager(user.id);
+              if (assignmentRes.data?.data) {
+                newManagers[user.id] = {
+                  id: assignmentRes.data.data.managerId,
+                  fullName: assignmentRes.data.data.managerName,
+                  email: assignmentRes.data.data.managerEmail,
+                };
+              }
+            } catch {
+              // No assignment
+            }
+          }
+        }
+        setManagers(newManagers);
       } catch {
         toast.error('Failed to load users');
       } finally {
@@ -110,6 +160,25 @@ export default function UserManagement() {
       toast.success('User status updated');
     } catch {
       toast.error('Failed to update status');
+    }
+  };
+
+  const openManagerHistory = (user: User) => {
+    const effectiveRole = getEffectiveRoleForUser(user);
+    if (effectiveRole === 'AGENT') {
+      setManagerHistoryModal({
+        isOpen: true,
+        userId: user.id,
+        userName: user.fullName,
+        userType: 'agent',
+      });
+    } else if (effectiveRole === 'MARKETER') {
+      setManagerHistoryModal({
+        isOpen: true,
+        userId: user.id,
+        userName: user.fullName,
+        userType: 'marketer',
+      });
     }
   };
 
@@ -224,14 +293,18 @@ export default function UserManagement() {
               <thead className="bg-gray-50/80">
                 <tr className="border-b border-gray-100">
                   <th className="px-6 py-3 text-left font-semibold text-gray-700">User</th>
+                  <th className="px-6 py-3 text-left font-semibold text-gray-700">Department</th>
+                  <th className="px-6 py-3 text-left font-semibold text-gray-700">Manager</th>
                   <th className="px-6 py-3 text-left font-semibold text-gray-700">Role</th>
                   <th className="px-6 py-3 text-left font-semibold text-gray-700">Status</th>
                   <th className="px-6 py-3 text-left font-semibold text-gray-700">Last Login</th>
+                  <th className="px-6 py-3 text-left font-semibold text-gray-700">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredUsers.map((user) => {
                   const effectiveRole = getEffectiveRoleForUser(user);
+                  const manager = managers[user.id];
 
                   return (
                     <tr key={user.id} className="border-b border-gray-100 hover:bg-blue-50/30 transition-colors">
@@ -243,6 +316,24 @@ export default function UserManagement() {
                             <p className="text-gray-500 mt-0.5">{user.email}</p>
                           </div>
                         </div>
+                      </td>
+
+                      <td className="px-6 py-4 text-sm text-gray-600">
+                        <div className="flex items-center gap-1.5">
+                          <Building2 className="w-3.5 h-3.5 text-gray-400" />
+                          {user.department || '—'}
+                        </div>
+                      </td>
+
+                      <td className="px-6 py-4 text-sm">
+                        {manager ? (
+                          <div className="flex flex-col">
+                            <p className="font-medium text-gray-800">{manager.fullName}</p>
+                            <p className="text-gray-500 text-xs">{manager.email}</p>
+                          </div>
+                        ) : (
+                          <span className="text-gray-400">—</span>
+                        )}
                       </td>
 
                       <td className="px-6 py-4">
@@ -283,6 +374,18 @@ export default function UserManagement() {
                           {user.lastLoginAt ? formatRelativeTime(user.lastLoginAt) : 'Never'}
                         </span>
                       </td>
+
+                      <td className="px-6 py-4">
+                        {(effectiveRole === 'AGENT' || effectiveRole === 'MARKETER') && (
+                          <button
+                            onClick={() => openManagerHistory(user)}
+                            className="inline-flex items-center gap-2 text-xs font-medium text-blue-600 hover:text-blue-700 px-3 py-1.5 rounded-md border border-blue-200 hover:bg-blue-50 transition-colors"
+                          >
+                            <History className="w-3.5 h-3.5" />
+                            Manager History
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   );
                 })}
@@ -291,6 +394,17 @@ export default function UserManagement() {
           </div>
         )}
       </div>
+
+      {/* Manager History Modal */}
+      {managerHistoryModal.userId && (
+        <ManagerHistoryModal
+          open={managerHistoryModal.isOpen}
+          onClose={() => setManagerHistoryModal({ isOpen: false })}
+          userId={managerHistoryModal.userId}
+          userName={managerHistoryModal.userName || ''}
+          userType={managerHistoryModal.userType as 'agent' | 'marketer'}
+        />
+      )}
     </div>
   );
 }
