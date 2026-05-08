@@ -290,6 +290,17 @@ public class ConversationService {
         boolean hasAgentMessage = conversationMessages != null
             && conversationMessages.stream().anyMatch(m -> m.getSenderType() == SenderType.AGENT);
 
+        Message latestMessage = conversationMessages == null ? null : conversationMessages.stream()
+            .filter(m -> m.getCreatedAt() != null)
+            .max(java.util.Comparator.comparing(Message::getCreatedAt))
+            .orElse(null);
+        LocalDateTime effectiveLastMessageAt = latestMessage != null
+            ? latestMessage.getCreatedAt()
+            : c.getLastMessageAt();
+        String effectiveLastMessageContent = latestMessage != null
+            ? latestMessage.getContent()
+            : c.getLastMessageContent();
+
         return new ConversationDto(
                 c.getId(),
                 c.getCustomer() != null ? c.getCustomer().getId() : null,
@@ -303,8 +314,8 @@ public class ConversationService {
                 c.getStatus(),
                 c.getPriority(),
                 c.getSubject(),
-                c.getLastMessageContent(),
-                c.getLastMessageAt(),
+                effectiveLastMessageContent,
+                effectiveLastMessageAt,
                 c.getUnreadCount(),
                 conversationMessages != null ? conversationMessages.size() : 0L,
                 hasBotMessage,
