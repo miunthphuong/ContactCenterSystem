@@ -16,6 +16,7 @@ import Reports from './pages/Reports';
 import AIAnalyses from './pages/Reports/AIAnalyses';
 import AIAnalysisDetail from './pages/Reports/AIAnalysisDetail';
 import Settings from './pages/Settings';
+import SystemHealth from './pages/SystemHealth';
 import LoadingSpinner from './components/common/LoadingSpinner';
 import { useAppSelector, useAppDispatch } from './hooks';
 import { fetchCurrentUser } from './store/slices/authSlice';
@@ -47,6 +48,7 @@ export default function App() {
       />
 
       <Route
+        path="/"
         element={
           <ProtectedRoute>
             <MainLayout />
@@ -68,9 +70,11 @@ export default function App() {
         <Route path="reports/analyses" element={<AIAnalyses />} />
         <Route path="reports/analyses/:id" element={<AIAnalysisDetail />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="system-health" element={<SystemHealth />} />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
 
-      <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      <Route path="*" element={<Navigate to={accessToken ? '/dashboard' : '/login'} replace />} />
     </Routes>
   );
 }

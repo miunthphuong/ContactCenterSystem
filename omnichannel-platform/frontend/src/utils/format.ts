@@ -30,8 +30,45 @@ export function formatRelativeTime(
   date: string | Date | null | undefined
 ): string {
   if (!date) return '';
-  const d = typeof date === 'string' ? parseISO(date) : date;
+  
+  let d: Date;
+  if (typeof date === 'string') {
+    d = parseISO(date);
+  } else {
+    d = date;
+  }
+  
   if (!isValid(d)) return '';
+  
+  // Tính khoảng cách từ thời gian message đến bây giờ
+  const now = new Date();
+  const diff = now.getTime() - d.getTime(); // milliseconds
+  const seconds = Math.floor(diff / 1000);
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  
+  // Nếu trong vài giây, hiển thị "just now"
+  if (seconds < 60) {
+    return 'just now';
+  }
+  
+  // Nếu trong vài phút
+  if (minutes < 60) {
+    return `${minutes} minute${minutes > 1 ? 's' : ''} ago`;
+  }
+  
+  // Nếu trong vài giờ
+  if (hours < 24) {
+    return `${hours} hour${hours > 1 ? 's' : ''} ago`;
+  }
+  
+  // Nếu trong vài ngày
+  if (days < 7) {
+    return `${days} day${days > 1 ? 's' : ''} ago`;
+  }
+  
+  // Nếu lâu hơn, dùng date-fns
   return formatDistanceToNow(d, { addSuffix: true });
 }
 

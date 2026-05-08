@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, MessageSquare, Users, Ticket, Megaphone,
   Gift, BookOpen, BarChart3, Settings, ChevronLeft, ChevronRight,
-  Bot, Brain, Globe,
+  Bot, Brain, Globe, AlertCircle,
 } from 'lucide-react';
 import { cn } from '../utils/cn';
 import { useAppSelector, useAppDispatch } from '../hooks';
@@ -43,6 +43,12 @@ const navSections = [
     items: [
       { to: '/reports', icon: BarChart3, label: 'Reports', end: true },
       { to: '/reports/analyses', icon: Brain, label: 'AI Analyses' },
+    ],
+  },
+  {
+    title: 'Admin',
+    items: [
+      { to: '/system-health', icon: AlertCircle, label: 'System Health' },
     ],
   },
 ];

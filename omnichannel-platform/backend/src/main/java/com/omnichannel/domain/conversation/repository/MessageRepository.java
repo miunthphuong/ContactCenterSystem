@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -27,4 +28,8 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
     @Modifying
     @Query("UPDATE Message m SET m.isRead = true WHERE m.conversation.id = :conversationId AND m.isRead = false AND m.senderType != :senderType")
     void markAllAsRead(@Param("conversationId") UUID conversationId, @Param("senderType") SenderType senderType);
+
+    long countByCreatedAtAfter(LocalDateTime dateTime);
+
+    List<Message> findTop1ByConversation_ChannelIdOrderByCreatedAtDesc(UUID channelId);
 }
