@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { ArrowUpDown, Bot, Filter, Plus, RefreshCw, User, X, Pin } from 'lucide-react';
-import { useAppDispatch, useAppSelector } from '../../hooks';
+import { ArrowUpDown, Bot, Filter, Plus, RefreshCw, User, X, Pin, Globe } from 'lucide-react';
+import { useAppDispatch, useAppSelector, useTimezone } from '../../hooks';
 import { fetchConversationById, fetchConversations, markConversationAsRead, toggleConversationPin, setActiveConversation } from '../../store/slices/conversationSlice';
 import { getMaxPinnedConversations } from '../../utils/adminSettings';
 import { Conversation, ConversationStatus, Channel, ChannelType, Customer } from '../../types';
@@ -14,7 +14,7 @@ import Modal from '../../components/common/Modal';
 import SearchInput from '../../components/common/SearchInput';
 import ChatWindow from './ChatWindow';
 import { channelApi, conversationApi, customerApi } from '../../services/api';
-import { formatRelativeTime, truncate } from '../../utils/format';
+import { formatRelativeTime, truncate, TIMEZONE_OPTIONS, TimezoneKey } from '../../utils/format';
 import { cn } from '../../utils/cn';
 import { matchesIgnoringDiacritics } from '../../utils/stringNormalization';
 
@@ -57,6 +57,9 @@ const SORT_OPTIONS: { label: string; value: string }[] = [
 
 export default function Conversations() {
   const dispatch = useAppDispatch();
+  const { timezone, setTimezone, options: timezoneOptions } = useTimezone();
+  const [showTimezonePanel, setShowTimezonePanel] = useState(false);
+  const timezoneRef = useRef<HTMLDivElement>(null);
   const { conversations, activeConversation, loading } = useAppSelector(
     (s) => s.conversations
   );
@@ -110,6 +113,18 @@ export default function Conversations() {
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
   }, [showSortPanel]);
+
+  // Close timezone panel on outside click
+  useEffect(() => {
+    if (!showTimezonePanel) return;
+    const handler = (e: MouseEvent) => {
+      if (timezoneRef.current && !timezoneRef.current.contains(e.target as Node)) {
+        setShowTimezonePanel(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [showTimezonePanel]);
 
   const filtered = conversations.filter((c) => {
     const matchesConversationType = (() => {
@@ -410,6 +425,40 @@ export default function Conversations() {
                   </div>
                 )}
               </div>
+              {/* Timezone Selector */}
+              <div className="relative" ref={timezoneRef}>
+                <button
+                  onClick={() => { setShowTimezonePanel((v) => !v); setShowFilterPanel(false); setShowSortPanel(false); }}
+                  className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                  title="Select timezone"
+                >
+                  <Globe className="w-4 h-4" />
+                </button>
+                {showTimezonePanel && (
+                  <div className="absolute right-0 top-full mt-1 w-48 bg-white border border-gray-200 rounded-xl shadow-lg z-50 p-2">
+                    <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-1 px-1">Timezone</p>
+                    <div className="space-y-0.5 max-h-64 overflow-y-auto">
+                      {Object.entries(timezoneOptions).map(([key, { label }]) => (
+                        <button
+                          key={key}
+                          onClick={() => { 
+                            setTimezone(key as TimezoneKey); 
+                            setShowTimezonePanel(false); 
+                          }}
+                          className={cn(
+                            'w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors',
+                            timezone === key
+                              ? 'bg-green-50 text-green-700 font-medium'
+                              : 'text-gray-600 hover:bg-gray-50'
+                          )}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
               <button
                 onClick={handleOpenCreateModal}
                 className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
@@ -517,6 +566,7 @@ export default function Conversations() {
                 active={activeConversation?.id === conv.id}
                 onClick={() => handleSelect(conv)}
                 onTogglePin={handleTogglePin}
+                timezone={timezone}
               />
             ))
           )}
@@ -631,11 +681,13 @@ function ConversationItem({
   active,
   onClick,
   onTogglePin,
+  timezone,
 }: {
   conversation: Conversation;
   active: boolean;
   onClick: () => void;
   onTogglePin: (id: string, e: React.MouseEvent) => void;
+  timezone: string;
 }) {
   const hasBotExecution = !!conv.hasBotMessage;
   const hasAgentExecution = !!conv.hasAgentMessage || !!conv.assignedAgent;
@@ -679,7 +731,7 @@ function ConversationItem({
               />
             </button>
             <span className="text-xs text-gray-400">
-              {formatRelativeTime(conv.lastMessageAt || conv.createdAt)}
+              {formatRelativeTime(conv.lastMessageAt || conv.createdAt, timezone)}
             </span>
           </div>
         </div>

@@ -13,9 +13,13 @@ import { attachmentSettingsApi, authApi, channelApi, chatbotApi } from '../../se
 import { cn } from '../../utils/cn';
 import {
   formatPageSizeOptions,
+  getCompanyLanguage,
+  getCompanyTimezone,
   getCustomerDefaultPageSize,
   getCustomerPageSizeOptions,
   parsePageSizeOptionsInput,
+  setCompanyLanguage,
+  setCompanyTimezone,
   setCustomerDefaultPageSize,
   setCustomerPageSizeOptions,
   getTicketDefaultPageSize,
@@ -205,8 +209,8 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
     defaultValues: {
       companyName: 'OmniCRM',
       supportEmail: 'support@omnichannel.com',
-      timezone: 'Asia/Ho_Chi_Minh',
-      language: 'vi',
+      timezone: getCompanyTimezone(),
+      language: getCompanyLanguage(),
       customerPageSizeOptions: formatPageSizeOptions(getCustomerPageSizeOptions()),
       customerDefaultPageSize: String(getCustomerDefaultPageSize()),
       ticketPageSizeOptions: formatPageSizeOptions(getTicketPageSizeOptions()),
@@ -256,6 +260,8 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
 
   const onSubmit = async (data: Record<string, string>) => {
     await new Promise((r) => setTimeout(r, 500));
+    setCompanyTimezone(data.timezone);
+    setCompanyLanguage(data.language);
     const options = parsePageSizeOptionsInput(data.customerPageSizeOptions || '');
     setCustomerPageSizeOptions(options);
     setCustomerDefaultPageSize(Number(data.customerDefaultPageSize));
@@ -272,6 +278,8 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
     setValue('customerDefaultPageSize', String(getCustomerDefaultPageSize()));
     setValue('ticketPageSizeOptions', formatPageSizeOptions(ticketOptions));
     setValue('ticketDefaultPageSize', String(getTicketDefaultPageSize()));
+    setValue('timezone', getCompanyTimezone());
+    setValue('language', getCompanyLanguage());
     toast.success('Settings saved');
   };
 
@@ -295,6 +303,10 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
                 <option value="Asia/Ho_Chi_Minh">Asia/Ho Chi Minh (UTC+7)</option>
                 <option value="Asia/Bangkok">Asia/Bangkok (UTC+7)</option>
                 <option value="Asia/Singapore">Asia/Singapore (UTC+8)</option>
+                <option value="America/New_York">America/New York (UTC-5/-4)</option>
+                <option value="America/Chicago">America/Chicago (UTC-6/-5)</option>
+                <option value="America/Denver">America/Denver (UTC-7/-6)</option>
+                <option value="America/Los_Angeles">America/Los Angeles (UTC-8/-7)</option>
                 <option value="UTC">UTC</option>
               </select>
             </div>

@@ -118,6 +118,12 @@ export function setTicketDefaultPageSize(size: number) {
 const MAX_PINNED_CONVERSATIONS_KEY = 'settings.maxPinnedConversations';
 const FALLBACK_MAX_PINNED_CONVERSATIONS = 3;
 
+const COMPANY_TIMEZONE_KEY = 'settings.companyTimezone';
+const COMPANY_LANGUAGE_KEY = 'settings.companyLanguage';
+
+const FALLBACK_COMPANY_TIMEZONE = 'Asia/Ho_Chi_Minh';
+const FALLBACK_COMPANY_LANGUAGE = 'vi';
+
 export function getMaxPinnedConversations(): number {
   if (typeof window === 'undefined') return FALLBACK_MAX_PINNED_CONVERSATIONS;
   const raw = window.localStorage.getItem(MAX_PINNED_CONVERSATIONS_KEY);
@@ -129,4 +135,26 @@ export function setMaxPinnedConversations(max: number) {
   if (typeof window === 'undefined') return;
   const value = Number.isFinite(max) && max > 0 ? Math.trunc(max) : FALLBACK_MAX_PINNED_CONVERSATIONS;
   window.localStorage.setItem(MAX_PINNED_CONVERSATIONS_KEY, String(value));
+}
+
+export function getCompanyTimezone() {
+  if (typeof window === 'undefined') return FALLBACK_COMPANY_TIMEZONE;
+  return window.localStorage.getItem(COMPANY_TIMEZONE_KEY) || FALLBACK_COMPANY_TIMEZONE;
+}
+
+export function setCompanyTimezone(timezone: string) {
+  if (typeof window === 'undefined') return;
+  window.localStorage.setItem(COMPANY_TIMEZONE_KEY, timezone || FALLBACK_COMPANY_TIMEZONE);
+  // Keep conversation timezone selector in sync with Settings timezone.
+  window.localStorage.setItem('app_timezone_preference', timezone || FALLBACK_COMPANY_TIMEZONE);
+}
+
+export function getCompanyLanguage() {
+  if (typeof window === 'undefined') return FALLBACK_COMPANY_LANGUAGE;
+  return window.localStorage.getItem(COMPANY_LANGUAGE_KEY) || FALLBACK_COMPANY_LANGUAGE;
+}
+
+export function setCompanyLanguage(language: string) {
+  if (typeof window === 'undefined') return;
+  window.localStorage.setItem(COMPANY_LANGUAGE_KEY, language || FALLBACK_COMPANY_LANGUAGE);
 }
