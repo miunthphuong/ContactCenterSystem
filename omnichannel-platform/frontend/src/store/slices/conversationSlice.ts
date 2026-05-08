@@ -85,7 +85,7 @@ export const fetchConversations = createAsyncThunk(
     { rejectWithValue }
   ) => {
     try {
-      const res = await conversationApi.getAll(page, 30, status, channelType);
+      const res = await conversationApi.getAll(page, 200, status, channelType);
       return res.data.data;
     } catch (err: unknown) {
       const error = err as { response?: { data?: { message?: string } } };

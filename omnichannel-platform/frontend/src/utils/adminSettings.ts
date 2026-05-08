@@ -114,3 +114,19 @@ export function setTicketDefaultPageSize(size: number) {
   const normalized = options.includes(size) ? size : options[0];
   window.localStorage.setItem(TICKET_DEFAULT_PAGE_SIZE_KEY, String(normalized));
 }
+
+const MAX_PINNED_CONVERSATIONS_KEY = 'settings.maxPinnedConversations';
+const FALLBACK_MAX_PINNED_CONVERSATIONS = 3;
+
+export function getMaxPinnedConversations(): number {
+  if (typeof window === 'undefined') return FALLBACK_MAX_PINNED_CONVERSATIONS;
+  const raw = window.localStorage.getItem(MAX_PINNED_CONVERSATIONS_KEY);
+  const parsed = raw ? Number(raw) : FALLBACK_MAX_PINNED_CONVERSATIONS;
+  return Number.isFinite(parsed) && parsed > 0 ? Math.trunc(parsed) : FALLBACK_MAX_PINNED_CONVERSATIONS;
+}
+
+export function setMaxPinnedConversations(max: number) {
+  if (typeof window === 'undefined') return;
+  const value = Number.isFinite(max) && max > 0 ? Math.trunc(max) : FALLBACK_MAX_PINNED_CONVERSATIONS;
+  window.localStorage.setItem(MAX_PINNED_CONVERSATIONS_KEY, String(value));
+}

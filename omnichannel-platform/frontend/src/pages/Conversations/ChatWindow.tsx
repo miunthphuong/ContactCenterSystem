@@ -57,6 +57,7 @@ export default function ChatWindow() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const quickActionsRef = useRef<HTMLDivElement>(null);
+  const firstUnreadMessageRef = useRef<HTMLDivElement>(null);
   const isClosedConversation = activeConversation?.status === 'CLOSED';
 
   useConversationSocket(activeConversation?.id);
@@ -68,7 +69,17 @@ export default function ChatWindow() {
   }, [dispatch, activeConversation?.id]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    // Find first unread message ID and scroll to it, otherwise scroll to bottom
+    const firstUnread = messages.find((msg) => !msg.isRead);
+    if (firstUnread && firstUnreadMessageRef.current) {
+      setTimeout(() => {
+        firstUnreadMessageRef.current?.scrollIntoView();
+      }, 0);
+    } else {
+      setTimeout(() => {
+        messagesEndRef.current?.scrollIntoView();
+      }, 0);
+    }
   }, [messages]);
 
   useEffect(() => {
@@ -532,24 +543,28 @@ export default function ChatWindow() {
             No messages yet. Start the conversation!
           </div>
         ) : (
-          groupedMessages.map(({ date, messages: dayMsgs }) => (
-            <div key={date}>
-              <div className="flex items-center gap-3 my-4">
-                <div className="flex-1 h-px bg-gray-100" />
-                <span className="text-xs text-gray-400 font-medium">{date}</span>
-                <div className="flex-1 h-px bg-gray-100" />
+          groupedMessages.map(({ date, messages: dayMsgs }) => {
+            const firstUnreadMsg = messages.find((msg) => !msg.isRead);
+            return (
+              <div key={date}>
+                <div className="flex items-center gap-3 my-4">
+                  <div className="flex-1 h-px bg-gray-100" />
+                  <span className="text-xs text-gray-400 font-medium">{date}</span>
+                  <div className="flex-1 h-px bg-gray-100" />
+                </div>
+                {dayMsgs.map((msg) => (
+                  <div key={msg.id} ref={msg.id === firstUnreadMsg?.id ? firstUnreadMessageRef : undefined}>
+                    <MessageBubble
+                      message={msg}
+                      isOwn={
+                        msg.senderType === 'BOT' || msg.senderType === 'AGENT'
+                      }
+                    />
+                  </div>
+                ))}
               </div>
-              {dayMsgs.map((msg) => (
-                <MessageBubble
-                  key={msg.id}
-                  message={msg}
-                  isOwn={
-                    msg.senderType === 'BOT' || msg.senderType === 'AGENT'
-                  }
-                />
-              ))}
-            </div>
-          ))
+            );
+          })
         )}
         <div ref={messagesEndRef} />
       </div>

@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { ArrowUpDown, Bot, Filter, Plus, RefreshCw, User, X, Pin } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../hooks';
 import { fetchConversationById, fetchConversations, markConversationAsRead, toggleConversationPin, setActiveConversation } from '../../store/slices/conversationSlice';
+import { getMaxPinnedConversations } from '../../utils/adminSettings';
 import { Conversation, ConversationStatus, Channel, ChannelType, Customer } from '../../types';
 import Avatar from '../../components/common/Avatar';
 import StatusBadge from '../../components/common/StatusBadge';
@@ -66,6 +67,8 @@ export default function Conversations() {
   const [sortBy, setSortBy] = useState('newest');
   const [showFilterPanel, setShowFilterPanel] = useState(false);
   const [showSortPanel, setShowSortPanel] = useState(false);
+  const [markedAsReadConvId, setMarkedAsReadConvId] = useState<string | null>(null);
+  const frozenSortedListRef = useRef<Conversation[] | null>(null);
   const sortRef = useRef<HTMLDivElement>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -142,9 +145,17 @@ export default function Conversations() {
       return a.isPinned ? -1 : 1;
     }
     
+    // While marking conversation as read, maintain order from frozen snapshot
+    if (markedAsReadConvId) {
+      return filtered.indexOf(a) - filtered.indexOf(b);
+    }
+    
+    // Sort by mode
     if (sortBy === 'unread') {
       const diff = (b.unreadCount || 0) - (a.unreadCount || 0);
       if (diff !== 0) return diff;
+      // Tiebreaker: maintain order by original index
+      return filtered.indexOf(a) - filtered.indexOf(b);
     }
     if (sortBy === 'agent') {
       const aAgent = a.assignedAgent?.fullName || '';
@@ -174,12 +185,27 @@ export default function Conversations() {
   const handleSelect = (conv: Conversation) => {
     dispatch(setActiveConversation(conv));
     if (conv.unreadCount > 0) {
-      dispatch(markConversationAsRead(conv.id));
+      // Freeze current sorted list to prevent jumping when marking as read
+      frozenSortedListRef.current = sorted;
+      setMarkedAsReadConvId(conv.id);
+      dispatch(markConversationAsRead(conv.id)).finally(() => {
+        setMarkedAsReadConvId(null);
+        frozenSortedListRef.current = null;
+      });
     }
   };
 
   const handleTogglePin = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    const conv = conversations.find((c) => c.id === id);
+    if (!conv?.isPinned) {
+      const currentPinnedCount = conversations.filter((c) => c.isPinned).length;
+      const maxPinned = getMaxPinnedConversations();
+      if (currentPinnedCount >= maxPinned) {
+        toast.error(`Tối đa ${maxPinned} conversation được ghim. Bỏ ghim một conversation trước.`);
+        return;
+      }
+    }
     dispatch(toggleConversationPin(id));
   };
 
@@ -484,7 +510,7 @@ export default function Conversations() {
               className="py-12"
             />
           ) : (
-            sorted.map((conv) => (
+            (markedAsReadConvId ? (frozenSortedListRef.current || sorted) : sorted)?.map((conv) => (
               <ConversationItem
                 key={conv.id}
                 conversation={conv}

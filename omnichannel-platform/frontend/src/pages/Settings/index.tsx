@@ -23,6 +23,8 @@ import {
   getTicketPageSizeOptions,
   setTicketDefaultPageSize,
   setTicketPageSizeOptions,
+  getMaxPinnedConversations,
+  setMaxPinnedConversations,
 } from '../../utils/adminSettings';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
@@ -212,6 +214,7 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
       customerDefaultPageSize: String(getCustomerDefaultPageSize()),
       ticketPageSizeOptions: formatPageSizeOptions(getTicketPageSizeOptions()),
       ticketDefaultPageSize: String(getTicketDefaultPageSize()),
+      maxPinnedConversations: String(getMaxPinnedConversations()),
       attachmentMaxFileSizeMb: '100',
       attachmentMaxFilesPerUpload: '10',
     },
@@ -262,6 +265,8 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
     const ticketOptions = parsePageSizeOptionsInput(data.ticketPageSizeOptions || '');
     setTicketPageSizeOptions(ticketOptions);
     setTicketDefaultPageSize(Number(data.ticketDefaultPageSize));
+    const maxPinned = Number(data.maxPinnedConversations);
+    if (Number.isFinite(maxPinned) && maxPinned > 0) setMaxPinnedConversations(maxPinned);
     await attachmentSettingsApi.updateSettings({
       maxFileSizeMb: Number(data.attachmentMaxFileSizeMb),
       maxFilesPerUpload: Number(data.attachmentMaxFilesPerUpload),
@@ -332,6 +337,25 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
             </select>
             <p className="mt-1 text-xs text-gray-500">The Customers page will use this value first, and users can still switch within the allowed list.</p>
           </div>
+        </div>
+      </SettingsSection>
+      )}
+
+      {showLists && (
+      <SettingsSection
+        title="Conversation Pins"
+        description="Set the maximum number of conversations an agent can pin at the same time."
+      >
+        <div className="space-y-2 max-w-xs">
+          <label className="block text-sm font-medium text-gray-700">Max pinned conversations</label>
+          <input
+            {...register('maxPinnedConversations')}
+            type="number"
+            min="1"
+            max="20"
+            className="input-field"
+          />
+          <p className="text-xs text-gray-500">Default is 3. Agents will see a warning when they reach this limit.</p>
         </div>
       </SettingsSection>
       )}
