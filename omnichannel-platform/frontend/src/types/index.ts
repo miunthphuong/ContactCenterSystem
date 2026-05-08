@@ -17,7 +17,16 @@ export interface ApiResponse<T> {
 }
 
 // Auth
-export type Role = 'SUPER_ADMIN' | 'ADMIN' | 'SUPERVISOR' | 'AGENT' | 'READONLY';
+export type Role =
+  | 'SUPER_ADMIN'
+  | 'ADMIN'
+  | 'SUPERVISOR'
+  | 'AGENT'
+  | 'READONLY'
+  | 'SYSTEM_ADMIN'
+  | 'AGENT_MANAGER'
+  | 'MARKETING_MANAGER'
+  | 'MARKETER';
 export type UserStatus = 'ACTIVE' | 'INACTIVE' | 'LOCKED';
 export interface User {
   id: string;

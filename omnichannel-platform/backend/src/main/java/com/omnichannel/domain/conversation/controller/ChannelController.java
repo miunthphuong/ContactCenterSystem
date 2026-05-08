@@ -32,7 +32,7 @@ public class ChannelController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    @PreAuthorize("@authorizationService.can(authentication, 'SETTINGS', 'CREATE')")
     public ResponseEntity<ApiResponse<ChannelDto>> create(@Valid @RequestBody CreateChannelRequest request) {
         Channel channel = Channel.builder()
                 .name(request.name())
@@ -50,7 +50,7 @@ public class ChannelController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    @PreAuthorize("@authorizationService.can(authentication, 'SETTINGS', 'UPDATE')")
     public ResponseEntity<ApiResponse<ChannelDto>> update(
             @PathVariable UUID id, @RequestBody CreateChannelRequest request) {
         Channel channel = channelRepository.findById(id)
@@ -67,7 +67,7 @@ public class ChannelController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    @PreAuthorize("@authorizationService.can(authentication, 'SETTINGS', 'DELETE')")
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable UUID id) {
         Channel channel = channelRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Channel not found: " + id));
@@ -77,7 +77,7 @@ public class ChannelController {
     }
 
     @PutMapping("/{id}/toggle")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    @PreAuthorize("@authorizationService.can(authentication, 'SETTINGS', 'UPDATE')")
     public ResponseEntity<ApiResponse<ChannelDto>> toggle(@PathVariable UUID id) {
         Channel channel = channelRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Channel not found: " + id));

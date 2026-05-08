@@ -1,55 +1,67 @@
 import { NavLink } from 'react-router-dom';
+import type { ComponentType } from 'react';
 import {
   LayoutDashboard, MessageSquare, Users, Ticket, Megaphone,
   Gift, BookOpen, BarChart3, Settings, ChevronLeft, ChevronRight,
-  Bot, Brain, Globe, AlertCircle,
+  Bot, Brain, Globe, AlertCircle, ShieldCheck, UserCog,
 } from 'lucide-react';
 import { cn } from '../utils/cn';
 import { useAppSelector, useAppDispatch } from '../hooks';
 import { toggleSidebar } from '../store/slices/uiSlice';
 import Avatar from '../components/common/Avatar';
+import { canAccessFeature, FeatureKey } from '../utils/rbac';
 
-const navSections = [
+type NavItem = {
+  to: string;
+  icon: ComponentType<{ className?: string }>;
+  label: string;
+  end?: boolean;
+  feature: FeatureKey;
+};
+
+const navSections: Array<{ title: string; items: NavItem[] }> = [
   {
     title: 'Overview',
     items: [
-      { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+      { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard', feature: 'dashboard' },
     ],
   },
   {
     title: 'Operations',
     items: [
-      { to: '/customers', icon: Users, label: 'Customers' },
-      { to: '/conversations', icon: MessageSquare, label: 'Conversations' },
-      { to: '/tickets', icon: Ticket, label: 'Tickets' },
+      { to: '/customers', icon: Users, label: 'Customers', feature: 'customers' },
+      { to: '/conversations', icon: MessageSquare, label: 'Conversations', feature: 'conversations' },
+      { to: '/tickets', icon: Ticket, label: 'Tickets', feature: 'tickets' },
     ],
   },
   {
     title: 'Growth',
     items: [
-      { to: '/campaigns', icon: Megaphone, label: 'Campaigns' },
-      { to: '/loyalty', icon: Gift, label: 'Loyalty' },
+      { to: '/campaigns', icon: Megaphone, label: 'Campaigns', feature: 'campaigns' },
+      { to: '/loyalty', icon: Gift, label: 'Loyalty', feature: 'loyalty' },
     ],
   },
   {
     title: 'Resources',
     items: [
-      { to: '/knowledge', icon: BookOpen, label: 'Knowledge Base', end: true },
-      { to: '/knowledge/data-sources', icon: Globe, label: 'Chatbot Data' },
+      { to: '/knowledge', icon: BookOpen, label: 'Knowledge Base', end: true, feature: 'knowledge' },
+      { to: '/knowledge/data-sources', icon: Globe, label: 'Chatbot Data', feature: 'chatbotData' },
     ],
   },
   {
     title: 'Analytics',
     items: [
-      { to: '/reports', icon: BarChart3, label: 'Reports', end: true },
-      { to: '/reports/analyses', icon: Brain, label: 'AI Analyses' },
+      { to: '/reports', icon: BarChart3, label: 'Reports', end: true, feature: 'reports' },
+      { to: '/reports/analyses', icon: Brain, label: 'AI Analyses', feature: 'aiAnalyses' },
     ],
   },
   {
     title: 'Admin',
     items: [
-      { to: '/settings', icon: Settings, label: 'Settings' },
-      { to: '/system-health', icon: AlertCircle, label: 'System Health' },
+      { to: '/settings', icon: Settings, label: 'Settings', feature: 'settings' },
+      { to: '/system-health', icon: AlertCircle, label: 'System Health', feature: 'systemHealth' },
+      { to: '/admin/roles', icon: ShieldCheck, label: 'Role Management', feature: 'roleManagement' },
+      { to: '/admin/users', icon: UserCog, label: 'User Management', feature: 'userManagement' },
     ],
   },
 ];
@@ -58,6 +70,12 @@ export default function Sidebar() {
   const dispatch = useAppDispatch();
   const collapsed = useAppSelector((s) => s.ui.sidebarCollapsed);
   const user = useAppSelector((s) => s.auth.user);
+  const visibleSections = navSections
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => canAccessFeature(user, item.feature)),
+    }))
+    .filter((section) => section.items.length > 0);
 
   return (
     <aside
@@ -88,7 +106,7 @@ export default function Sidebar() {
       {/* Navigation */}
       <nav className="flex-1 py-4 overflow-y-auto">
         <div className="px-2 space-y-4">
-          {navSections.map(({ title, items }) => (
+          {visibleSections.map(({ title, items }) => (
             <div key={title}>
               {!collapsed && (
                 <div className="px-3 mb-2">

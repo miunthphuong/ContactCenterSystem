@@ -1,5 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import MainLayout from './layouts/MainLayout';
 import Login from './pages/Auth/Login';
 import Dashboard from './pages/Dashboard';
@@ -17,9 +17,13 @@ import AIAnalyses from './pages/Reports/AIAnalyses';
 import AIAnalysisDetail from './pages/Reports/AIAnalysisDetail';
 import Settings from './pages/Settings';
 import SystemHealth from './pages/SystemHealth';
+import RoleManagement from './pages/Admin/RoleManagement';
+import UserManagement from './pages/Admin/UserManagement';
 import LoadingSpinner from './components/common/LoadingSpinner';
 import { useAppSelector, useAppDispatch } from './hooks';
 import { fetchCurrentUser } from './store/slices/authSlice';
+import { authApi } from './services/api';
+import { cachePermissionMatrixFromApi, canAccessFeature, FeatureKey } from './utils/rbac';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { accessToken, user, loading } = useAppSelector((s) => s.auth);
@@ -37,8 +41,51 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function FeatureRoute({
+  feature,
+  permissionsReady,
+  children,
+}: {
+  feature: FeatureKey;
+  permissionsReady: boolean;
+  children: React.ReactNode;
+}) {
+  const user = useAppSelector((s) => s.auth.user);
+  if (!user || !permissionsReady) {
+    return <LoadingSpinner fullPage />;
+  }
+  if (!canAccessFeature(user, feature)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+  return <>{children}</>;
+}
+
 export default function App() {
   const { accessToken } = useAppSelector((s) => s.auth);
+  const [permissionsReady, setPermissionsReady] = useState(false);
+
+  useEffect(() => {
+    if (!accessToken) {
+      setPermissionsReady(false);
+      return;
+    }
+
+    let mounted = true;
+    authApi.getRolePermissions()
+      .then((response) => {
+        cachePermissionMatrixFromApi(response.data?.data || []);
+      })
+      .catch(() => {
+        // Keep default matrix when API is not available.
+      })
+      .finally(() => {
+        if (mounted) setPermissionsReady(true);
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, [accessToken]);
 
   return (
     <Routes>
@@ -56,21 +103,23 @@ export default function App() {
         }
       >
         <Route index element={<Navigate to="/dashboard" replace />} />
-        <Route path="dashboard" element={<Dashboard />} />
-        <Route path="conversations" element={<Conversations />} />
-        <Route path="customers" element={<Customers />} />
-        <Route path="customers/:id" element={<CustomerDetail />} />
-        <Route path="tickets" element={<Tickets />} />
-        <Route path="tickets/:id" element={<TicketDetail />} />
-        <Route path="campaigns" element={<Campaigns />} />
-        <Route path="loyalty" element={<Loyalty />} />
-        <Route path="knowledge" element={<Knowledge />} />
-        <Route path="knowledge/data-sources" element={<DataSources />} />
-        <Route path="reports" element={<Reports />} />
-        <Route path="reports/analyses" element={<AIAnalyses />} />
-        <Route path="reports/analyses/:id" element={<AIAnalysisDetail />} />
-        <Route path="settings" element={<Settings />} />
-        <Route path="system-health" element={<SystemHealth />} />
+        <Route path="dashboard" element={<FeatureRoute feature="dashboard" permissionsReady={permissionsReady}><Dashboard /></FeatureRoute>} />
+        <Route path="conversations" element={<FeatureRoute feature="conversations" permissionsReady={permissionsReady}><Conversations /></FeatureRoute>} />
+        <Route path="customers" element={<FeatureRoute feature="customers" permissionsReady={permissionsReady}><Customers /></FeatureRoute>} />
+        <Route path="customers/:id" element={<FeatureRoute feature="customers" permissionsReady={permissionsReady}><CustomerDetail /></FeatureRoute>} />
+        <Route path="tickets" element={<FeatureRoute feature="tickets" permissionsReady={permissionsReady}><Tickets /></FeatureRoute>} />
+        <Route path="tickets/:id" element={<FeatureRoute feature="tickets" permissionsReady={permissionsReady}><TicketDetail /></FeatureRoute>} />
+        <Route path="campaigns" element={<FeatureRoute feature="campaigns" permissionsReady={permissionsReady}><Campaigns /></FeatureRoute>} />
+        <Route path="loyalty" element={<FeatureRoute feature="loyalty" permissionsReady={permissionsReady}><Loyalty /></FeatureRoute>} />
+        <Route path="knowledge" element={<FeatureRoute feature="knowledge" permissionsReady={permissionsReady}><Knowledge /></FeatureRoute>} />
+        <Route path="knowledge/data-sources" element={<FeatureRoute feature="chatbotData" permissionsReady={permissionsReady}><DataSources /></FeatureRoute>} />
+        <Route path="reports" element={<FeatureRoute feature="reports" permissionsReady={permissionsReady}><Reports /></FeatureRoute>} />
+        <Route path="reports/analyses" element={<FeatureRoute feature="aiAnalyses" permissionsReady={permissionsReady}><AIAnalyses /></FeatureRoute>} />
+        <Route path="reports/analyses/:id" element={<FeatureRoute feature="aiAnalyses" permissionsReady={permissionsReady}><AIAnalysisDetail /></FeatureRoute>} />
+        <Route path="settings" element={<FeatureRoute feature="settings" permissionsReady={permissionsReady}><Settings /></FeatureRoute>} />
+        <Route path="system-health" element={<FeatureRoute feature="systemHealth" permissionsReady={permissionsReady}><SystemHealth /></FeatureRoute>} />
+        <Route path="admin/roles" element={<FeatureRoute feature="roleManagement" permissionsReady={permissionsReady}><RoleManagement /></FeatureRoute>} />
+        <Route path="admin/users" element={<FeatureRoute feature="userManagement" permissionsReady={permissionsReady}><UserManagement /></FeatureRoute>} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
 

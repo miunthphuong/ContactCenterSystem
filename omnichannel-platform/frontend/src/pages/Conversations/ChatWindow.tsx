@@ -336,7 +336,7 @@ export default function ChatWindow() {
       const response = await authApi.getUsers(0, 100);
       const users = response.data?.data?.content || [];
       const assignable = users.filter((user: User) =>
-        user.status === 'ACTIVE' && ['AGENT', 'SUPERVISOR', 'ADMIN', 'SUPER_ADMIN'].includes(user.role)
+        user.status === 'ACTIVE' && ['AGENT', 'AGENT_MANAGER', 'SYSTEM_ADMIN', 'SUPER_ADMIN', 'ADMIN', 'SUPERVISOR'].includes(user.role)
       );
       setAgents(assignable);
       if (activeConversation?.assignedAgent?.id) {

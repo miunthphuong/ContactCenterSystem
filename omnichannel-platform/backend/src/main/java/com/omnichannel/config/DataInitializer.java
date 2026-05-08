@@ -85,7 +85,7 @@ public class DataInitializer implements ApplicationRunner {
                 userRepository.save(User.builder()
                         .fullName("Admin User").email("admin@omnichannel.com")
                         .password(passwordEncoder.encode("Admin@123"))
-                        .role(Role.SUPER_ADMIN).status(UserStatus.ACTIVE).department("Management")
+                .role(Role.SYSTEM_ADMIN).status(UserStatus.ACTIVE).department("Management")
                         .build()));
         users.add(admin);
 
@@ -110,7 +110,7 @@ public class DataInitializer implements ApplicationRunner {
                 .orElseGet(() -> userRepository.save(User.builder()
                         .fullName("Nguyễn Văn Supervisor").email("supervisor@omnichannel.com")
                         .password(passwordEncoder.encode("Super@123"))
-                        .role(Role.SUPERVISOR).status(UserStatus.ACTIVE).department("Support")
+                .role(Role.AGENT_MANAGER).status(UserStatus.ACTIVE).department("Support")
                         .build()));
         users.add(supervisor);
 

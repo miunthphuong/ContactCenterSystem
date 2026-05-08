@@ -25,14 +25,14 @@ public class ChatbotController {
     }
 
     @PutMapping("/settings")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    @PreAuthorize("@authorizationService.can(authentication, 'SETTINGS', 'UPDATE')")
     public ResponseEntity<ApiResponse<ChatbotConfigDto>> updateSettings(
             @RequestBody UpdateChatbotConfigRequest request) {
         return ResponseEntity.ok(ApiResponse.ok("Chatbot settings updated", chatbotService.updateConfig(request)));
     }
 
     @PostMapping("/ask")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    @PreAuthorize("@authorizationService.can(authentication, 'KNOWLEDGE', 'VIEW')")
     public ResponseEntity<ApiResponse<AskChatbotResponse>> askChatbot(@Valid @RequestBody AskChatbotRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(chatbotService.askWithKnowledge(request.question())));
     }

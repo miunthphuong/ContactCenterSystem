@@ -45,8 +45,14 @@ export const authApi = {
     api.put('/auth/change-password', data),
   getUsers: (page = 0, size = 20) =>
     api.get('/auth/users', { params: { page, size } }),
+  updateUserRole: (id: string, role: string) =>
+    api.put(`/auth/users/${id}/role`, null, { params: { role } }),
   updateUserStatus: (id: string, status: string) =>
     api.put(`/auth/users/${id}/status`, null, { params: { status } }),
+  getRolePermissions: () =>
+    api.get('/auth/permissions'),
+  updateRolePermissions: (role: string, permissions: Array<Record<string, unknown>>) =>
+    api.put(`/auth/permissions/${role}`, { permissions }),
 };
 
 export const customerApi = {

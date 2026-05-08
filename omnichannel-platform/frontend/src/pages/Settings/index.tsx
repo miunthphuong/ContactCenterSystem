@@ -29,6 +29,7 @@ import {
   getMaxPinnedConversations,
   setMaxPinnedConversations,
 } from '../../utils/adminSettings';
+import { canAccessAction } from '../../utils/rbac';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
 
@@ -441,9 +442,9 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
 }
 
 const MOCK_TEAM = [
-  { id: '1', fullName: 'Admin User', email: 'admin@omnichannel.com', role: 'SUPER_ADMIN', status: 'ACTIVE' },
+  { id: '1', fullName: 'Admin User', email: 'admin@omnichannel.com', role: 'SYSTEM_ADMIN', status: 'ACTIVE' },
   { id: '2', fullName: 'Agent One', email: 'agent1@omnichannel.com', role: 'AGENT', status: 'ACTIVE' },
-  { id: '3', fullName: 'Supervisor A', email: 'supervisor@omnichannel.com', role: 'SUPERVISOR', status: 'ACTIVE' },
+  { id: '3', fullName: 'Supervisor A', email: 'supervisor@omnichannel.com', role: 'AGENT_MANAGER', status: 'ACTIVE' },
 ];
 
 function TeamSettings({ currentUserId }: { currentUserId?: string }) {
@@ -481,7 +482,7 @@ function TeamSettings({ currentUserId }: { currentUserId?: string }) {
                 <p className="text-sm font-medium text-gray-900">{member.fullName}</p>
                 <p className="text-xs text-gray-400">{member.email}</p>
               </div>
-              <Badge variant={member.role === 'SUPER_ADMIN' ? 'primary' : member.role === 'SUPERVISOR' ? 'warning' : 'default'}>
+              <Badge variant={member.role === 'SYSTEM_ADMIN' ? 'primary' : member.role === 'AGENT_MANAGER' ? 'warning' : 'default'}>
                 {member.role.replace('_', ' ')}
               </Badge>
               <Badge variant={member.status === 'ACTIVE' ? 'success' : 'gray'}>{member.status}</Badge>
@@ -521,8 +522,8 @@ function TeamSettings({ currentUserId }: { currentUserId?: string }) {
             <label className="block text-sm font-medium text-gray-700 mb-1">Role</label>
             <select {...register('role')} className="input-field">
               <option value="AGENT">Agent</option>
-              <option value="SUPERVISOR">Supervisor</option>
-              <option value="ADMIN">Admin</option>
+              <option value="AGENT_MANAGER">Agent Manager</option>
+              <option value="SYSTEM_ADMIN">System Admin</option>
             </select>
           </div>
         </form>
@@ -638,7 +639,7 @@ function ChannelCard({ ch, icon, idLabel, onToggle, onDelete, onEdit }: {
 
 function ChannelSettings({ view }: { view: 'social' | 'support' | 'marketplace' }) {
   const currentUser = useAppSelector((s) => s.auth.user);
-  const canManageChannels = currentUser?.role === 'ADMIN' || currentUser?.role === 'SUPER_ADMIN';
+  const canManageChannels = canAccessAction(currentUser, 'settings', 'update');
   const [channels, setChannels] = useState<ChannelRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [showFbModal, setShowFbModal] = useState(false);

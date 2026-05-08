@@ -1,10 +1,9 @@
 package com.omnichannel.domain.auth.entity;
 
 public enum Role {
-    SUPER_ADMIN,
-    ADMIN,
-    MANAGER,
-    SUPERVISOR,
+    SYSTEM_ADMIN,
+    AGENT_MANAGER,
     AGENT,
-    READONLY
+    MARKETING_MANAGER,
+    MARKETER
 }

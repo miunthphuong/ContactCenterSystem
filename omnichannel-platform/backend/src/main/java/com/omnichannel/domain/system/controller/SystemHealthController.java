@@ -17,7 +17,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/v1/system")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+@PreAuthorize("@authorizationService.can(authentication, 'SYSTEM_HEALTH', 'VIEW')")
 public class SystemHealthController {
 
     private final SystemHealthService systemHealthService;
@@ -42,6 +42,7 @@ public class SystemHealthController {
      * Mark an issue as resolved
      */
     @PutMapping("/issues/{id}/resolve")
+    @PreAuthorize("@authorizationService.can(authentication, 'SYSTEM_HEALTH', 'UPDATE')")
     public ResponseEntity<ApiResponse<Void>> resolveIssue(@PathVariable UUID id) {
         systemHealthService.resolveIssue(id);
         return ResponseEntity.ok(ApiResponse.ok("Issue resolved", null));

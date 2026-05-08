@@ -34,20 +34,20 @@ public class DataSourceController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    @PreAuthorize("@authorizationService.can(authentication, 'CHATBOT_DATA', 'CREATE')")
     public ResponseEntity<ApiResponse<BotDataSourceDto>> create(
             @Valid @RequestBody CreateDataSourceRequest req) {
         return ResponseEntity.ok(ApiResponse.ok("Data source created", service.create(req)));
     }
 
     @PostMapping("/crawl-site")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    @PreAuthorize("@authorizationService.can(authentication, 'CHATBOT_DATA', 'CREATE')")
     public ResponseEntity<ApiResponse<BotDataSourceDto>> crawlSite(@Valid @RequestBody CrawlSiteRequest req) {
         return ResponseEntity.ok(ApiResponse.ok("Site crawl started", service.createSiteCrawler(req)));
     }
 
     @PostMapping("/upload")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    @PreAuthorize("@authorizationService.can(authentication, 'CHATBOT_DATA', 'CREATE')")
     public ResponseEntity<ApiResponse<BotDataSourceDto>> uploadFile(
             @RequestParam("name") String name,
             @RequestParam("file") MultipartFile file) {
@@ -55,20 +55,20 @@ public class DataSourceController {
     }
 
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    @PreAuthorize("@authorizationService.can(authentication, 'CHATBOT_DATA', 'DELETE')")
     public ResponseEntity<ApiResponse<String>> delete(@PathVariable UUID id) {
         service.delete(id);
         return ResponseEntity.ok(ApiResponse.ok("Deleted"));
     }
 
     @PostMapping("/{id}/recrawl")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    @PreAuthorize("@authorizationService.can(authentication, 'CHATBOT_DATA', 'UPDATE')")
     public ResponseEntity<ApiResponse<BotDataSourceDto>> recrawl(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.ok("Recrawl started", service.recrawl(id)));
     }
 
     @PutMapping("/{id}/active")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    @PreAuthorize("@authorizationService.can(authentication, 'CHATBOT_DATA', 'UPDATE')")
     public ResponseEntity<ApiResponse<BotDataSourceDto>> toggleActive(
             @PathVariable UUID id,
             @RequestParam(required = false) Boolean isActive) {
@@ -76,7 +76,7 @@ public class DataSourceController {
     }
 
     @PatchMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    @PreAuthorize("@authorizationService.can(authentication, 'CHATBOT_DATA', 'UPDATE')")
     public ResponseEntity<ApiResponse<BotDataSourceDto>> update(
             @PathVariable UUID id,
             @RequestBody UpdateDataSourceRequest req) {

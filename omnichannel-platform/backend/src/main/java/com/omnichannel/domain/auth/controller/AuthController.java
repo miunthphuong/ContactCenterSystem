@@ -1,11 +1,15 @@
 package com.omnichannel.domain.auth.controller;
 
 import com.omnichannel.domain.auth.dto.*;
+import com.omnichannel.domain.auth.entity.Role;
+import com.omnichannel.domain.auth.entity.User;
 import com.omnichannel.domain.auth.entity.UserStatus;
 import com.omnichannel.domain.auth.repository.UserRepository;
 import com.omnichannel.domain.auth.service.AuthService;
+import com.omnichannel.domain.auth.service.RolePermissionService;
 import com.omnichannel.shared.dto.ApiResponse;
 import com.omnichannel.shared.dto.PageResponse;
+import com.omnichannel.shared.exception.ResourceNotFoundException;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -25,6 +29,7 @@ public class AuthController {
 
     private final AuthService authService;
     private final UserRepository userRepository;
+    private final RolePermissionService rolePermissionService;
 
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request) {
@@ -33,7 +38,7 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    @PreAuthorize("@authorizationService.can(authentication, 'USER_MANAGEMENT', 'CREATE')")
     public ResponseEntity<ApiResponse<AuthResponse>> register(@Valid @RequestBody RegisterRequest request) {
         AuthResponse response = authService.register(request);
         return ResponseEntity.ok(ApiResponse.ok("User registered successfully", response));
@@ -68,7 +73,7 @@ public class AuthController {
     }
 
     @GetMapping("/users")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    @PreAuthorize("@authorizationService.can(authentication, 'USER_MANAGEMENT', 'VIEW')")
     public ResponseEntity<ApiResponse<PageResponse<UserDto>>> listUsers(Pageable pageable) {
         Page<UserDto> page = userRepository.findAllByDeletedFalse(pageable)
                 .map(user -> new UserDto(
@@ -87,7 +92,7 @@ public class AuthController {
     }
 
     @PutMapping("/users/{id}/status")
-    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    @PreAuthorize("@authorizationService.can(authentication, 'USER_MANAGEMENT', 'UPDATE')")
     public ResponseEntity<ApiResponse<Void>> updateUserStatus(
             @PathVariable UUID id,
             @RequestParam UserStatus status) {
@@ -96,5 +101,32 @@ public class AuthController {
             userRepository.save(user);
         });
         return ResponseEntity.ok(ApiResponse.ok("User status updated", null));
+    }
+
+    @PutMapping("/users/{id}/role")
+    @PreAuthorize("@authorizationService.canManageRole(authentication, #role.name())")
+    public ResponseEntity<ApiResponse<Void>> updateUserRole(
+            @PathVariable UUID id,
+            @RequestParam Role role) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found: " + id));
+        user.setRole(role);
+        userRepository.save(user);
+        return ResponseEntity.ok(ApiResponse.ok("User role updated", null));
+    }
+
+    @GetMapping("/permissions")
+    @PreAuthorize("@authorizationService.can(authentication, 'ROLE_MANAGEMENT', 'VIEW')")
+    public ResponseEntity<ApiResponse<java.util.List<RolePermissionDto>>> getRolePermissions() {
+        return ResponseEntity.ok(ApiResponse.ok(rolePermissionService.getAllRolePermissions()));
+    }
+
+    @PutMapping("/permissions/{role}")
+    @PreAuthorize("@authorizationService.canManageRole(authentication, #role.name())")
+    public ResponseEntity<ApiResponse<RolePermissionDto>> updateRolePermissions(
+            @PathVariable Role role,
+            @Valid @RequestBody UpdateRolePermissionsRequest request) {
+        RolePermissionDto updated = rolePermissionService.updateRolePermissions(role, request);
+        return ResponseEntity.ok(ApiResponse.ok("Role permissions updated", updated));
     }
 }

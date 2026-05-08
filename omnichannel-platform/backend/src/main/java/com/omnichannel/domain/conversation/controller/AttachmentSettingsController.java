@@ -26,7 +26,7 @@ public class AttachmentSettingsController {
     }
 
     @PutMapping
-    @PreAuthorize("hasRole('ADMIN') or hasRole('SUPER_ADMIN')")
+    @PreAuthorize("@authorizationService.can(authentication, 'SETTINGS', 'UPDATE')")
     public ResponseEntity<ApiResponse<AttachmentSettingsDto>> updateSettings(
             @RequestBody UpdateAttachmentSettingsRequest request) {
         return ResponseEntity.ok(ApiResponse.ok(
