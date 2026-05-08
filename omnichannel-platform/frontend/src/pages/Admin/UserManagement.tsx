@@ -9,11 +9,13 @@ import {
   UserX,
   History,
   Building2,
+  Edit2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Avatar from '../../components/common/Avatar';
 import Badge from '../../components/common/Badge';
 import ManagerHistoryModal from '../../components/admin/ManagerHistoryModal';
+import EditUserModal from '../../components/admin/EditUserModal';
 import { authApi } from '../../services/api';
 import { User, UserStatus } from '../../types';
 import {
@@ -60,6 +62,13 @@ export default function UserManagement() {
     userType?: 'agent' | 'marketer';
   }>({
     isOpen: false,
+  });
+
+  const [editUserModal, setEditUserModal] = useState<{
+    open: boolean;
+    user?: User;
+  }>({
+    open: false,
   });
 
   useEffect(() => {
@@ -181,6 +190,31 @@ export default function UserManagement() {
       });
     }
   };
+
+  const openEditModal = (user: User) => {
+    if (!canManage) {
+      toast.error('You do not have permission to edit users');
+      return;
+    }
+    setEditUserModal({ open: true, user });
+  };
+
+  const handleEditUserSave = (updatedUser: User) => {
+    setUsers((prev) =>
+      prev.map((u) => (u.id === updatedUser.id ? updatedUser : u))
+    );
+    setEditUserModal({ open: false });
+  };
+
+  // Get manager options for dropdowns (filter by manager roles)
+  const managerOptions = useMemo(
+    () =>
+      users.filter((u) => {
+        const role = getEffectiveRoleForUser(u);
+        return role === 'AGENT_MANAGER' || role === 'MARKETING_MANAGER';
+      }),
+    [users]
+  );
 
   return (
     <div className="p-6 space-y-6">
@@ -339,32 +373,12 @@ export default function UserManagement() {
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-2">
                           <Badge variant={ROLE_BADGE_VARIANT[effectiveRole]}>{ROLE_LABELS[effectiveRole]}</Badge>
-                          <select
-                            value={effectiveRole}
-                            onChange={(e) => handleRoleChange(user.id, e.target.value as BusinessRole)}
-                            disabled={!canManage}
-                            className="input-field py-1 px-2 text-xs w-40 flex-shrink-0 border border-gray-300 rounded-md bg-white hover:border-blue-400 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:border-gray-200"
-                          >
-                            {BUSINESS_ROLES.map((role) => (
-                              <option key={role} value={role}>{ROLE_LABELS[role]}</option>
-                            ))}
-                          </select>
                         </div>
                       </td>
 
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-2">
                           <Badge variant={STATUS_BADGE_VARIANT[user.status]} dot>{user.status}</Badge>
-                          <select
-                            value={user.status}
-                            onChange={(e) => handleStatusChange(user.id, e.target.value as UserStatus)}
-                            disabled={!canManage}
-                            className="input-field py-1 px-2 text-xs w-28 flex-shrink-0 border border-gray-300 rounded-md bg-white hover:border-blue-400 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:border-gray-200"
-                          >
-                            <option value="ACTIVE">ACTIVE</option>
-                            <option value="INACTIVE">INACTIVE</option>
-                            <option value="LOCKED">LOCKED</option>
-                          </select>
                         </div>
                       </td>
 
@@ -376,15 +390,26 @@ export default function UserManagement() {
                       </td>
 
                       <td className="px-6 py-4">
-                        {(effectiveRole === 'AGENT' || effectiveRole === 'MARKETER') && (
+                        <div className="flex items-center gap-2">
                           <button
-                            onClick={() => openManagerHistory(user)}
-                            className="inline-flex items-center gap-2 text-xs font-medium text-blue-600 hover:text-blue-700 px-3 py-1.5 rounded-md border border-blue-200 hover:bg-blue-50 transition-colors"
+                            onClick={() => openEditModal(user)}
+                            disabled={!canManage}
+                            className="inline-flex items-center gap-2 text-xs font-medium text-blue-600 hover:text-blue-700 px-3 py-1.5 rounded-md border border-blue-200 hover:bg-blue-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                           >
-                            <History className="w-3.5 h-3.5" />
-                            Manager History
+                            <Edit2 className="w-3.5 h-3.5" />
+                            Edit
                           </button>
-                        )}
+
+                          {(effectiveRole === 'AGENT' || effectiveRole === 'MARKETER') && (
+                            <button
+                              onClick={() => openManagerHistory(user)}
+                              className="inline-flex items-center gap-2 text-xs font-medium text-emerald-600 hover:text-emerald-700 px-3 py-1.5 rounded-md border border-emerald-200 hover:bg-emerald-50 transition-colors"
+                            >
+                              <History className="w-3.5 h-3.5" />
+                              History
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -403,6 +428,18 @@ export default function UserManagement() {
           userId={managerHistoryModal.userId}
           userName={managerHistoryModal.userName || ''}
           userType={managerHistoryModal.userType as 'agent' | 'marketer'}
+        />
+      )}
+
+      {/* Edit User Modal */}
+      {editUserModal.user && (
+        <EditUserModal
+          open={editUserModal.open}
+          onClose={() => setEditUserModal({ open: false })}
+          user={editUserModal.user}
+          manager={managers[editUserModal.user.id] || null}
+          onSave={handleEditUserSave}
+          availableManagers={managerOptions}
         />
       )}
     </div>
