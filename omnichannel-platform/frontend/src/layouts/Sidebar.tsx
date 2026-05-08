@@ -48,6 +48,7 @@ const navSections = [
   {
     title: 'Admin',
     items: [
+      { to: '/settings', icon: Settings, label: 'Settings' },
       { to: '/system-health', icon: AlertCircle, label: 'System Health' },
     ],
   },
@@ -126,25 +127,8 @@ export default function Sidebar() {
         </div>
       </nav>
 
-      {/* Bottom: Settings + User */}
+      {/* Bottom: User Profile */}
       <div className="border-t border-white/10 p-2 space-y-1 flex-shrink-0">
-        <NavLink
-          to="/settings"
-          className={({ isActive }) =>
-            cn(
-              'flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all',
-              isActive
-                ? 'bg-white/20 text-white'
-                : 'text-white/70 hover:bg-white/10 hover:text-white',
-              collapsed && 'justify-center px-2'
-            )
-          }
-          title={collapsed ? 'Settings' : undefined}
-        >
-          <Settings className="w-5 h-5 flex-shrink-0" />
-          {!collapsed && <span className="text-sm font-medium">Settings</span>}
-        </NavLink>
-
         {user && (
           <div
             className={cn(
