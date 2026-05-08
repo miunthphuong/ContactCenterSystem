@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
 import {
-  Settings as SettingsIcon, Users, Globe, Bell, Shield,
+  Settings as SettingsIcon, Globe, Bell, Shield,
   Clock, Zap, Save, Plus, Trash2, Copy, Check,
   ExternalLink, Bot, Eye, EyeOff, Pencil,
 } from 'lucide-react';
@@ -48,7 +48,6 @@ type TabId =
   | 'chatbot-data'
   | 'notifications'
   | 'security'
-  | 'team'
   | 'business'
   | 'sla';
 
@@ -98,7 +97,6 @@ const TAB_GROUPS: Array<{ group: string; tabs: TabItem[] }> = [
   {
     group: 'Business',
     tabs: [
-      { id: 'team', label: 'Team', icon: <Users className="w-4 h-4" /> },
       { id: 'business', label: 'Business Hours', icon: <Clock className="w-4 h-4" /> },
       { id: 'sla', label: 'SLA', icon: <Zap className="w-4 h-4" /> },
     ],
@@ -179,7 +177,6 @@ export default function Settings() {
           {activeTab === 'general-company' && <GeneralSettings view="company" />}
           {activeTab === 'general-lists' && <GeneralSettings view="lists" />}
           {activeTab === 'general-attachments' && <GeneralSettings view="attachments" />}
-          {activeTab === 'team' && <TeamSettings currentUserId={currentUser?.id} />}
           {activeTab === 'channels-social' && <ChannelSettings view="social" />}
           {activeTab === 'channels-support' && <ChannelSettings view="support" />}
           {activeTab === 'channels-marketplace' && <ChannelSettings view="marketplace" />}
@@ -466,96 +463,6 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
   );
 }
 
-const MOCK_TEAM = [
-  { id: '1', fullName: 'Admin User', email: 'admin@omnichannel.com', role: 'SYSTEM_ADMIN', status: 'ACTIVE' },
-  { id: '2', fullName: 'Agent One', email: 'agent1@omnichannel.com', role: 'AGENT', status: 'ACTIVE' },
-  { id: '3', fullName: 'Supervisor A', email: 'supervisor@omnichannel.com', role: 'AGENT_MANAGER', status: 'ACTIVE' },
-];
-
-function TeamSettings({ currentUserId }: { currentUserId?: string }) {
-  const [members, setMembers] = useState(MOCK_TEAM);
-  const [showInvite, setShowInvite] = useState(false);
-  const { register, handleSubmit, reset, formState: { isSubmitting } } = useForm();
-
-  const onInvite = async (data: Record<string, unknown>) => {
-    await new Promise((r) => setTimeout(r, 500));
-    setMembers((prev) => [...prev, {
-      id: Date.now().toString(),
-      fullName: String(data.fullName),
-      email: String(data.email),
-      role: String(data.role),
-      status: 'ACTIVE',
-    }]);
-    toast.success('Team member invited');
-    reset();
-    setShowInvite(false);
-  };
-
-  return (
-    <div>
-      <SettingsSection title="Team Members" description="Manage agents and supervisors">
-        <div className="flex justify-end mb-4">
-          <button onClick={() => setShowInvite(true)} className="btn-primary flex items-center gap-2">
-            <Plus className="w-4 h-4" /> Invite Member
-          </button>
-        </div>
-        <div className="space-y-2">
-          {members.map((member) => (
-            <div key={member.id} className="flex items-center gap-3 p-3 rounded-xl hover:bg-gray-50 transition-colors">
-              <Avatar name={member.fullName} size="md" />
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-gray-900">{member.fullName}</p>
-                <p className="text-xs text-gray-400">{member.email}</p>
-              </div>
-              <Badge variant={member.role === 'SYSTEM_ADMIN' ? 'primary' : member.role === 'AGENT_MANAGER' ? 'warning' : 'default'}>
-                {member.role.replace('_', ' ')}
-              </Badge>
-              <Badge variant={member.status === 'ACTIVE' ? 'success' : 'gray'}>{member.status}</Badge>
-              {member.id !== currentUserId && (
-                <button className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors">
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-      </SettingsSection>
-
-      <Modal
-        open={showInvite}
-        onClose={() => setShowInvite(false)}
-        title="Invite Team Member"
-        footer={
-          <>
-            <button onClick={() => setShowInvite(false)} className="btn-secondary">Cancel</button>
-            <button form="invite-form" type="submit" disabled={isSubmitting} className="btn-primary">
-              {isSubmitting ? 'Inviting...' : 'Send Invite'}
-            </button>
-          </>
-        }
-      >
-        <form id="invite-form" onSubmit={handleSubmit(onInvite)} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Full Name *</label>
-            <input {...register('fullName', { required: true })} className="input-field" />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Email *</label>
-            <input {...register('email', { required: true })} type="email" className="input-field" />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Role</label>
-            <select {...register('role')} className="input-field">
-              <option value="AGENT">Agent</option>
-              <option value="AGENT_MANAGER">Agent Manager</option>
-              <option value="SYSTEM_ADMIN">System Admin</option>
-            </select>
-          </div>
-        </form>
-      </Modal>
-    </div>
-  );
-}
 
 interface ChannelRecord {
   id: string;
