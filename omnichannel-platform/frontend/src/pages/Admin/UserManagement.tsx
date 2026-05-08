@@ -7,7 +7,6 @@ import {
   Shield,
   Users,
   UserX,
-  History,
   Building2,
   Edit2,
   ChevronUp,
@@ -17,7 +16,6 @@ import {
 import toast from 'react-hot-toast';
 import Avatar from '../../components/common/Avatar';
 import Badge from '../../components/common/Badge';
-import ManagerHistoryModal from '../../components/admin/ManagerHistoryModal';
 import EditUserModal from '../../components/admin/EditUserModal';
 import { authApi } from '../../services/api';
 import { User, UserStatus } from '../../types';
@@ -62,14 +60,6 @@ export default function UserManagement() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
   const [departmentFilter, setDepartmentFilter] = useState<DepartmentFilter>('ALL');
   const [managers, setManagers] = useState<Record<string, { id: string; fullName: string; email: string } | null>>({});
-  const [managerHistoryModal, setManagerHistoryModal] = useState<{
-    isOpen: boolean;
-    userId?: string;
-    userName?: string;
-    userType?: 'agent' | 'marketer';
-  }>({
-    isOpen: false,
-  });
 
   const [editUserModal, setEditUserModal] = useState<{
     open: boolean;
@@ -225,25 +215,6 @@ export default function UserManagement() {
       toast.success('User status updated');
     } catch {
       toast.error('Failed to update status');
-    }
-  };
-
-  const openManagerHistory = (user: User) => {
-    const effectiveRole = getEffectiveRoleForUser(user);
-    if (effectiveRole === 'AGENT') {
-      setManagerHistoryModal({
-        isOpen: true,
-        userId: user.id,
-        userName: user.fullName,
-        userType: 'agent',
-      });
-    } else if (effectiveRole === 'MARKETER') {
-      setManagerHistoryModal({
-        isOpen: true,
-        userId: user.id,
-        userName: user.fullName,
-        userType: 'marketer',
-      });
     }
   };
 
@@ -679,15 +650,7 @@ export default function UserManagement() {
                               Edit
                             </button>
 
-                            {(effectiveRole === 'AGENT' || effectiveRole === 'MARKETER') && (
-                              <button
-                                onClick={() => openManagerHistory(user)}
-                                className="inline-flex items-center gap-2 text-xs font-medium text-emerald-600 hover:text-emerald-700 px-3 py-1.5 rounded-md border border-emerald-200 hover:bg-emerald-50 transition-colors"
-                              >
-                                <History className="w-3.5 h-3.5" />
-                                History
-                              </button>
-                            )}
+
                           </div>
                         </td>
                         </tr>
@@ -699,17 +662,6 @@ export default function UserManagement() {
           </div>
         )}
       </div>
-
-      {/* Manager History Modal */}
-      {managerHistoryModal.userId && (
-        <ManagerHistoryModal
-          open={managerHistoryModal.isOpen}
-          onClose={() => setManagerHistoryModal({ isOpen: false })}
-          userId={managerHistoryModal.userId}
-          userName={managerHistoryModal.userName || ''}
-          userType={managerHistoryModal.userType as 'agent' | 'marketer'}
-        />
-      )}
 
       {/* Edit User Modal */}
       {editUserModal.user && (
