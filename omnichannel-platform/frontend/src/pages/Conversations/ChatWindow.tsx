@@ -57,7 +57,6 @@ export default function ChatWindow() {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const quickActionsRef = useRef<HTMLDivElement>(null);
-  const firstUnreadMessageRef = useRef<HTMLDivElement>(null);
   const isClosedConversation = activeConversation?.status === 'CLOSED';
 
   useConversationSocket(activeConversation?.id);
@@ -69,17 +68,10 @@ export default function ChatWindow() {
   }, [dispatch, activeConversation?.id]);
 
   useEffect(() => {
-    // Find first unread message ID and scroll to it, otherwise scroll to bottom
-    const firstUnread = messages.find((msg) => !msg.isRead);
-    if (firstUnread && firstUnreadMessageRef.current) {
-      setTimeout(() => {
-        firstUnreadMessageRef.current?.scrollIntoView();
-      }, 0);
-    } else {
-      setTimeout(() => {
-        messagesEndRef.current?.scrollIntoView();
-      }, 0);
-    }
+    // Always scroll to the last message when conversation loads
+    setTimeout(() => {
+      messagesEndRef.current?.scrollIntoView();
+    }, 0);
   }, [messages]);
 
   useEffect(() => {
@@ -544,7 +536,6 @@ export default function ChatWindow() {
           </div>
         ) : (
           groupedMessages.map(({ date, messages: dayMsgs }) => {
-            const firstUnreadMsg = messages.find((msg) => !msg.isRead);
             return (
               <div key={date}>
                 <div className="flex items-center gap-3 my-4">
@@ -553,7 +544,7 @@ export default function ChatWindow() {
                   <div className="flex-1 h-px bg-gray-100" />
                 </div>
                 {dayMsgs.map((msg) => (
-                  <div key={msg.id} ref={msg.id === firstUnreadMsg?.id ? firstUnreadMessageRef : undefined}>
+                  <div key={msg.id}>
                     <MessageBubble
                       message={msg}
                       isOwn={

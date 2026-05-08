@@ -646,7 +646,7 @@ function ConversationItem({
       onClick={onClick}
       className={cn(
         'w-full flex items-start gap-3 px-4 py-3 text-left hover:bg-gray-50 transition-colors',
-        active && 'bg-blue-50 border-r-2 border-blue-600',
+        active && 'bg-blue-100 border-r-4 border-blue-600',
         isUnread && !active && 'bg-blue-50/40'
       )}
     >
