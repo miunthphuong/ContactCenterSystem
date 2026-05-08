@@ -11,6 +11,7 @@ import TicketDetail from './pages/Tickets/TicketDetail';
 import Campaigns from './pages/Campaigns';
 import Loyalty from './pages/Loyalty';
 import Knowledge from './pages/Knowledge';
+import DataSources from './pages/Knowledge/DataSources';
 import Reports from './pages/Reports';
 import AIAnalyses from './pages/Reports/AIAnalyses';
 import AIAnalysisDetail from './pages/Reports/AIAnalysisDetail';
@@ -62,6 +63,7 @@ export default function App() {
         <Route path="campaigns" element={<Campaigns />} />
         <Route path="loyalty" element={<Loyalty />} />
         <Route path="knowledge" element={<Knowledge />} />
+        <Route path="knowledge/data-sources" element={<DataSources />} />
         <Route path="reports" element={<Reports />} />
         <Route path="reports/analyses" element={<AIAnalyses />} />
         <Route path="reports/analyses/:id" element={<AIAnalysisDetail />} />

@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, MessageSquare, Users, Ticket, Megaphone,
   Gift, BookOpen, BarChart3, Settings, ChevronLeft, ChevronRight,
-  Bot, Brain,
+  Bot, Brain, Globe,
 } from 'lucide-react';
 import { cn } from '../utils/cn';
 import { useAppSelector, useAppDispatch } from '../hooks';
@@ -32,9 +32,15 @@ const navSections = [
     ],
   },
   {
-    title: 'Insights',
+    title: 'Resources',
     items: [
-      { to: '/knowledge', icon: BookOpen, label: 'Knowledge Base' },
+      { to: '/knowledge', icon: BookOpen, label: 'Knowledge Base', end: true },
+      { to: '/knowledge/data-sources', icon: Globe, label: 'Chatbot Data' },
+    ],
+  },
+  {
+    title: 'Analytics',
+    items: [
       { to: '/reports', icon: BarChart3, label: 'Reports', end: true },
       { to: '/reports/analyses', icon: Brain, label: 'AI Analyses' },
     ],

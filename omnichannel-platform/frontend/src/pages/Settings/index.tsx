@@ -10,7 +10,6 @@ import Badge from '../../components/common/Badge';
 import Modal from '../../components/common/Modal';
 import { useAppSelector } from '../../hooks';
 import { attachmentSettingsApi, authApi, channelApi, chatbotApi } from '../../services/api';
-import DataSourcesTab from '../../components/channel/DataSourcesTab';
 import { cn } from '../../utils/cn';
 import {
   formatPageSizeOptions,
@@ -81,7 +80,6 @@ const TAB_GROUPS: Array<{ group: string; tabs: TabItem[] }> = [
         icon: <Bot className="w-4 h-4" />,
         children: [
           { id: 'chatbot-assistant', label: 'Assistant Config' },
-          { id: 'chatbot-data', label: 'Knowledge Data' },
         ],
       },
       { id: 'notifications', label: 'Notifications', icon: <Bell className="w-4 h-4" /> },
@@ -177,7 +175,6 @@ export default function Settings() {
           {activeTab === 'channels-support' && <ChannelSettings view="support" />}
           {activeTab === 'channels-marketplace' && <ChannelSettings view="marketplace" />}
           {activeTab === 'chatbot-assistant' && <ChatbotSettings view="assistant" />}
-          {activeTab === 'chatbot-data' && <ChatbotSettings view="data" />}
           {activeTab === 'notifications' && <NotificationSettings />}
           {activeTab === 'security' && <SecuritySettings />}
           {activeTab === 'business' && <BusinessHoursSettings />}
@@ -1843,7 +1840,6 @@ function ChatbotSettings({ view }: { view: 'assistant' | 'data' }) {
   const isAzure = (provider ?? cfg?.provider) === 'AZURE';
   const activeKeyOk = isAzure ? cfg?.azureApiKeyConfigured : cfg?.apiKeyConfigured;
   const showAssistant = view === 'assistant';
-  const showData = view === 'data';
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
@@ -2042,16 +2038,6 @@ function ChatbotSettings({ view }: { view: 'assistant' | 'data' }) {
         </div>
       </SettingsSection>
         </>
-      )}
-
-      {showData && (
-      /* ── Business Data Sources for RAG ── */
-      <SettingsSection
-        title="Nguồn dữ liệu doanh nghiệp"
-        description="Chatbot sẽ tìm kiếm và dùng thông tin từ các nguồn này để trả lời khách hàng (RAG)"
-      >
-        <DataSourcesTab />
-      </SettingsSection>
       )}
 
       {showAssistant && (
