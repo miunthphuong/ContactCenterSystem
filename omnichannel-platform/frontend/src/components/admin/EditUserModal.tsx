@@ -298,7 +298,7 @@ export default function EditUserModal({
             </div>
 
             {/* Manager (quick select) */}
-            {canAssignManager && (
+            {canShowManagerHistory && (
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Manager</label>
                 <select
