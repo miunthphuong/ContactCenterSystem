@@ -49,6 +49,8 @@ export const authApi = {
     api.put(`/auth/users/${id}/role`, null, { params: { role } }),
   updateUserStatus: (id: string, status: string) =>
     api.put(`/auth/users/${id}/status`, null, { params: { status } }),
+  getUserHistory: (id: string) =>
+    api.get(`/auth/users/${id}/history`),
   getRolePermissions: () =>
     api.get('/auth/permissions'),
   updateRolePermissions: (role: string, permissions: Array<Record<string, unknown>>) =>

@@ -28,6 +28,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
     private final AuthenticationManager authenticationManager;
+    private final UserHistoryService userHistoryService;
 
     @Transactional
     public AuthResponse login(LoginRequest request) {
@@ -62,6 +63,7 @@ public class AuthService {
                 .build();
 
         user = userRepository.save(user);
+        userHistoryService.recordInitialState(user);
 
         String accessToken = jwtTokenProvider.generateToken(user.getEmail());
         String refreshToken = jwtTokenProvider.generateRefreshToken(user.getEmail());

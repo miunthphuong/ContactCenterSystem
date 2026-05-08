@@ -9,6 +9,7 @@ import com.omnichannel.domain.auth.repository.MarketerManagerAssignmentRepositor
 import com.omnichannel.domain.auth.repository.UserRepository;
 import com.omnichannel.domain.auth.service.AuthService;
 import com.omnichannel.domain.auth.service.RolePermissionService;
+import com.omnichannel.domain.auth.service.UserHistoryService;
 import com.omnichannel.shared.dto.ApiResponse;
 import com.omnichannel.shared.dto.PageResponse;
 import com.omnichannel.shared.exception.BusinessException;
@@ -35,6 +36,7 @@ public class AuthController {
     private final RolePermissionService rolePermissionService;
     private final AgentManagerAssignmentRepository agentManagerAssignmentRepository;
     private final MarketerManagerAssignmentRepository marketerManagerAssignmentRepository;
+    private final UserHistoryService userHistoryService;
 
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request) {
@@ -154,8 +156,10 @@ public class AuthController {
             throw new BusinessException("You do not have permission to update this user");
         }
         
+        UserStatus previousStatus = targetUser.getStatus();
         targetUser.setStatus(status);
         userRepository.save(targetUser);
+        userHistoryService.recordStatusChange(targetUser, previousStatus, status);
         return ResponseEntity.ok(ApiResponse.ok("User status updated", null));
     }
 
@@ -184,9 +188,18 @@ public class AuthController {
             throw new BusinessException("You do not have permission to update this user");
         }
         
+        Role previousRole = targetUser.getRole();
         targetUser.setRole(role);
         userRepository.save(targetUser);
+        userHistoryService.recordRoleChange(targetUser, previousRole, role);
         return ResponseEntity.ok(ApiResponse.ok("User role updated", null));
+    }
+
+    @GetMapping("/users/{id}/history")
+    @PreAuthorize("@authorizationService.can(authentication, 'USER_MANAGEMENT', 'VIEW')")
+    public ResponseEntity<ApiResponse<java.util.List<UserHistoryItemDto>>> getUserHistory(
+            @PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.ok(userHistoryService.getUserHistory(id)));
     }
 
     @GetMapping("/permissions")

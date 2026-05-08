@@ -28,6 +28,7 @@ export type Role =
   | 'MARKETING_MANAGER'
   | 'MARKETER';
 export type UserStatus = 'ACTIVE' | 'INACTIVE' | 'LOCKED';
+export type UserHistoryType = 'ROLE' | 'STATUS' | 'MANAGER';
 export interface User {
   id: string;
   fullName: string;
@@ -39,6 +40,19 @@ export interface User {
   department?: string;
   lastLoginAt?: string;
   createdAt: string;
+}
+
+export interface UserHistoryItem {
+  id: string;
+  type: UserHistoryType;
+  previousValue?: string | null;
+  newValue: string;
+  secondaryValue?: string | null;
+  changedAt: string;
+  effectiveTo?: string | null;
+  changedBy?: string | null;
+  note?: string | null;
+  current: boolean;
 }
 export interface AuthResponse {
   accessToken: string;
