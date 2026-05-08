@@ -233,6 +233,8 @@ const conversationSlice = createSlice({
       }
 
       if (state.activeConversation?.id === action.payload.conversationId) {
+        state.activeConversation.lastMessageContent = action.payload.content;
+        state.activeConversation.lastMessageAt = action.payload.createdAt;
         if (isBotMessage) {
           state.activeConversation.hasBotMessage = true;
         }

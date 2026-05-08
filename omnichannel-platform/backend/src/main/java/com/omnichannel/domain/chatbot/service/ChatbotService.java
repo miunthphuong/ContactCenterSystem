@@ -140,6 +140,7 @@ public class ChatbotService {
         if ("AZURE".equalsIgnoreCase(provider)) {
             String azureKey = resolveAzureApiKey(cfg);
             if (azureKey == null || azureKey.isBlank()) {
+                log.debug("Azure API key not configured, using fallback knowledge");
                 answer = buildFallbackAnswerFromKnowledge(question);
             } else {
                 answer = callAzureOpenAiApi(cfg, effectiveSystemPrompt, messages, azureKey);
@@ -147,6 +148,7 @@ public class ChatbotService {
         } else {
             String anthropicKey = resolveApiKey(cfg);
             if (anthropicKey == null || anthropicKey.isBlank()) {
+                log.debug("Anthropic API key not configured, using fallback knowledge");
                 answer = buildFallbackAnswerFromKnowledge(question);
             } else {
                 answer = callClaudeApi(cfg, effectiveSystemPrompt, messages, anthropicKey);
@@ -154,7 +156,7 @@ public class ChatbotService {
         }
 
         if (answer == null || answer.isBlank()) {
-            answer = "Hiện tại tôi chưa thể tạo câu trả lời phù hợp. Vui lòng thử lại.";
+            answer = "Hiện tại tôi chưa thể tạo câu trả lời phù hợp. Vui lòng thử lại hoặc liên hệ với bộ phận hỗ trợ.";
         }
 
         List<BotDataChunk> refsChunks = getRelevantChunks(question);
@@ -168,16 +170,23 @@ public class ChatbotService {
                 })
                 .distinct()
                 .toList();
-
+        
+        log.info("Chatbot ({}) answered question with {} references", provider, refs.size());
         return new AskChatbotResponse(answer, refs);
     }
 
     @Transactional
     public String processAutoReply(Conversation conversation, String customerMessage) {
         ChatbotConfig cfg = loadConfig();
-        if (!cfg.isEnabled()) return null;
+        if (!cfg.isEnabled()) {
+            log.debug("Chatbot disabled, skipping auto-reply");
+            return null;
+        }
         ConversationStatus status = conversation.getStatus();
-        if (status == ConversationStatus.CLOSED || status == ConversationStatus.RESOLVED) return null;
+        if (status == ConversationStatus.CLOSED || status == ConversationStatus.RESOLVED) {
+            log.debug("Conversation status is {}, skipping auto-reply", status);
+            return null;
+        }
 
         try {
             List<Message> recent = messageRepository
@@ -185,7 +194,10 @@ public class ChatbotService {
             Collections.reverse(recent);
 
             List<Map<String, String>> apiMessages = buildApiMessages(recent, customerMessage);
-            if (apiMessages.isEmpty()) return null;
+            if (apiMessages.isEmpty()) {
+                log.debug("No messages to process for conversation {}", conversation.getId());
+                return null;
+            }
 
             // ── RAG: inject business knowledge context ──────────────────────
             String effectiveSystemPrompt = buildRagSystemPrompt(cfg.getSystemPrompt(), customerMessage);
@@ -209,7 +221,10 @@ public class ChatbotService {
                 aiText = callClaudeApi(cfg, effectiveSystemPrompt, apiMessages, anthropicKey);
             }
 
-            if (aiText == null || aiText.isBlank()) return null;
+            if (aiText == null || aiText.isBlank()) {
+                log.debug("AI returned empty response");
+                return null;
+            }
 
             Message botMessage = Message.builder()
                     .conversation(conversation)
@@ -237,7 +252,7 @@ public class ChatbotService {
             return aiText;
 
         } catch (Exception e) {
-            log.error("Chatbot error for conversation={}: {}", conversation.getId(), e.getMessage());
+            log.error("Chatbot error for conversation={}: {}", conversation.getId(), e.getMessage(), e);
             return null;
         }
     }
@@ -280,18 +295,25 @@ public class ChatbotService {
     private String buildRagSystemPrompt(String basePrompt, String userQuery) {
         try {
             List<BotDataChunk> chunks = getRelevantChunks(userQuery);
-            if (chunks.isEmpty()) return basePrompt;
+            if (chunks.isEmpty()) {
+                log.debug("RAG: No chunks found, using base prompt only");
+                return basePrompt;
+            }
 
             StringBuilder ctx = new StringBuilder();
-            ctx.append("--- THÔNG TIN DOANH NGHIỆP (dùng để trả lời khách hàng) ---\n");
+            ctx.append("--- THÔNG TIN DOANH NGHIỆP (hãy sử dụng thông tin này để trả lời khách hàng) ---\n");
             for (BotDataChunk chunk : chunks) {
-                if (chunk.getSourceTitle() != null) {
+                if (chunk.getSourceTitle() != null && !chunk.getSourceTitle().isBlank()) {
                     ctx.append("[Nguồn: ").append(chunk.getSourceTitle()).append("]\n");
                 }
                 ctx.append(chunk.getContent()).append("\n\n");
             }
             ctx.append("--- HẾT THÔNG TIN DOANH NGHIỆP ---\n\n");
-            return ctx + (basePrompt != null ? basePrompt : "");
+            ctx.append("Hãy dùng thông tin trên để trả lời câu hỏi của khách hàng một cách chính xác và hữu ích.\n\n");
+            
+            String fullPrompt = ctx.toString() + (basePrompt != null ? basePrompt : "");
+            log.debug("RAG: Injected {} chunks into system prompt", chunks.size());
+            return fullPrompt;
         } catch (Exception e) {
             log.warn("RAG context retrieval failed: {}", e.getMessage());
             return basePrompt;
@@ -300,11 +322,47 @@ public class ChatbotService {
 
     private List<BotDataChunk> getRelevantChunks(String query) {
         if (query == null || query.isBlank()) return List.of();
+        
+        log.debug("RAG: Searching for relevant chunks with query: '{}'", query);
+        
+        // 1. Try full-text search
         List<BotDataChunk> chunks = chunkRepository.searchRelevantChunks(query, RAG_MAX_CHUNKS);
-        if (chunks.isEmpty()) {
-            chunks = chunkRepository.searchByKeyword(query.trim().split("\\s+")[0], RAG_MAX_CHUNKS);
+        if (!chunks.isEmpty()) {
+            log.debug("RAG: Found {} chunks via full-text search", chunks.size());
+            return chunks;
         }
-        return chunks;
+        
+        // 2. Try unaccent-based search (handles Vietnamese diacritics)
+        chunks = chunkRepository.searchByUnaccent(query.trim(), RAG_MAX_CHUNKS);
+        if (!chunks.isEmpty()) {
+            log.debug("RAG: Found {} chunks via unaccent search", chunks.size());
+            return chunks;
+        }
+        
+        // 3. Try multi-keyword search on 2-word queries
+        String[] keywords = query.trim().split("\\s+");
+        if (keywords.length >= 2) {
+            chunks = chunkRepository.searchByMultipleKeywords(
+                keywords[0].trim(),
+                keywords[1].trim(),
+                RAG_MAX_CHUNKS
+            );
+            if (!chunks.isEmpty()) {
+                log.debug("RAG: Found {} chunks via multi-keyword search", chunks.size());
+                return chunks;
+            }
+        }
+        
+        // 4. Fallback: search by first keyword
+        String firstKeyword = keywords[0].trim();
+        chunks = chunkRepository.searchByKeyword(firstKeyword, RAG_MAX_CHUNKS);
+        if (!chunks.isEmpty()) {
+            log.debug("RAG: Found {} chunks via keyword search for '{}'", chunks.size(), firstKeyword);
+            return chunks;
+        }
+        
+        log.debug("RAG: No relevant chunks found for query: '{}'", query);
+        return List.of();
     }
 
     private String buildFallbackAnswerFromKnowledge(String question) {
