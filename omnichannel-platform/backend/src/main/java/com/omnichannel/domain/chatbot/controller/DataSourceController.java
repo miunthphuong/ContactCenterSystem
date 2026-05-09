@@ -54,6 +54,13 @@ public class DataSourceController {
         return ResponseEntity.ok(ApiResponse.ok("File source created", service.createFromFile(name, file)));
     }
 
+    @PostMapping("/api-json")
+    @PreAuthorize("@authorizationService.can(authentication, 'CHATBOT_DATA', 'CREATE')")
+    public ResponseEntity<ApiResponse<BotDataSourceDto>> createApiJson(
+            @Valid @RequestBody CreateDataSourceRequest req) {
+        return ResponseEntity.ok(ApiResponse.ok("API JSON source created", service.create(req)));
+    }
+
     @DeleteMapping("/{id}")
     @PreAuthorize("@authorizationService.can(authentication, 'CHATBOT_DATA', 'DELETE')")
     public ResponseEntity<ApiResponse<String>> delete(@PathVariable UUID id) {

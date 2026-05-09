@@ -8,6 +8,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -55,4 +56,13 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
     Page<Conversation> findByAssignedAgentIdAndChannelTypeAndDeletedFalse(UUID agentId, ChannelType type, Pageable pageable);
 
     Page<Conversation> findByAssignedAgentIdAndStatusAndChannelTypeAndDeletedFalse(UUID agentId, ConversationStatus status, ChannelType type, Pageable pageable);
+
+    /** For manager-scoped filtering: manager sees only their agents' conversations. */
+    Page<Conversation> findByAssignedAgentIdInAndDeletedFalse(List<UUID> agentIds, Pageable pageable);
+
+    Page<Conversation> findByAssignedAgentIdInAndStatusAndDeletedFalse(List<UUID> agentIds, ConversationStatus status, Pageable pageable);
+
+    Page<Conversation> findByAssignedAgentIdInAndChannelTypeAndDeletedFalse(List<UUID> agentIds, ChannelType type, Pageable pageable);
+
+    Page<Conversation> findByAssignedAgentIdInAndStatusAndChannelTypeAndDeletedFalse(List<UUID> agentIds, ConversationStatus status, ChannelType type, Pageable pageable);
 }

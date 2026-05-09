@@ -1,6 +1,7 @@
 package com.omnichannel.domain.conversation.service;
 
 import com.omnichannel.domain.auth.entity.User;
+import com.omnichannel.domain.auth.repository.AgentManagerAssignmentRepository;
 import com.omnichannel.domain.auth.repository.UserRepository;
 import com.omnichannel.domain.conversation.dto.*;
 import com.omnichannel.domain.conversation.entity.*;
@@ -22,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +40,7 @@ public class ConversationService {
     private final ChannelRepository channelRepository;
     private final CustomerRepository customerRepository;
     private final UserRepository userRepository;
+    private final AgentManagerAssignmentRepository agentManagerAssignmentRepository;
     private final KafkaTemplate<String, Object> kafkaTemplate;
     private final NotificationService notificationService;
     private final FacebookMessengerService facebookMessengerService;
@@ -70,7 +73,8 @@ public class ConversationService {
     /**
      * Role-aware conversation list:
      * - AGENT sees only conversations assigned to them.
-     * - All other roles (AGENT_MANAGER, SYSTEM_ADMIN) see everything.
+     * - AGENT_MANAGER sees only conversations of their directly assigned agents.
+     * - SYSTEM_ADMIN and others see everything.
      */
     @Transactional(readOnly = true)
     public PageResponse<ConversationDto> getForUser(User currentUser,
@@ -80,7 +84,48 @@ public class ConversationService {
         if (currentUser.getRole() == com.omnichannel.domain.auth.entity.Role.AGENT) {
             return getForAgent(currentUser.getId(), status, channelType, pageable);
         }
+        if (currentUser.getRole() == com.omnichannel.domain.auth.entity.Role.AGENT_MANAGER) {
+            return getForManager(currentUser.getId(), status, channelType, pageable);
+        }
         return getAll(status, channelType, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<ConversationDto> getForManager(UUID managerId,
+                                                       ConversationStatus status,
+                                                       String channelType,
+                                                       Pageable pageable) {
+        List<UUID> agentIds = agentManagerAssignmentRepository
+                .findActiveAgentsByManagerId(managerId)
+                .stream()
+                .map(a -> a.getAgentId())
+                .toList();
+
+        if (agentIds.isEmpty()) {
+            return PageResponse.from(org.springframework.data.domain.Page.empty(pageable));
+        }
+
+        ChannelType parsedChannelType = parseChannelType(channelType);
+        Page<ConversationDto> page;
+
+        if (status != null && parsedChannelType != null) {
+            page = conversationRepository
+                    .findByAssignedAgentIdInAndStatusAndChannelTypeAndDeletedFalse(agentIds, status, parsedChannelType, pageable)
+                    .map(this::mapToDto);
+        } else if (status != null) {
+            page = conversationRepository
+                    .findByAssignedAgentIdInAndStatusAndDeletedFalse(agentIds, status, pageable)
+                    .map(this::mapToDto);
+        } else if (parsedChannelType != null) {
+            page = conversationRepository
+                    .findByAssignedAgentIdInAndChannelTypeAndDeletedFalse(agentIds, parsedChannelType, pageable)
+                    .map(this::mapToDto);
+        } else {
+            page = conversationRepository
+                    .findByAssignedAgentIdInAndDeletedFalse(agentIds, pageable)
+                    .map(this::mapToDto);
+        }
+        return PageResponse.from(page);
     }
 
     @Transactional(readOnly = true)

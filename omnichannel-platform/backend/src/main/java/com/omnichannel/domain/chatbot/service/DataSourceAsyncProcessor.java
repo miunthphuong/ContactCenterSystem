@@ -1,5 +1,7 @@
 package com.omnichannel.domain.chatbot.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.omnichannel.domain.chatbot.entity.*;
 import com.omnichannel.domain.chatbot.repository.BotDataChunkRepository;
 import com.omnichannel.domain.chatbot.repository.BotDataSourceRepository;
@@ -12,14 +14,20 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.ArrayDeque;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
-import java.net.URI;
 
 /**
  * Separate Spring bean to allow @Async proxying (avoids self-invocation bypass).
@@ -35,6 +43,7 @@ public class DataSourceAsyncProcessor {
 
     private final BotDataSourceRepository sourceRepo;
     private final BotDataChunkRepository  chunkRepo;
+    private final ObjectMapper             objectMapper;
 
     @Async
     @Transactional
@@ -153,7 +162,35 @@ public class DataSourceAsyncProcessor {
         }
     }
 
-    // ── Helpers ──────────────────────────────────────────────────────────────
+    // ── API JSON ──────────────────────────────────────────────────────────────
+
+    @Async
+    @Transactional
+    public void fetchApiJsonAsync(UUID sourceId) {
+        BotDataSource source = sourceRepo.findById(sourceId).orElse(null);
+        if (source == null) return;
+        try {
+            source.setStatus(BotDataSourceStatus.PROCESSING);
+            sourceRepo.save(source);
+
+            String responseBody = callApi(source);
+            String text = flattenJson(responseBody, source.getApiJsonPath());
+
+            chunkRepo.deleteByDataSourceId(sourceId);
+            List<String> chunks = chunkText(text);
+            saveChunks(source, chunks, source.getName(), source.getApiUrl(), 0);
+
+            source.setStatus(BotDataSourceStatus.READY);
+            source.setChunkCount(chunks.size());
+            sourceRepo.save(source);
+            log.info("[DataSource] API JSON '{}' fetched: {} chunks", source.getName(), chunks.size());
+        } catch (Exception e) {
+            log.error("[DataSource] Failed to fetch API JSON for {}: {}", sourceId, e.getMessage());
+            markFailed(source, e.getMessage());
+        }
+    }
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
 
     private List<String> chunkText(String text) {
         List<String> chunks = new ArrayList<>();
@@ -238,5 +275,93 @@ public class DataSourceAsyncProcessor {
         source.setStatus(BotDataSourceStatus.FAILED);
         source.setErrorMsg(msg != null && msg.length() > 500 ? msg.substring(0, 500) : msg);
         sourceRepo.save(source);
+    }
+
+    /** Makes HTTP GET or POST call to the configured API and returns the response body. */
+    private String callApi(BotDataSource source) throws Exception {
+        String url = source.getApiUrl();
+        String method = source.getApiMethod() != null ? source.getApiMethod().toUpperCase() : "GET";
+
+        HttpClient client = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(15))
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .build();
+
+        HttpRequest.Builder requestBuilder = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .timeout(Duration.ofSeconds(30))
+                .header("Accept", "application/json");
+
+        // Parse and apply custom headers
+        if (source.getApiHeaders() != null && !source.getApiHeaders().isBlank()) {
+            try {
+                JsonNode headersNode = objectMapper.readTree(source.getApiHeaders());
+                Iterator<Map.Entry<String, JsonNode>> fields = headersNode.fields();
+                while (fields.hasNext()) {
+                    Map.Entry<String, JsonNode> entry = fields.next();
+                    requestBuilder.header(entry.getKey(), entry.getValue().asText());
+                }
+            } catch (Exception e) {
+                log.warn("[DataSource] Could not parse apiHeaders JSON: {}", e.getMessage());
+            }
+        }
+
+        if ("POST".equals(method)) {
+            String body = source.getApiBody() != null ? source.getApiBody() : "{}";
+            requestBuilder.POST(HttpRequest.BodyPublishers.ofString(body))
+                    .header("Content-Type", "application/json");
+        } else {
+            requestBuilder.GET();
+        }
+
+        HttpResponse<String> response = client.send(requestBuilder.build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            throw new IllegalStateException("API returned HTTP " + response.statusCode());
+        }
+        return response.body();
+    }
+
+    /**
+     * Flattens a JSON response to a plain-text representation suitable for chunking.
+     * If jsonPath is provided (dot-notation, e.g. "data.items"), extracts that sub-node first.
+     */
+    private String flattenJson(String json, String jsonPath) throws Exception {
+        JsonNode root = objectMapper.readTree(json);
+
+        if (jsonPath != null && !jsonPath.isBlank()) {
+            for (String key : jsonPath.trim().split("\\.")) {
+                if (root == null || root.isMissingNode()) break;
+                root = root.path(key);
+            }
+        }
+
+        return jsonNodeToText(root, 0).trim();
+    }
+
+    private String jsonNodeToText(JsonNode node, int depth) {
+        if (node == null || node.isMissingNode() || node.isNull()) return "";
+        StringBuilder sb = new StringBuilder();
+        if (node.isArray()) {
+            int i = 0;
+            for (JsonNode item : node) {
+                sb.append("--- [").append(++i).append("] ---\n");
+                sb.append(jsonNodeToText(item, depth + 1)).append("\n");
+            }
+        } else if (node.isObject()) {
+            node.fields().forEachRemaining(entry -> {
+                sb.append(entry.getKey()).append(": ");
+                JsonNode val = entry.getValue();
+                if (val.isValueNode()) {
+                    sb.append(val.asText()).append("\n");
+                } else {
+                    sb.append("\n").append(jsonNodeToText(val, depth + 1));
+                }
+            });
+        } else {
+            sb.append(node.asText()).append("\n");
+        }
+        return sb.toString();
     }
 }

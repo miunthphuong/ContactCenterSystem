@@ -52,6 +52,25 @@ public class BotDataSource {
     @Builder.Default
     private Boolean isActive = true;
 
+    // ── API_JSON specific config ─────────────────────────────────────────────
+    @Column(name = "api_url", columnDefinition = "text")
+    private String apiUrl;
+
+    @Column(name = "api_method", length = 10)
+    private String apiMethod;
+
+    /** JSON object string of custom headers, e.g. {"Authorization":"Bearer xxx"} */
+    @Column(name = "api_headers", columnDefinition = "text")
+    private String apiHeaders;
+
+    /** Optional request body for POST requests (JSON string). */
+    @Column(name = "api_body", columnDefinition = "text")
+    private String apiBody;
+
+    /** Dot-notation path to extract target array/object from response, e.g. "data.items" */
+    @Column(name = "api_json_path", length = 500)
+    private String apiJsonPath;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

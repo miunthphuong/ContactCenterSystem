@@ -8,5 +8,11 @@ public record CreateDataSourceRequest(
         @NotBlank String name,
         @NotNull BotDataSourceType type,
         String sourceUrl,
-        String textContent   // used when type == TEXT
+        String textContent,  // used when type == TEXT
+        // API_JSON specific
+        String apiUrl,
+        String apiMethod,
+        String apiHeaders,
+        String apiBody,
+        String apiJsonPath
 ) {}

@@ -19,5 +19,11 @@ public record BotDataSourceDto(
         LocalDateTime uploadedAt,
         Boolean isActive,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        // API_JSON specific
+        String apiUrl,
+        String apiMethod,
+        String apiHeaders,
+        String apiBody,
+        String apiJsonPath
 ) {}

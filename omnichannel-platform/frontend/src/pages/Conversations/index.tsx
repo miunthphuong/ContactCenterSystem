@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { ArrowUpDown, Bot, Filter, Plus, RefreshCw, User, X, Pin, Globe } from 'lucide-react';
-import { useAppDispatch, useAppSelector, useTimezone } from '../../hooks';
+import { ArrowUpDown, Bot, ChevronDown, Filter, Plus, RefreshCw, User, X, Pin } from 'lucide-react';
+import { useAppDispatch, useAppSelector } from '../../hooks';
 import { fetchConversationById, fetchConversations, markConversationAsRead, toggleConversationPin, setActiveConversation } from '../../store/slices/conversationSlice';
 import { getMaxPinnedConversations } from '../../utils/adminSettings';
-import { Conversation, ConversationStatus, Channel, ChannelType, Customer } from '../../types';
+import { Conversation, ConversationStatus, Channel, ChannelType, Customer, User as UserType } from '../../types';
 import Avatar from '../../components/common/Avatar';
 import StatusBadge from '../../components/common/StatusBadge';
 import ChannelIcon from '../../components/common/ChannelIcon';
@@ -13,8 +13,8 @@ import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
 import SearchInput from '../../components/common/SearchInput';
 import ChatWindow from './ChatWindow';
-import { channelApi, conversationApi, customerApi } from '../../services/api';
-import { formatRelativeTime, truncate, TIMEZONE_OPTIONS, TimezoneKey } from '../../utils/format';
+import { channelApi, conversationApi, customerApi, authApi } from '../../services/api';
+import { formatRelativeTime, truncate } from '../../utils/format';
 import { cn } from '../../utils/cn';
 import { matchesIgnoringDiacritics } from '../../utils/stringNormalization';
 
@@ -57,14 +57,13 @@ const SORT_OPTIONS: { label: string; value: string }[] = [
 
 export default function Conversations() {
   const dispatch = useAppDispatch();
-  const { timezone, setTimezone, options: timezoneOptions } = useTimezone();
-  const [showTimezonePanel, setShowTimezonePanel] = useState(false);
-  const timezoneRef = useRef<HTMLDivElement>(null);
   const { conversations, activeConversation, loading } = useAppSelector(
     (s) => s.conversations
   );
   const currentUser = useAppSelector((s) => s.auth.user);
   const isAgent = currentUser?.role === 'AGENT';
+  const [agentFilter, setAgentFilter] = useState('');
+  const [agentList, setAgentList] = useState<UserType[]>([]);
   const [statusFilter, setStatusFilter] = useState('');
   const [channelFilter, setChannelFilter] = useState('');
   const [conversationTypeFilter, setConversationTypeFilter] = useState('');
@@ -92,6 +91,17 @@ export default function Conversations() {
     }));
   }, [dispatch, statusFilter, channelFilter]);
 
+  // Load agents for filter dropdown (managers/admins only)
+  useEffect(() => {
+    if (isAgent) return;
+    authApi.getUsers(0, 100, 'AGENT')
+      .then((res) => {
+        const users: UserType[] = res.data?.data?.content || [];
+        setAgentList(users.filter((u) => u.status === 'ACTIVE'));
+      })
+      .catch(() => {});
+  }, [isAgent]);
+
   // Close filter panel on outside click
   useEffect(() => {
     if (!showFilterPanel) return;
@@ -116,19 +126,10 @@ export default function Conversations() {
     return () => document.removeEventListener('mousedown', handler);
   }, [showSortPanel]);
 
-  // Close timezone panel on outside click
-  useEffect(() => {
-    if (!showTimezonePanel) return;
-    const handler = (e: MouseEvent) => {
-      if (timezoneRef.current && !timezoneRef.current.contains(e.target as Node)) {
-        setShowTimezonePanel(false);
-      }
-    };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, [showTimezonePanel]);
-
   const filtered = conversations.filter((c) => {
+    // Agent filter (client-side by assignedAgent)
+    if (agentFilter && c.assignedAgent?.id !== agentFilter) return false;
+
     const matchesConversationType = (() => {
       if (!conversationTypeFilter) return true;
 
@@ -192,7 +193,7 @@ export default function Conversations() {
     (c) => !!c.hasAgentMessage || !!c.assignedAgent
   ).length;
 
-  const hasActiveFilters = !!channelFilter || !!statusFilter || !!conversationTypeFilter || !!searchQuery.trim();
+  const hasActiveFilters = !!channelFilter || !!statusFilter || !!conversationTypeFilter || !!agentFilter || !!searchQuery.trim();
   const activeSortLabel = SORT_OPTIONS.find((o) => o.value === sortBy)?.label;
   const activeChannelLabel = CHANNEL_OPTIONS.find((opt) => opt.value === channelFilter)?.label;
   const activeStatusLabel = STATUS_FILTERS.find((opt) => opt.value === statusFilter)?.label;
@@ -237,6 +238,7 @@ export default function Conversations() {
     setStatusFilter('');
     setChannelFilter('');
     setConversationTypeFilter('');
+    setAgentFilter('');
     setSearchQuery('');
     setShowFilterPanel(false);
     setShowSortPanel(false);
@@ -333,7 +335,7 @@ export default function Conversations() {
 
                 {/* Filter Dropdown Panel */}
                 {showFilterPanel && (
-                  <div className="absolute right-0 top-full mt-1 w-56 bg-white border border-gray-200 rounded-xl shadow-lg z-50 p-3">
+                  <div className="absolute right-0 top-full mt-1 w-56 bg-white border border-gray-200 rounded-xl shadow-lg z-50 p-3 max-h-[70vh] overflow-y-auto">
                     <div className="flex items-center justify-between mb-2">
                       <span className="text-xs font-semibold text-gray-700">Filters</span>
                       {hasActiveFilters && (
@@ -345,10 +347,11 @@ export default function Conversations() {
                         </button>
                       )}
                     </div>
-                    <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-1">
-                      Conversation type
-                    </p>
-                    <div className="space-y-0.5 mb-3">
+                    <FilterSection
+                      label="Conversation type"
+                      active={!!conversationTypeFilter}
+                      defaultOpen={false}
+                    >
                       {CONVERSATION_TYPE_OPTIONS.map((opt) => (
                         <button
                           key={opt.value}
@@ -366,12 +369,13 @@ export default function Conversations() {
                           {opt.label}
                         </button>
                       ))}
-                    </div>
+                    </FilterSection>
 
-                    <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-1">
-                      Channel
-                    </p>
-                    <div className="space-y-0.5">
+                    <FilterSection
+                      label="Channel"
+                      active={!!channelFilter}
+                      defaultOpen={false}
+                    >
                       {CHANNEL_OPTIONS.map((opt) => (
                         <button
                           key={opt.value}
@@ -389,7 +393,39 @@ export default function Conversations() {
                           {opt.label}
                         </button>
                       ))}
-                    </div>
+                    </FilterSection>
+
+                    {!isAgent && agentList.length > 0 && (
+                      <FilterSection
+                        label="Agent"
+                        active={!!agentFilter}
+                        defaultOpen={false}
+                      >
+                        <button
+                          onClick={() => { setAgentFilter(''); setShowFilterPanel(false); }}
+                          className={cn(
+                            'w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors',
+                            !agentFilter ? 'bg-green-50 text-green-700 font-medium' : 'text-gray-600 hover:bg-gray-50'
+                          )}
+                        >
+                          All agents
+                        </button>
+                        {agentList.map((agent) => (
+                          <button
+                            key={agent.id}
+                            onClick={() => { setAgentFilter(agent.id); setShowFilterPanel(false); }}
+                            className={cn(
+                              'w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors',
+                              agentFilter === agent.id
+                                ? 'bg-green-50 text-green-700 font-medium'
+                                : 'text-gray-600 hover:bg-gray-50'
+                            )}
+                          >
+                            {agent.fullName}
+                          </button>
+                        ))}
+                      </FilterSection>
+                    )}
                   </div>
                 )}
               </div>
@@ -426,40 +462,6 @@ export default function Conversations() {
                           )}
                         >
                           {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-              {/* Timezone Selector */}
-              <div className="relative" ref={timezoneRef}>
-                <button
-                  onClick={() => { setShowTimezonePanel((v) => !v); setShowFilterPanel(false); setShowSortPanel(false); }}
-                  className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-                  title="Select timezone"
-                >
-                  <Globe className="w-4 h-4" />
-                </button>
-                {showTimezonePanel && (
-                  <div className="absolute right-0 top-full mt-1 w-48 bg-white border border-gray-200 rounded-xl shadow-lg z-50 p-2">
-                    <p className="text-[11px] uppercase tracking-wide text-gray-400 mb-1 px-1">Timezone</p>
-                    <div className="space-y-0.5 max-h-64 overflow-y-auto">
-                      {Object.entries(timezoneOptions).map(([key, { label }]) => (
-                        <button
-                          key={key}
-                          onClick={() => { 
-                            setTimezone(key as TimezoneKey); 
-                            setShowTimezonePanel(false); 
-                          }}
-                          className={cn(
-                            'w-full text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors',
-                            timezone === key
-                              ? 'bg-green-50 text-green-700 font-medium'
-                              : 'text-gray-600 hover:bg-gray-50'
-                          )}
-                        >
-                          {label}
                         </button>
                       ))}
                     </div>
@@ -573,7 +575,6 @@ export default function Conversations() {
                 active={activeConversation?.id === conv.id}
                 onClick={() => handleSelect(conv)}
                 onTogglePin={handleTogglePin}
-                timezone={timezone}
               />
             ))
           )}
@@ -688,13 +689,11 @@ function ConversationItem({
   active,
   onClick,
   onTogglePin,
-  timezone,
 }: {
   conversation: Conversation;
   active: boolean;
   onClick: () => void;
   onTogglePin: (id: string, e: React.MouseEvent) => void;
-  timezone: string;
 }) {
   const hasBotExecution = !!conv.hasBotMessage;
   const hasAgentExecution = !!conv.hasAgentMessage || !!conv.assignedAgent;
@@ -738,7 +737,7 @@ function ConversationItem({
               />
             </button>
             <span className="text-xs text-gray-400">
-              {formatRelativeTime(conv.lastMessageAt || conv.createdAt, timezone)}
+              {formatRelativeTime(conv.lastMessageAt || conv.createdAt)}
             </span>
           </div>
         </div>
@@ -765,5 +764,36 @@ function ConversationItem({
         </div>
       </div>
     </button>
+  );
+}
+
+function FilterSection({
+  label, active, defaultOpen = false, children,
+}: {
+  label: string;
+  active: boolean;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(defaultOpen || active);
+  return (
+    <div className="mt-2">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="flex items-center justify-between w-full mb-1 group"
+      >
+        <span className={cn(
+          'text-[11px] uppercase tracking-wide font-semibold',
+          active ? 'text-blue-600' : 'text-gray-400'
+        )}>
+          {label}{active && ' ●'}
+        </span>
+        <ChevronDown className={cn(
+          'w-3 h-3 text-gray-400 transition-transform',
+          open ? 'rotate-180' : ''
+        )} />
+      </button>
+      {open && <div className="space-y-0.5">{children}</div>}
+    </div>
   );
 }

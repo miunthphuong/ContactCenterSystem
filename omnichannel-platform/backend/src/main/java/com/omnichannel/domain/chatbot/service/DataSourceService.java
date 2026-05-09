@@ -62,6 +62,11 @@ public class DataSourceService {
                 .uploadedAt(LocalDateTime.now())
                 .isActive(true)
                 .originalContent(originalContent)
+                .apiUrl(req.apiUrl())
+                .apiMethod(req.apiMethod())
+                .apiHeaders(req.apiHeaders())
+                .apiBody(req.apiBody())
+                .apiJsonPath(req.apiJsonPath())
                 .build();
         source = sourceRepo.save(source);
 
@@ -70,6 +75,8 @@ public class DataSourceService {
             asyncProcessor.processTextAsync(source.getId(), stripHtml(req.textContent()), req.name());
         } else if (req.type() == BotDataSourceType.URL && req.sourceUrl() != null) {
             asyncProcessor.crawlUrlAsync(source.getId(), req.sourceUrl());
+        } else if (req.type() == BotDataSourceType.API_JSON && req.apiUrl() != null) {
+            asyncProcessor.fetchApiJsonAsync(source.getId());
         }
         return toDto(source);
     }
@@ -135,6 +142,8 @@ public class DataSourceService {
 
         if (source.getType() == BotDataSourceType.URL && source.getSourceUrl() != null) {
             asyncProcessor.crawlUrlAsync(id, source.getSourceUrl());
+        } else if (source.getType() == BotDataSourceType.API_JSON && source.getApiUrl() != null) {
+            asyncProcessor.fetchApiJsonAsync(id);
         }
         return toDto(source);
     }
@@ -164,6 +173,25 @@ public class DataSourceService {
             asyncProcessor.processTextAsync(source.getId(), stripHtml(req.textContent()), source.getName());
             return toDto(source);
         }
+        // Update API_JSON config fields
+        if (source.getType() == BotDataSourceType.API_JSON) {
+            boolean apiConfigChanged = false;
+            if (req.apiUrl() != null) { source.setApiUrl(req.apiUrl()); apiConfigChanged = true; }
+            if (req.apiMethod() != null) { source.setApiMethod(req.apiMethod()); apiConfigChanged = true; }
+            if (req.apiHeaders() != null) { source.setApiHeaders(req.apiHeaders()); }
+            if (req.apiBody() != null) { source.setApiBody(req.apiBody()); }
+            if (req.apiJsonPath() != null) { source.setApiJsonPath(req.apiJsonPath()); apiConfigChanged = true; }
+            sourceRepo.save(source);
+            if (apiConfigChanged) {
+                chunkRepo.deleteByDataSourceId(id);
+                source.setStatus(BotDataSourceStatus.PENDING);
+                source.setChunkCount(0);
+                source.setErrorMsg(null);
+                sourceRepo.save(source);
+                asyncProcessor.fetchApiJsonAsync(source.getId());
+            }
+            return toDto(source);
+        }
         sourceRepo.save(source);
         return toDto(source);
     }
@@ -188,7 +216,8 @@ public class DataSourceService {
                 s.getStatus(), s.getChunkCount(), s.getErrorMsg(),
                 s.getOriginalContent(),
                 s.getUploadedBy(), s.getUploadedAt(), s.getIsActive(),
-                s.getCreatedAt(), s.getUpdatedAt()
+                s.getCreatedAt(), s.getUpdatedAt(),
+                s.getApiUrl(), s.getApiMethod(), s.getApiHeaders(), s.getApiBody(), s.getApiJsonPath()
         );
     }
 

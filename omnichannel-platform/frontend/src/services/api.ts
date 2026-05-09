@@ -286,10 +286,11 @@ export const dataSourceApi = {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
   },
+  createApiJson: (data: Record<string, unknown>) => api.post('/chatbot/data-sources/api-json', data),
   delete: (id: string) => api.delete(`/chatbot/data-sources/${id}`),
   recrawl: (id: string) => api.post(`/chatbot/data-sources/${id}/recrawl`),
   toggleActive: (id: string, isActive: boolean) => api.put(`/chatbot/data-sources/${id}/active`, null, { params: { isActive } }),
-  update: (id: string, data: { name?: string; textContent?: string }) =>
+  update: (id: string, data: Record<string, unknown>) =>
     api.patch(`/chatbot/data-sources/${id}`, data),
 };
 

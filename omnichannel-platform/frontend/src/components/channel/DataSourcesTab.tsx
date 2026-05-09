@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Globe, FileText, Plus, Trash2, RefreshCw, ToggleLeft, ToggleRight,
   CheckCircle, AlertCircle, Clock, Loader2, Upload, Pencil,
-  X, Link2, FilePlus2,
+  X, Link2, FilePlus2, Zap, Plus as PlusIcon,
 } from 'lucide-react';
 import 'quill/dist/quill.snow.css';
 import toast from 'react-hot-toast';
@@ -11,7 +11,7 @@ import Modal from '../common/Modal';
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
-type SourceType   = 'URL' | 'TEXT' | 'FILE';
+type SourceType   = 'URL' | 'TEXT' | 'FILE' | 'API_JSON';
 type SourceStatus = 'PENDING' | 'PROCESSING' | 'READY' | 'FAILED';
 
 interface DataSource {
@@ -28,10 +28,16 @@ interface DataSource {
   isActive: boolean | null;
   createdAt: string;
   updatedAt: string;
+  apiUrl: string | null;
+  apiMethod: string | null;
+  apiHeaders: string | null;
+  apiBody: string | null;
+  apiJsonPath: string | null;
 }
 
 interface UrlRow { id: number; name: string; url: string; crawlSite: boolean; maxPages: number; }
 interface FileRow { id: number; file: File; name: string; }
+interface HeaderRow { id: number; key: string; value: string; }
 
 // ── Rich Text Editor (Quill v2) ──────────────────────────────────────────────
 
@@ -110,6 +116,7 @@ function fmtDate(dt: string | null) {
 let _rid = 1;
 const nid = () => ++_rid;
 const emptyUrl = (): UrlRow => ({ id: nid(), name: '', url: '', crawlSite: false, maxPages: 10 });
+const emptyHeader = (): HeaderRow => ({ id: nid(), key: '', value: '' });
 
 // ── Component ────────────────────────────────────────────────────────────────
 
@@ -126,10 +133,23 @@ export default function DataSourcesTab() {
   const [textName, setTextName]       = useState('');
   const [richContent, setRichContent] = useState('');
 
+  // API JSON form state
+  const [apiName, setApiName]         = useState('');
+  const [apiUrl, setApiUrl]           = useState('');
+  const [apiMethod, setApiMethod]     = useState<'GET' | 'POST'>('GET');
+  const [apiHeaders, setApiHeaders]   = useState<HeaderRow[]>([emptyHeader()]);
+  const [apiBody, setApiBody]         = useState('');
+  const [apiJsonPath, setApiJsonPath] = useState('');
+
   // Edit
   const [editTarget, setEditTarget]   = useState<DataSource | null>(null);
   const [editName, setEditName]       = useState('');
   const [editContent, setEditContent] = useState('');
+  const [editApiHeaders, setEditApiHeaders] = useState<HeaderRow[]>([]);
+  const [editApiBody, setEditApiBody] = useState('');
+  const [editApiJsonPath, setEditApiJsonPath] = useState('');
+  const [editApiUrl, setEditApiUrl]   = useState('');
+  const [editApiMethod, setEditApiMethod] = useState<'GET' | 'POST'>('GET');
   const [editSaving, setEditSaving]   = useState(false);
 
   const load = useCallback(async () => {
@@ -147,7 +167,10 @@ export default function DataSourcesTab() {
     return () => clearInterval(t);
   }, [sources, load]);
 
-  const resetCreate = () => { setUrlRows([emptyUrl()]); setFileRows([]); setTextName(''); setRichContent(''); setActiveTab('URL'); };
+  const resetCreate = () => {
+    setUrlRows([emptyUrl()]); setFileRows([]); setTextName(''); setRichContent(''); setActiveTab('URL');
+    setApiName(''); setApiUrl(''); setApiMethod('GET'); setApiHeaders([emptyHeader()]); setApiBody(''); setApiJsonPath('');
+  };
 
   // ── Handlers ─────────────────────────────────────────────────────────────
 
@@ -168,6 +191,21 @@ export default function DataSourcesTab() {
         if (!fileRows.length) { toast.error('Vui lòng chọn ít nhất một file'); setSaving(false); return; }
         await Promise.all(fileRows.map((r) => dataSourceApi.upload(r.name.trim() || r.file.name, r.file)));
         toast.success(`Đã thêm ${fileRows.length} file – đang xử lý...`);
+      } else if (activeTab === 'API_JSON') {
+        if (!apiName.trim()) { toast.error('Vui lòng nhập tên'); setSaving(false); return; }
+        if (!apiUrl.trim()) { toast.error('Vui lòng nhập API URL'); setSaving(false); return; }
+        const headersObj: Record<string, string> = {};
+        apiHeaders.filter((h) => h.key.trim()).forEach((h) => { headersObj[h.key.trim()] = h.value; });
+        await dataSourceApi.createApiJson({
+          name: apiName.trim(),
+          type: 'API_JSON',
+          apiUrl: apiUrl.trim(),
+          apiMethod,
+          apiHeaders: Object.keys(headersObj).length ? JSON.stringify(headersObj) : undefined,
+          apiBody: apiMethod === 'POST' && apiBody.trim() ? apiBody.trim() : undefined,
+          apiJsonPath: apiJsonPath.trim() || undefined,
+        });
+        toast.success('Đã thêm nguồn API JSON – đang xử lý...');
       } else {
         if (!textName.trim()) { toast.error('Vui lòng nhập tên'); setSaving(false); return; }
         const stripped = richContent.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
@@ -181,14 +219,39 @@ export default function DataSourcesTab() {
     } finally { setSaving(false); }
   };
 
-  const openEdit = (src: DataSource) => { setEditTarget(src); setEditName(src.name); setEditContent(src.originalContent ?? ''); };
+  const openEdit = (src: DataSource) => {
+    setEditTarget(src);
+    setEditName(src.name);
+    setEditContent(src.originalContent ?? '');
+    if (src.type === 'API_JSON') {
+      setEditApiUrl(src.apiUrl ?? '');
+      setEditApiMethod((src.apiMethod as 'GET' | 'POST') ?? 'GET');
+      setEditApiJsonPath(src.apiJsonPath ?? '');
+      setEditApiBody(src.apiBody ?? '');
+      try {
+        const parsed = src.apiHeaders ? JSON.parse(src.apiHeaders) : {};
+        setEditApiHeaders(Object.entries(parsed).map(([k, v]) => ({ id: nid(), key: k, value: String(v) })));
+      } catch {
+        setEditApiHeaders([emptyHeader()]);
+      }
+    }
+  };
 
   const handleSaveEdit = async () => {
     if (!editTarget || !editName.trim()) { toast.error('Tên không được trống'); return; }
     setEditSaving(true);
     try {
-      const payload: { name?: string; textContent?: string } = { name: editName.trim() };
+      const payload: Record<string, unknown> = { name: editName.trim() };
       if (editTarget.type === 'TEXT') payload.textContent = editContent;
+      if (editTarget.type === 'API_JSON') {
+        payload.apiUrl = editApiUrl.trim();
+        payload.apiMethod = editApiMethod;
+        const headersObj: Record<string, string> = {};
+        editApiHeaders.filter((h) => h.key.trim()).forEach((h) => { headersObj[h.key.trim()] = h.value; });
+        payload.apiHeaders = Object.keys(headersObj).length ? JSON.stringify(headersObj) : '';
+        payload.apiBody = editApiBody.trim();
+        payload.apiJsonPath = editApiJsonPath.trim();
+      }
       const res = await dataSourceApi.update(editTarget.id, payload);
       const updated: DataSource = res.data?.data;
       setSources((prev) => prev.map((s) => (s.id === editTarget.id ? updated : s)));
@@ -257,6 +320,7 @@ export default function DataSourcesTab() {
                 <div className="mt-0.5 shrink-0">
                   {src.type === 'URL' ? <Globe className="w-5 h-5 text-blue-400" />
                     : src.type === 'FILE' ? <FilePlus2 className="w-5 h-5 text-orange-400" />
+                    : src.type === 'API_JSON' ? <Zap className="w-5 h-5 text-violet-400" />
                     : <FileText className="w-5 h-5 text-purple-400" />}
                 </div>
 
@@ -313,6 +377,12 @@ export default function DataSourcesTab() {
                       <RefreshCw className="w-4 h-4" />
                     </button>
                   )}
+                  {src.type === 'API_JSON' && (
+                    <button onClick={() => handleRecrawl(src.id)} title="Lấy lại dữ liệu API"
+                      className="p-1.5 rounded hover:bg-gray-100 text-gray-400 hover:text-violet-600 transition">
+                      <RefreshCw className="w-4 h-4" />
+                    </button>
+                  )}
                   <button onClick={() => handleDelete(src.id)} title="Xoá"
                     className="p-1.5 rounded hover:bg-red-50 text-gray-400 hover:text-red-600 transition">
                     <Trash2 className="w-4 h-4" />
@@ -330,9 +400,10 @@ export default function DataSourcesTab() {
           {/* Tab */}
           <div className="flex gap-1 bg-gray-100 p-1 rounded-lg">
             {([
-              { type: 'URL' as SourceType,  icon: <Link2 className="w-4 h-4" />,    label: 'URL / Website' },
-              { type: 'FILE' as SourceType, icon: <Upload className="w-4 h-4" />,   label: 'File PDF/DOCX' },
-              { type: 'TEXT' as SourceType, icon: <FileText className="w-4 h-4" />, label: 'Văn bản' },
+              { type: 'URL' as SourceType,      icon: <Link2 className="w-4 h-4" />,    label: 'URL / Website' },
+              { type: 'FILE' as SourceType,     icon: <Upload className="w-4 h-4" />,   label: 'File PDF/DOCX' },
+              { type: 'TEXT' as SourceType,     icon: <FileText className="w-4 h-4" />, label: 'Văn bản' },
+              { type: 'API_JSON' as SourceType, icon: <Zap className="w-4 h-4" />,      label: 'API JSON' },
             ]).map(({ type, icon, label }) => (
               <button key={type} onClick={() => setActiveTab(type)}
                 className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-md text-sm font-medium transition
@@ -432,6 +503,73 @@ export default function DataSourcesTab() {
             </div>
           )}
 
+          {/* API JSON panel */}
+          {activeTab === 'API_JSON' && (
+            <div className="space-y-3">
+              <p className="text-xs text-gray-500">Kết nối API bên ngoài để chatbot lấy dữ liệu JSON. Hệ thống sẽ gọi API và lưu kết quả vào knowledge base.</p>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Tên nguồn <span className="text-red-500">*</span></label>
+                <input type="text" value={apiName} onChange={(e) => setApiName(e.target.value)}
+                  placeholder="Ví dụ: Danh sách sản phẩm ERP"
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              </div>
+              <div className="flex gap-2">
+                <div className="w-28 shrink-0">
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Phương thức</label>
+                  <select value={apiMethod} onChange={(e) => setApiMethod(e.target.value as 'GET' | 'POST')}
+                    className="w-full border border-gray-300 rounded-lg px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <option value="GET">GET</option>
+                    <option value="POST">POST</option>
+                  </select>
+                </div>
+                <div className="flex-1">
+                  <label className="block text-sm font-medium text-gray-700 mb-1">API URL <span className="text-red-500">*</span></label>
+                  <input type="url" value={apiUrl} onChange={(e) => setApiUrl(e.target.value)}
+                    placeholder="https://api.example.com/products"
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Headers <span className="text-xs font-normal text-gray-400">(key-value, dùng cho API key, Bearer token...)</span></label>
+                <div className="space-y-1.5">
+                  {apiHeaders.map((h) => (
+                    <div key={h.id} className="flex gap-2 items-center">
+                      <input type="text" placeholder="Header name" value={h.key}
+                        onChange={(e) => setApiHeaders((prev) => prev.map((r) => r.id === h.id ? { ...r, key: e.target.value } : r))}
+                        className="w-40 border border-gray-300 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                      <input type="text" placeholder="Value" value={h.value}
+                        onChange={(e) => setApiHeaders((prev) => prev.map((r) => r.id === h.id ? { ...r, value: e.target.value } : r))}
+                        className="flex-1 border border-gray-300 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                      <button onClick={() => setApiHeaders((prev) => prev.filter((r) => r.id !== h.id))}
+                        className="p-1.5 rounded hover:bg-red-50 text-gray-400 hover:text-red-500">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                  <button onClick={() => setApiHeaders((prev) => [...prev, emptyHeader()])}
+                    className="inline-flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700">
+                    <PlusIcon className="w-3 h-3" /> Thêm header
+                  </button>
+                </div>
+              </div>
+              {apiMethod === 'POST' && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Request Body <span className="text-xs font-normal text-gray-400">(JSON)</span></label>
+                  <textarea value={apiBody} onChange={(e) => setApiBody(e.target.value)} rows={3}
+                    placeholder={'{\n  "key": "value"\n}'}
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                </div>
+              )}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">JSON Path <span className="text-xs font-normal text-gray-400">(tuỳ chọn – đường dẫn đến dữ liệu trong response)</span></label>
+                <input type="text" value={apiJsonPath} onChange={(e) => setApiJsonPath(e.target.value)}
+                  placeholder="Ví dụ: data.items  hoặc  results"
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                <p className="text-xs text-gray-400 mt-1">Để trống nếu muốn dùng toàn bộ response JSON.</p>
+              </div>
+            </div>
+          )}
+
           <div className="flex justify-end gap-2 pt-1">
             <button onClick={() => setShowCreate(false)}
               className="px-4 py-2 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50">Huỷ</button>
@@ -482,6 +620,64 @@ export default function DataSourcesTab() {
               <div className="text-sm text-gray-500 bg-orange-50 border border-orange-100 rounded-lg px-3 py-2">
                 File: <strong>{editTarget.sourceUrl}</strong>
                 <p className="text-xs text-gray-400 mt-1">Để thay thế, xoá nguồn này và tải lên file mới.</p>
+              </div>
+            )}
+
+            {editTarget.type === 'API_JSON' && (
+              <div className="space-y-3 border border-violet-100 bg-violet-50 rounded-lg p-3">
+                <p className="text-xs font-semibold text-violet-700">Cấu hình API</p>
+                <div className="flex gap-2">
+                  <div className="w-28 shrink-0">
+                    <label className="block text-xs font-medium text-gray-700 mb-1">Phương thức</label>
+                    <select value={editApiMethod} onChange={(e) => setEditApiMethod(e.target.value as 'GET' | 'POST')}
+                      className="w-full border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-violet-400">
+                      <option value="GET">GET</option>
+                      <option value="POST">POST</option>
+                    </select>
+                  </div>
+                  <div className="flex-1">
+                    <label className="block text-xs font-medium text-gray-700 mb-1">API URL</label>
+                    <input type="url" value={editApiUrl} onChange={(e) => setEditApiUrl(e.target.value)}
+                      className="w-full border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-violet-400" />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">Headers</label>
+                  <div className="space-y-1.5">
+                    {editApiHeaders.map((h) => (
+                      <div key={h.id} className="flex gap-2 items-center">
+                        <input type="text" placeholder="Header name" value={h.key}
+                          onChange={(e) => setEditApiHeaders((prev) => prev.map((r) => r.id === h.id ? { ...r, key: e.target.value } : r))}
+                          className="w-36 border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-violet-400" />
+                        <input type="text" placeholder="Value" value={h.value}
+                          onChange={(e) => setEditApiHeaders((prev) => prev.map((r) => r.id === h.id ? { ...r, value: e.target.value } : r))}
+                          className="flex-1 border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-violet-400" />
+                        <button onClick={() => setEditApiHeaders((prev) => prev.filter((r) => r.id !== h.id))}
+                          className="p-1 rounded hover:bg-red-50 text-gray-400 hover:text-red-500">
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                    <button onClick={() => setEditApiHeaders((prev) => [...prev, emptyHeader()])}
+                      className="inline-flex items-center gap-1 text-xs text-violet-600 hover:text-violet-700">
+                      <PlusIcon className="w-3 h-3" /> Thêm header
+                    </button>
+                  </div>
+                </div>
+                {editApiMethod === 'POST' && (
+                  <div>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">Request Body (JSON)</label>
+                    <textarea value={editApiBody} onChange={(e) => setEditApiBody(e.target.value)} rows={3}
+                      className="w-full border border-gray-300 rounded-lg px-2 py-1.5 text-sm font-mono bg-white focus:outline-none focus:ring-2 focus:ring-violet-400" />
+                  </div>
+                )}
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">JSON Path <span className="text-gray-400 font-normal">(tuỳ chọn)</span></label>
+                  <input type="text" value={editApiJsonPath} onChange={(e) => setEditApiJsonPath(e.target.value)}
+                    placeholder="data.items"
+                    className="w-full border border-gray-300 rounded-lg px-2 py-1.5 text-sm font-mono bg-white focus:outline-none focus:ring-2 focus:ring-violet-400" />
+                </div>
+                <p className="text-xs text-gray-500">Thay đổi cấu hình API sẽ tự động lấy lại dữ liệu.</p>
               </div>
             )}
 
