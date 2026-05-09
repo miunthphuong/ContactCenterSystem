@@ -2,12 +2,16 @@ const CUSTOMER_PAGE_SIZE_OPTIONS_KEY = 'settings.customerPageSizeOptions';
 const CUSTOMER_DEFAULT_PAGE_SIZE_KEY = 'settings.customerDefaultPageSize';
 const TICKET_PAGE_SIZE_OPTIONS_KEY = 'settings.ticketPageSizeOptions';
 const TICKET_DEFAULT_PAGE_SIZE_KEY = 'settings.ticketDefaultPageSize';
+const USER_PAGE_SIZE_OPTIONS_KEY = 'settings.userPageSizeOptions';
+const USER_DEFAULT_PAGE_SIZE_KEY = 'settings.userDefaultPageSize';
 const DEPARTMENT_OPTIONS_KEY = 'settings.departmentOptions';
 
 const FALLBACK_CUSTOMER_PAGE_SIZE_OPTIONS = [5, 10, 20, 30, 40, 50];
 const FALLBACK_CUSTOMER_DEFAULT_PAGE_SIZE = 10;
 const FALLBACK_TICKET_PAGE_SIZE_OPTIONS = [10, 20, 30, 50];
 const FALLBACK_TICKET_DEFAULT_PAGE_SIZE = 20;
+const FALLBACK_USER_PAGE_SIZE_OPTIONS = [5, 10, 20, 30, 50];
+const FALLBACK_USER_DEFAULT_PAGE_SIZE = 10;
 const FALLBACK_DEPARTMENT_OPTIONS = ['Customer Support', 'Marketing', 'Admin'];
 
 function sanitizeDepartmentOptions(options: string[]) {
@@ -158,6 +162,44 @@ export function setTicketDefaultPageSize(size: number) {
   const options = getTicketPageSizeOptions();
   const normalized = options.includes(size) ? size : options[0];
   window.localStorage.setItem(TICKET_DEFAULT_PAGE_SIZE_KEY, String(normalized));
+}
+
+export function getUserPageSizeOptions() {
+  if (typeof window === 'undefined') return FALLBACK_USER_PAGE_SIZE_OPTIONS;
+  const raw = window.localStorage.getItem(USER_PAGE_SIZE_OPTIONS_KEY);
+  if (!raw) return FALLBACK_USER_PAGE_SIZE_OPTIONS;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return FALLBACK_USER_PAGE_SIZE_OPTIONS;
+    return sanitizePageSizeOptions(parsed.map(Number));
+  } catch {
+    return FALLBACK_USER_PAGE_SIZE_OPTIONS;
+  }
+}
+
+export function setUserPageSizeOptions(options: number[]) {
+  if (typeof window === 'undefined') return;
+  const sanitized = sanitizePageSizeOptions(options);
+  window.localStorage.setItem(USER_PAGE_SIZE_OPTIONS_KEY, JSON.stringify(sanitized));
+  const currentDefault = getUserDefaultPageSize();
+  if (!sanitized.includes(currentDefault)) {
+    window.localStorage.setItem(USER_DEFAULT_PAGE_SIZE_KEY, String(sanitized[0]));
+  }
+}
+
+export function getUserDefaultPageSize() {
+  const options = getUserPageSizeOptions();
+  if (typeof window === 'undefined') return FALLBACK_USER_DEFAULT_PAGE_SIZE;
+  const raw = window.localStorage.getItem(USER_DEFAULT_PAGE_SIZE_KEY);
+  const parsed = raw ? Number(raw) : FALLBACK_USER_DEFAULT_PAGE_SIZE;
+  return options.includes(parsed) ? parsed : options[0];
+}
+
+export function setUserDefaultPageSize(size: number) {
+  if (typeof window === 'undefined') return;
+  const options = getUserPageSizeOptions();
+  const normalized = options.includes(size) ? size : options[0];
+  window.localStorage.setItem(USER_DEFAULT_PAGE_SIZE_KEY, String(normalized));
 }
 
 const MAX_PINNED_CONVERSATIONS_KEY = 'settings.maxPinnedConversations';

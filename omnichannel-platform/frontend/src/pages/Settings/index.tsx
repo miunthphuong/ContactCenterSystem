@@ -30,6 +30,10 @@ import {
   getTicketPageSizeOptions,
   setTicketDefaultPageSize,
   setTicketPageSizeOptions,
+  getUserDefaultPageSize,
+  getUserPageSizeOptions,
+  setUserDefaultPageSize,
+  setUserPageSizeOptions,
   getMaxPinnedConversations,
   setMaxPinnedConversations,
 } from '../../utils/adminSettings';
@@ -218,6 +222,8 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
       customerDefaultPageSize: String(getCustomerDefaultPageSize()),
       ticketPageSizeOptions: formatPageSizeOptions(getTicketPageSizeOptions()),
       ticketDefaultPageSize: String(getTicketDefaultPageSize()),
+      userPageSizeOptions: formatPageSizeOptions(getUserPageSizeOptions()),
+      userDefaultPageSize: String(getUserDefaultPageSize()),
       maxPinnedConversations: String(getMaxPinnedConversations()),
       attachmentMaxFileSizeMb: '100',
       attachmentMaxFilesPerUpload: '10',
@@ -229,6 +235,8 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
 
   const ticketPageSizeOptionsInput = watch('ticketPageSizeOptions');
   const parsedTicketPageSizeOptions = parsePageSizeOptionsInput(ticketPageSizeOptionsInput || '');
+  const userPageSizeOptionsInput = watch('userPageSizeOptions');
+  const parsedUserPageSizeOptions = parsePageSizeOptionsInput(userPageSizeOptionsInput || '');
   const showCompany = view === 'company';
   const showLists = view === 'lists';
   const showAttachments = view === 'attachments';
@@ -246,6 +254,13 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
       setValue('ticketDefaultPageSize', parsedTicketPageSizeOptions.map(String).includes(currentDefault) ? currentDefault : String(parsedTicketPageSizeOptions[0]));
     }
   }, [parsedTicketPageSizeOptions, setValue, watch]);
+
+  useEffect(() => {
+    const currentDefault = String(getUserDefaultPageSize());
+    if (!parsedUserPageSizeOptions.map(String).includes(watch('userDefaultPageSize'))) {
+      setValue('userDefaultPageSize', parsedUserPageSizeOptions.map(String).includes(currentDefault) ? currentDefault : String(parsedUserPageSizeOptions[0]));
+    }
+  }, [parsedUserPageSizeOptions, setValue, watch]);
 
   useEffect(() => {
     attachmentSettingsApi.getSettings()
@@ -271,6 +286,9 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
     const ticketOptions = parsePageSizeOptionsInput(data.ticketPageSizeOptions || '');
     setTicketPageSizeOptions(ticketOptions);
     setTicketDefaultPageSize(Number(data.ticketDefaultPageSize));
+    const userOptions = parsePageSizeOptionsInput(data.userPageSizeOptions || '');
+    setUserPageSizeOptions(userOptions);
+    setUserDefaultPageSize(Number(data.userDefaultPageSize));
     const departments = parseDepartmentOptionsInput(data.departmentOptions || '');
     setDepartmentOptions(departments);
     const maxPinned = Number(data.maxPinnedConversations);
@@ -284,6 +302,8 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
     setValue('customerDefaultPageSize', String(getCustomerDefaultPageSize()));
     setValue('ticketPageSizeOptions', formatPageSizeOptions(ticketOptions));
     setValue('ticketDefaultPageSize', String(getTicketDefaultPageSize()));
+    setValue('userPageSizeOptions', formatPageSizeOptions(userOptions));
+    setValue('userDefaultPageSize', String(getUserDefaultPageSize()));
     setValue('timezone', getCompanyTimezone());
     setValue('language', getCompanyLanguage());
     toast.success('Settings saved');
@@ -330,6 +350,87 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
 
       {showLists && (
       <SettingsSection
+        title="Pagination"
+        description="Configure page size options for each list page. These settings persist per browser."
+      >
+        <div className="space-y-8 max-w-xl">
+          {/* User List */}
+          <div>
+            <h3 className="text-sm font-semibold text-gray-800 mb-3 pb-1.5 border-b border-gray-100">User Management</h3>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Allowed page sizes</label>
+                <input
+                  {...register('userPageSizeOptions')}
+                  className="input-field"
+                  placeholder="5, 10, 20, 30, 50"
+                />
+                <p className="mt-1 text-xs text-gray-500">Comma-separated numbers. Example: 5, 10, 20, 30, 50</p>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Default page size</label>
+                <select {...register('userDefaultPageSize')} className="input-field max-w-xs">
+                  {parsedUserPageSizeOptions.map((size) => (
+                    <option key={size} value={String(size)}>{size} items</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Customer List */}
+          <div>
+            <h3 className="text-sm font-semibold text-gray-800 mb-3 pb-1.5 border-b border-gray-100">Customer List</h3>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Allowed page sizes</label>
+                <input
+                  {...register('customerPageSizeOptions')}
+                  className="input-field"
+                  placeholder="5, 10, 20, 30, 40, 50"
+                />
+                <p className="mt-1 text-xs text-gray-500">Comma-separated numbers. Example: 5, 10, 20, 30, 40, 50</p>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Default page size</label>
+                <select {...register('customerDefaultPageSize')} className="input-field max-w-xs">
+                  {parsedPageSizeOptions.map((size) => (
+                    <option key={size} value={String(size)}>{size} items</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Ticket List */}
+          <div>
+            <h3 className="text-sm font-semibold text-gray-800 mb-3 pb-1.5 border-b border-gray-100">Ticket List</h3>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Allowed page sizes</label>
+                <input
+                  {...register('ticketPageSizeOptions')}
+                  className="input-field"
+                  placeholder="10, 20, 30, 50"
+                />
+                <p className="mt-1 text-xs text-gray-500">Comma-separated numbers. Example: 10, 20, 30, 50</p>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Default page size</label>
+                <select {...register('ticketDefaultPageSize')} className="input-field max-w-xs">
+                  {parsedTicketPageSizeOptions.map((size) => (
+                    <option key={size} value={String(size)}>{size} items</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+      </SettingsSection>
+      )}
+
+      {showLists && (
+      <SettingsSection
         title="Department List"
         description="Configure department options used in User Management and Edit User form."
       >
@@ -341,34 +442,6 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
             placeholder="Customer Support, Marketing, Admin"
           />
           <p className="text-xs text-gray-500">Use comma-separated values. Example: Customer Support, Marketing, Admin</p>
-        </div>
-      </SettingsSection>
-      )}
-
-      {showLists && (
-      <SettingsSection
-        title="Customer List"
-        description="Configure the page size options shown on the Customers page for admins and agents."
-      >
-        <div className="space-y-4 max-w-xl">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Allowed page sizes</label>
-            <input
-              {...register('customerPageSizeOptions')}
-              className="input-field"
-              placeholder="5, 10, 20, 30, 40, 50"
-            />
-            <p className="mt-1 text-xs text-gray-500">Use comma-separated numbers. Example: 5, 10, 20, 30, 40, 50</p>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Default page size</label>
-            <select {...register('customerDefaultPageSize')} className="input-field max-w-xs">
-              {parsedPageSizeOptions.map((size) => (
-                <option key={size} value={String(size)}>{size} items</option>
-              ))}
-            </select>
-            <p className="mt-1 text-xs text-gray-500">The Customers page will use this value first, and users can still switch within the allowed list.</p>
-          </div>
         </div>
       </SettingsSection>
       )}
@@ -388,34 +461,6 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
             className="input-field"
           />
           <p className="text-xs text-gray-500">Default is 3. Agents will see a warning when they reach this limit.</p>
-        </div>
-      </SettingsSection>
-      )}
-
-      {showLists && (
-      <SettingsSection
-        title="Ticket List"
-        description="Configure the page size options shown on the Tickets page for admins and agents."
-      >
-        <div className="space-y-4 max-w-xl">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Allowed page sizes</label>
-            <input
-              {...register('ticketPageSizeOptions')}
-              className="input-field"
-              placeholder="10, 20, 30, 50"
-            />
-            <p className="mt-1 text-xs text-gray-500">Use comma-separated numbers. Example: 10, 20, 30, 50</p>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Default page size</label>
-            <select {...register('ticketDefaultPageSize')} className="input-field max-w-xs">
-              {parsedTicketPageSizeOptions.map((size) => (
-                <option key={size} value={String(size)}>{size} items</option>
-              ))}
-            </select>
-            <p className="mt-1 text-xs text-gray-500">The Tickets page will use this value first, and users can still switch within the allowed list.</p>
-          </div>
         </div>
       </SettingsSection>
       )}

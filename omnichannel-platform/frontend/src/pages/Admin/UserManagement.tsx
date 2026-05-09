@@ -16,6 +16,7 @@ import {
 import toast from 'react-hot-toast';
 import Avatar from '../../components/common/Avatar';
 import Badge from '../../components/common/Badge';
+import Pagination from '../../components/common/Pagination';
 import EditUserModal from '../../components/admin/EditUserModal';
 import { authApi } from '../../services/api';
 import { User, UserStatus } from '../../types';
@@ -28,7 +29,7 @@ import {
 } from '../../utils/rbac';
 import { useAppSelector } from '../../hooks';
 import { formatRelativeTime, getUserIdShort } from '../../utils/format';
-import { getDepartmentOptions } from '../../utils/adminSettings';
+import { getDepartmentOptions, getUserDefaultPageSize, getUserPageSizeOptions } from '../../utils/adminSettings';
 import { cn } from '../../utils/cn';
 
 const ROLE_BADGE_VARIANT: Record<BusinessRole, 'primary' | 'success' | 'warning' | 'default'> = {
@@ -70,6 +71,10 @@ export default function UserManagement() {
 
   const [sortField, setSortField] = useState<'id' | 'fullName' | 'department' | 'manager' | 'role' | 'status' | 'lastLoginAt' | ''>('');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+
+  const [page, setPage] = useState(0);
+  const [pageSize, setPageSize] = useState(() => getUserDefaultPageSize());
+  const [pageSizeOptions] = useState(() => getUserPageSizeOptions());
 
   useEffect(() => {
     const loadUsers = async () => {
@@ -123,6 +128,11 @@ export default function UserManagement() {
     };
     loadUsers();
   }, []);
+
+  // Reset to page 0 whenever filters or sort changes
+  useEffect(() => {
+    setPage(0);
+  }, [query, roleFilter, statusFilter, departmentFilter, sortField, sortDir]);
 
   const stats = useMemo(() => {
     const total = users.length;
@@ -406,6 +416,16 @@ export default function UserManagement() {
     [users]
   );
 
+  const paginatedUsers = useMemo(
+    () => filteredUsers.slice(page * pageSize, (page + 1) * pageSize),
+    [filteredUsers, page, pageSize]
+  );
+
+  const handlePageSizeChange = (size: number) => {
+    setPageSize(size);
+    setPage(0);
+  };
+
   const toggleSort = (field: 'id' | 'fullName' | 'department' | 'manager' | 'role' | 'status' | 'lastLoginAt') => {
     if (sortField === field) {
       setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
@@ -522,6 +542,9 @@ export default function UserManagement() {
           <span className="inline-flex items-center gap-1.5">
             <Filter className="w-3.5 h-3.5" />
             Showing {filteredUsers.length} / {users.length} users
+            {filteredUsers.length !== users.length && (
+              <span className="text-gray-400">(filtered)</span>
+            )}
           </span>
           {(query || roleFilter !== 'ALL' || statusFilter !== 'ALL' || departmentFilter !== 'ALL') && (
             <button
@@ -560,6 +583,12 @@ export default function UserManagement() {
             <p className="font-medium text-gray-700">No users found</p>
             <p className="text-gray-500 mt-1">Try adjusting your search or filters.</p>
           </div>
+        ) : paginatedUsers.length === 0 ? (
+          <div className="py-16 text-center text-gray-500 text-sm">
+            <Users className="w-8 h-8 mx-auto text-gray-300 mb-2" />
+            <p className="font-medium text-gray-700">No users found</p>
+            <p className="text-gray-500 mt-1">Try adjusting your search or filters.</p>
+          </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="min-w-full text-sm">
@@ -575,11 +604,11 @@ export default function UserManagement() {
                 </tr>
               </thead>
                 <tbody>
-                {filteredUsers.map((user, idx) => {
+                {paginatedUsers.map((user, idx) => {
                   const effectiveRole = getEffectiveRoleForUser(user);
                   const manager = managers[user.id];
                   const currentDept = user.department || 'No Department';
-                  const prevDept = idx > 0 ? (filteredUsers[idx - 1].department || 'No Department') : null;
+                  const prevDept = idx > 0 ? (paginatedUsers[idx - 1].department || 'No Department') : null;
                   const isDeptChange = currentDept !== prevDept;
 
                     return (
@@ -659,6 +688,15 @@ export default function UserManagement() {
                 })}
               </tbody>
             </table>
+            <Pagination
+              page={page}
+              totalPages={Math.ceil(filteredUsers.length / pageSize)}
+              totalElements={filteredUsers.length}
+              size={pageSize}
+              onPageChange={setPage}
+              pageSizeOptions={pageSizeOptions}
+              onPageSizeChange={handlePageSizeChange}
+            />
           </div>
         )}
       </div>
