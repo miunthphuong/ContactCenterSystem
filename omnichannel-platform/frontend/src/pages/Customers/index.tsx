@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Download, Filter, X } from 'lucide-react';
+import { Plus, Download, Filter, X, Users, CheckCircle2, UserX, Star } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
 import { useAppDispatch, useAppSelector } from '../../hooks';
@@ -89,6 +89,13 @@ export default function Customers() {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [showFilterPanel]);
+
+  const customerStats = useMemo(() => ({
+    total: totalElements,
+    active: customers.filter((c) => ['ACTIVE', 'LOYAL', 'VIP'].includes(c.stage)).length,
+    newCount: customers.filter((c) => ['NEW', 'PROSPECT', 'LEAD'].includes(c.stage)).length,
+    churned: customers.filter((c) => ['CHURNED', 'INACTIVE'].includes(c.stage)).length,
+  }), [customers, totalElements]);
 
   const filteredCustomers = useMemo(
     () => customers.filter((customer) => {
@@ -272,30 +279,28 @@ export default function Customers() {
 
   return (
     <div className="p-6 space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Customers</h1>
-          <p className="text-sm text-gray-500 mt-0.5">{totalElements.toLocaleString()} total customers</p>
-        </div>
-        <div className="flex gap-2">
-          <button
-            onClick={handleExport}
-            disabled={loading || filteredCustomers.length === 0}
-            className="btn-secondary flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Download className="w-4 h-4" /> Export
-          </button>
-          <button onClick={() => setShowCreate(true)} className="btn-primary flex items-center gap-2">
-            <Plus className="w-4 h-4" /> Add Customer
-          </button>
+      <div className="rounded-2xl bg-gradient-to-r from-[#173057] via-[#1f4d8f] to-[#2d6dc8] px-6 py-5 text-white shadow-lg">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Customers</h1>
+            <p className="text-sm text-white/80 mt-1">
+              Manage customer profiles, stages, and loyalty in one place.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 min-w-[280px]">
+            <StatPill icon={<Users className="w-4 h-4" />} label="Customers" value={customerStats.total} />
+            <StatPill icon={<CheckCircle2 className="w-4 h-4" />} label="Active" value={customerStats.active} />
+            <StatPill icon={<Star className="w-4 h-4" />} label="New" value={customerStats.newCount} />
+            <StatPill icon={<UserX className="w-4 h-4" />} label="Churned" value={customerStats.churned} />
+          </div>
         </div>
       </div>
 
-      <div className="flex gap-3">
+      <div className="flex gap-3 flex-wrap">
         <SearchInput
           placeholder="Search by name, phone, email..."
           onChange={handleSearch}
-          className="flex-1 max-w-md"
+          className="flex-1 min-w-[200px]"
         />
         <div className="relative" ref={filterRef}>
           <button
@@ -342,6 +347,18 @@ export default function Customers() {
               </div>
             </div>
           )}
+        </div>
+        <div className="flex gap-2 ml-auto">
+          <button
+            onClick={handleExport}
+            disabled={loading || filteredCustomers.length === 0}
+            className="btn-secondary flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Download className="w-4 h-4" /> Export
+          </button>
+          <button onClick={() => setShowCreate(true)} className="btn-primary flex items-center gap-2">
+            <Plus className="w-4 h-4" /> Add Customer
+          </button>
         </div>
       </div>
 
@@ -409,6 +426,26 @@ export default function Customers() {
           dispatch(fetchCustomers({ page: 0, size: pageSize }));
         }}
       />
+    </div>
+  );
+}
+
+function StatPill({
+  icon,
+  label,
+  value,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: number;
+}) {
+  return (
+    <div className="rounded-xl bg-white/15 border border-white/20 px-3 py-2">
+      <p className="text-[11px] uppercase tracking-wide text-white/75">{label}</p>
+      <div className="mt-1 flex items-center justify-between">
+        <span className="text-lg font-semibold text-white">{value}</span>
+        <span className="text-white/80">{icon}</span>
+      </div>
     </div>
   );
 }

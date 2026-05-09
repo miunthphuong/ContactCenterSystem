@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Filter, RefreshCw, AlertCircle, Clock, CheckCircle2, ChevronUp, ChevronDown, Download } from 'lucide-react';
+import { Plus, Filter, RefreshCw, AlertCircle, Clock, CheckCircle2, ChevronUp, ChevronDown, Download, LayoutList } from 'lucide-react';
 import { format } from 'date-fns';
 import { useAppDispatch, useAppSelector } from '../../hooks';
 import { fetchTickets, createTicket, updateTicketStatus } from '../../store/slices/ticketSlice';
@@ -356,33 +356,30 @@ export default function Tickets() {
     );
   }
 
+  const ticketStats = useMemo(() => ({
+    total: totalElements,
+    open: tickets.filter((t) => t.status === 'OPEN').length,
+    inProgress: tickets.filter((t) => t.status === 'IN_PROGRESS').length,
+    resolved: tickets.filter((t) => ['RESOLVED', 'CLOSED'].includes(t.status)).length,
+  }), [tickets, totalElements]);
+
   return (
     <div className="p-6 space-y-4">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Tickets</h1>
-          <p className="text-sm text-gray-500 mt-0.5">{totalElements.toLocaleString()} total tickets</p>
-        </div>
-        <div className="flex gap-2">
-          <button
-            onClick={() => dispatch(fetchTickets({ status: statusFilter || undefined, page, size: pageSize }))}
-            className="btn-secondary flex items-center gap-2"
-          >
-            <RefreshCw className="w-4 h-4" />
-          </button>
-          <button
-            onClick={handleExportExcel}
-            className="btn-secondary flex items-center gap-2"
-          >
-            <Download className="w-4 h-4" /> Export
-          </button>
-          <button
-            onClick={() => setShowCreate(true)}
-            className="btn-primary flex items-center gap-2"
-          >
-            <Plus className="w-4 h-4" /> New Ticket
-          </button>
+      <div className="rounded-2xl bg-gradient-to-r from-[#173057] via-[#1f4d8f] to-[#2d6dc8] px-6 py-5 text-white shadow-lg">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Tickets</h1>
+            <p className="text-sm text-white/80 mt-1">
+              Track, prioritize, and resolve customer support tickets in one place.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 min-w-[280px]">
+            <StatPill icon={<LayoutList className="w-4 h-4" />} label="Tickets" value={ticketStats.total} />
+            <StatPill icon={<AlertCircle className="w-4 h-4" />} label="Open" value={ticketStats.open} />
+            <StatPill icon={<Clock className="w-4 h-4" />} label="In Progress" value={ticketStats.inProgress} />
+            <StatPill icon={<CheckCircle2 className="w-4 h-4" />} label="Resolved" value={ticketStats.resolved} />
+          </div>
         </div>
       </div>
 
@@ -418,6 +415,20 @@ export default function Tickets() {
             </span>
           )}
         </button>
+        <div className="flex gap-2 ml-auto">
+          <button
+            onClick={() => dispatch(fetchTickets({ status: statusFilter || undefined, page, size: pageSize }))}
+            className="btn-secondary flex items-center gap-2"
+          >
+            <RefreshCw className="w-4 h-4" />
+          </button>
+          <button onClick={handleExportExcel} className="btn-secondary flex items-center gap-2">
+            <Download className="w-4 h-4" /> Export
+          </button>
+          <button onClick={() => setShowCreate(true)} className="btn-primary flex items-center gap-2">
+            <Plus className="w-4 h-4" /> New Ticket
+          </button>
+        </div>
       </div>
 
       {showAdvancedFilter && (
@@ -624,6 +635,26 @@ export default function Tickets() {
           dispatch(fetchTickets({ page: 0 }));
         }}
       />
+    </div>
+  );
+}
+
+function StatPill({
+  icon,
+  label,
+  value,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: number;
+}) {
+  return (
+    <div className="rounded-xl bg-white/15 border border-white/20 px-3 py-2">
+      <p className="text-[11px] uppercase tracking-wide text-white/75">{label}</p>
+      <div className="mt-1 flex items-center justify-between">
+        <span className="text-lg font-semibold text-white">{value}</span>
+        <span className="text-white/80">{icon}</span>
+      </div>
     </div>
   );
 }
