@@ -205,6 +205,47 @@ export function setUserDefaultPageSize(size: number) {
 const MAX_PINNED_CONVERSATIONS_KEY = 'settings.maxPinnedConversations';
 const FALLBACK_MAX_PINNED_CONVERSATIONS = 3;
 
+const CHATBOT_DATA_PAGE_SIZE_OPTIONS_KEY = 'settings.chatbotDataPageSizeOptions';
+const CHATBOT_DATA_DEFAULT_PAGE_SIZE_KEY = 'settings.chatbotDataDefaultPageSize';
+const FALLBACK_CHATBOT_DATA_PAGE_SIZE_OPTIONS = [10, 20, 50];
+const FALLBACK_CHATBOT_DATA_DEFAULT_PAGE_SIZE = 10;
+
+export function getChatbotDataPageSizeOptions() {
+  if (typeof window === 'undefined') return FALLBACK_CHATBOT_DATA_PAGE_SIZE_OPTIONS;
+  const raw = window.localStorage.getItem(CHATBOT_DATA_PAGE_SIZE_OPTIONS_KEY);
+  if (!raw) return FALLBACK_CHATBOT_DATA_PAGE_SIZE_OPTIONS;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return FALLBACK_CHATBOT_DATA_PAGE_SIZE_OPTIONS;
+    return sanitizePageSizeOptions(parsed.map(Number));
+  } catch { return FALLBACK_CHATBOT_DATA_PAGE_SIZE_OPTIONS; }
+}
+
+export function setChatbotDataPageSizeOptions(options: number[]) {
+  if (typeof window === 'undefined') return;
+  const sanitized = sanitizePageSizeOptions(options);
+  window.localStorage.setItem(CHATBOT_DATA_PAGE_SIZE_OPTIONS_KEY, JSON.stringify(sanitized));
+  const currentDefault = getChatbotDataDefaultPageSize();
+  if (!sanitized.includes(currentDefault)) {
+    window.localStorage.setItem(CHATBOT_DATA_DEFAULT_PAGE_SIZE_KEY, String(sanitized[0]));
+  }
+}
+
+export function getChatbotDataDefaultPageSize() {
+  const options = getChatbotDataPageSizeOptions();
+  if (typeof window === 'undefined') return FALLBACK_CHATBOT_DATA_DEFAULT_PAGE_SIZE;
+  const raw = window.localStorage.getItem(CHATBOT_DATA_DEFAULT_PAGE_SIZE_KEY);
+  const parsed = raw ? Number(raw) : FALLBACK_CHATBOT_DATA_DEFAULT_PAGE_SIZE;
+  return options.includes(parsed) ? parsed : options[0];
+}
+
+export function setChatbotDataDefaultPageSize(size: number) {
+  if (typeof window === 'undefined') return;
+  const options = getChatbotDataPageSizeOptions();
+  const normalized = options.includes(size) ? size : options[0];
+  window.localStorage.setItem(CHATBOT_DATA_DEFAULT_PAGE_SIZE_KEY, String(normalized));
+}
+
 const COMPANY_TIMEZONE_KEY = 'settings.companyTimezone';
 const COMPANY_LANGUAGE_KEY = 'settings.companyLanguage';
 

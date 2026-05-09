@@ -55,12 +55,12 @@ export default function Pagination({
       <div className={cn('flex items-center', compact ? 'gap-2' : 'gap-3')}>
         {!compact && (
           <p className="text-sm text-gray-500">
-            Showing {from}–{to} of {totalElements} results
+            Hiển thị {from}–{to} / {totalElements} mục
           </p>
         )}
         {pageSizeOptions?.length && onPageSizeChange && (
           <label className={cn('flex items-center text-sm text-gray-500', compact ? 'gap-1' : 'gap-2')}>
-            <span>{compact ? 'Rows' : 'Per page'}</span>
+            <span>{compact ? 'Dòng' : 'Mỗi trang'}</span>
             <select
               value={size}
               onChange={(e) => onPageSizeChange(Number(e.target.value))}

@@ -8,6 +8,8 @@ import 'quill/dist/quill.snow.css';
 import toast from 'react-hot-toast';
 import { dataSourceApi } from '../../services/api';
 import Modal from '../common/Modal';
+import Pagination from '../common/Pagination';
+import { getChatbotDataDefaultPageSize, getChatbotDataPageSizeOptions } from '../../utils/adminSettings';
 
 // ── Types ───────────────────────────────────────────────────────────────────
 
@@ -135,6 +137,8 @@ export default function DataSourcesTab() {
   const [loading, setLoading]     = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [listTab, setListTab]     = useState<SourceType | 'ALL'>('ALL');
+  const [listPage, setListPage]   = useState(0);
+  const [listPageSize, setListPageSize] = useState(() => getChatbotDataDefaultPageSize());
   const [saving, setSaving]       = useState(false);
 
   // Create form
@@ -443,6 +447,9 @@ export default function DataSourcesTab() {
         ] as { key: SourceType | 'ALL'; label: string; icon: React.ReactNode }[]).filter((t) => t.key === 'ALL' || sources.some((s) => s.type === t.key));
 
         const filtered = listTab === 'ALL' ? sources : sources.filter((s) => s.type === listTab);
+        const totalPages = Math.max(1, Math.ceil(filtered.length / listPageSize));
+        const safePage = Math.min(listPage, totalPages - 1);
+        const paged = filtered.slice(safePage * listPageSize, (safePage + 1) * listPageSize);
 
         const tabColors: Record<SourceType | 'ALL', string> = {
           ALL:         'text-blue-700 bg-white shadow-sm',
@@ -458,7 +465,7 @@ export default function DataSourcesTab() {
             {/* Tab bar */}
             <div className="flex gap-1 bg-gray-100 p-1 rounded-lg overflow-x-auto">
               {listTabs.map(({ key, label, icon }) => (
-                <button key={key} onClick={() => setListTab(key)}
+                <button key={key} onClick={() => { setListTab(key); setListPage(0); }}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition
                     ${listTab === key ? tabColors[key] : 'text-gray-500 hover:text-gray-700'}`}>
                   {icon}{label}
@@ -476,7 +483,7 @@ export default function DataSourcesTab() {
               </div>
             ) : (
               <div className="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden">
-                {filtered.map((src) => {
+                {paged.map((src) => {
                   const inactive = src.isActive === false;
                   return (
                     <div key={src.id} className={`flex items-start gap-3 p-4 transition hover:bg-gray-50 ${inactive ? 'opacity-50 bg-gray-50' : 'bg-white'}`}>
@@ -593,6 +600,17 @@ export default function DataSourcesTab() {
             );
           })}
               </div>
+            )}
+            {filtered.length > 0 && (
+              <Pagination
+                page={safePage}
+                totalPages={totalPages}
+                totalElements={filtered.length}
+                size={listPageSize}
+                onPageChange={setListPage}
+                pageSizeOptions={getChatbotDataPageSizeOptions()}
+                onPageSizeChange={(s) => { setListPageSize(s); setListPage(0); }}
+              />
             )}
           </div>
         );

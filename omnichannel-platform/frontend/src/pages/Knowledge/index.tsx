@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import {
   BookOpen, Plus, ChevronRight, ChevronDown, Search,
   FileText, Eye, Edit2, Trash2, FolderOpen, Save, X,
@@ -9,7 +9,6 @@ import Badge from '../../components/common/Badge';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
-import Pagination from '../../components/common/Pagination';
 import { formatRelativeTime } from '../../utils/format';
 import { cn } from '../../utils/cn';
 import { matchesIgnoringDiacritics } from '../../utils/stringNormalization';
@@ -89,10 +88,17 @@ export default function Knowledge() {
   const [showCreateCategory, setShowCreateCategory] = useState(false);
   const [showCreateArticle, setShowCreateArticle] = useState(false);
   const [editingArticle, setEditingArticle] = useState(false);
+  const PAGE_SIZE = 10;
   const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(5);
-  const [totalPages, setTotalPages] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [totalElements, setTotalElements] = useState(0);
+  const knowledgeObserverRef = useRef<IntersectionObserver | null>(null);
+  // Refs so the callback-ref observer never goes stale
+  const hasMoreRef = useRef(false);
+  const loadingMoreRef = useRef(false);
+  const pageRef = useRef(0);
+  const selectedCategoryIdRef = useRef<string | undefined>(undefined);
   const categoryTree = useMemo(() => buildCategoryTree(categories), [categories]);
   const categoryOptions = useMemo(() => buildCategoryOptions(categories), [categories]);
 
@@ -106,72 +112,95 @@ export default function Knowledge() {
     }
   };
 
-  const loadArticles = async (categoryId?: string, currentPage = page, currentSize = pageSize) => {
+  const loadArticles = async (categoryId?: string, currentPage = 0, append = false) => {
+    if (append) { setLoadingMore(true); loadingMoreRef.current = true; }
     try {
       const res = await knowledgeApi.getArticles({
         categoryId,
         page: currentPage,
-        size: currentSize,
+        size: PAGE_SIZE,
       }).catch(() => ({ data: { data: { content: [], totalPages: 0, totalElements: 0, number: 0 } } }));
 
       const paged = res.data.data || {};
-      setArticles(paged.content || []);
-      setTotalPages(paged.totalPages || 0);
-      setTotalElements(paged.totalElements || 0);
-      if (typeof paged.number === 'number' && paged.number !== currentPage) {
-        setPage(paged.number);
+      const newItems = paged.content || [];
+      if (append) {
+        setArticles((prev) => [...prev, ...newItems]);
+      } else {
+        setArticles(newItems);
       }
+      const tp = paged.totalPages || 0;
+      const more = currentPage < tp - 1;
+      setHasMore(more);
+      hasMoreRef.current = more;
+      setTotalElements(paged.totalElements || 0);
+      setPage(currentPage);
+      pageRef.current = currentPage;
     } catch {
-      setArticles([]);
-      setTotalPages(0);
-      setTotalElements(0);
+      if (!append) {
+        setArticles([]);
+        setHasMore(false);
+        hasMoreRef.current = false;
+        setTotalElements(0);
+      }
+    } finally {
+      if (append) { setLoadingMore(false); loadingMoreRef.current = false; }
     }
   };
 
   useEffect(() => { load(); }, []);
 
+  // Reset and reload when category or search changes
   useEffect(() => {
+    selectedCategoryIdRef.current = selectedCategory?.id;
+    setArticles([]);
+    setPage(0); pageRef.current = 0;
+    setHasMore(false); hasMoreRef.current = false;
     if (searchQuery) {
-      knowledgeApi.search(searchQuery, page, pageSize).then((res) => {
+      knowledgeApi.search(searchQuery, 0, PAGE_SIZE).then((res) => {
         const paged = res.data.data || {};
         setArticles(paged.content || []);
-        setTotalPages(paged.totalPages || 0);
+        const more = 0 < (paged.totalPages || 0) - 1;
+        setHasMore(more); hasMoreRef.current = more;
         setTotalElements(paged.totalElements || 0);
         setSelectedCategory(null);
       }).catch(() => {
         setArticles([]);
-        setTotalPages(0);
+        setHasMore(false); hasMoreRef.current = false;
         setTotalElements(0);
       });
     } else {
-      loadArticles(selectedCategory?.id, page, pageSize);
+      loadArticles(selectedCategory?.id, 0, false);
     }
-  }, [searchQuery, selectedCategory, page, pageSize]);
+  }, [searchQuery, selectedCategory]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Callback ref: observer is created/destroyed exactly when sentinel enters/leaves the DOM
+  const articleSentinelRef = useCallback((node: HTMLDivElement | null) => {
+    if (knowledgeObserverRef.current) {
+      knowledgeObserverRef.current.disconnect();
+      knowledgeObserverRef.current = null;
+    }
+    if (!node) return;
+    knowledgeObserverRef.current = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && hasMoreRef.current && !loadingMoreRef.current) {
+          loadingMoreRef.current = true;
+          loadArticles(selectedCategoryIdRef.current, pageRef.current + 1, true);
+        }
+      },
+      { threshold: 0.1 }
+    );
+    knowledgeObserverRef.current.observe(node);
+  }, []); // stable — reads live state via refs
 
   const handleSelectCategory = (cat: KnowledgeCategory) => {
     setSearchQuery('');
-    setPage(0);
     setSelectedCategory(cat);
-    setSelectedArticle(null);
-    setEditingArticle(false);
-  };
-
-  const handlePageChange = (nextPage: number) => {
-    setPage(nextPage);
-    setSelectedArticle(null);
-    setEditingArticle(false);
-  };
-
-  const handlePageSizeChange = (size: number) => {
-    setPageSize(size);
-    setPage(0);
     setSelectedArticle(null);
     setEditingArticle(false);
   };
 
   const handleSearchChange = (value: string) => {
     setSearchQuery(value);
-    setPage(0);
     setSelectedArticle(null);
     setEditingArticle(false);
   };
@@ -182,7 +211,7 @@ export default function Knowledge() {
       await knowledgeApi.deleteArticle(id);
       toast.success('Article deleted');
       setSelectedArticle(null);
-      loadArticles(selectedCategory?.id);
+      loadArticles(selectedCategory?.id, 0, false);
       load();
     } catch {
       toast.error('Failed to delete article');
@@ -193,7 +222,7 @@ export default function Knowledge() {
     try {
       await knowledgeApi.publishArticle(id);
       toast.success('Article published');
-      loadArticles(selectedCategory?.id);
+      loadArticles(selectedCategory?.id, 0, false);
       if (selectedArticle?.id === id) {
         setSelectedArticle((prev) => prev ? { ...prev, status: 'PUBLISHED' } : null);
       }
@@ -206,7 +235,7 @@ export default function Knowledge() {
     try {
       await knowledgeApi.archiveArticle(id);
       toast.success('Article archived');
-      loadArticles(selectedCategory?.id);
+      loadArticles(selectedCategory?.id, 0, false);
       load();
       if (selectedArticle?.id === id) {
         setSelectedArticle((prev) => prev ? { ...prev, status: 'ARCHIVED' } : null);
@@ -246,11 +275,10 @@ export default function Knowledge() {
 
       if (selectedCategory?.id === category.id) {
         setSelectedCategory(null);
-        setPage(0);
       }
 
       await load();
-      await loadArticles(nextCategoryId, 0, pageSize);
+      await loadArticles(nextCategoryId, 0, false);
     } catch {
       toast.error('Failed to delete category');
     }
@@ -364,17 +392,16 @@ export default function Knowledge() {
                 ))}
               </div>
             )}
+            {/* Infinite scroll sentinel */}
+            <div ref={articleSentinelRef} className="h-4" />
+            {loadingMore ? (
+              <div className="flex justify-center py-2">
+                <LoadingSpinner />
+              </div>
+            ) : !hasMore && articles.length > 0 && (
+              <p className="text-center text-xs text-gray-400 py-3">All articles loaded</p>
+            )}
           </div>
-          <Pagination
-            page={page}
-            totalPages={totalPages}
-            totalElements={totalElements}
-            size={pageSize}
-            onPageChange={handlePageChange}
-            pageSizeOptions={[5, 10, 20, 30]}
-            onPageSizeChange={handlePageSizeChange}
-            compact
-          />
         </div>
 
         {/* Article Detail Pane */}
@@ -399,7 +426,7 @@ export default function Knowledge() {
               onSaved={(updated) => {
                 setSelectedArticle(updated);
                 setEditingArticle(false);
-                loadArticles(selectedCategory?.id);
+                loadArticles(selectedCategory?.id, 0, false);
                 load();
               }}
             />

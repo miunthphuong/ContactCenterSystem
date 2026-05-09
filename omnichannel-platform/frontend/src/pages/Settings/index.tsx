@@ -36,6 +36,10 @@ import {
   setUserPageSizeOptions,
   getMaxPinnedConversations,
   setMaxPinnedConversations,
+  getChatbotDataPageSizeOptions,
+  getChatbotDataDefaultPageSize,
+  setChatbotDataPageSizeOptions,
+  setChatbotDataDefaultPageSize,
 } from '../../utils/adminSettings';
 import { canAccessAction } from '../../utils/rbac';
 import { useForm } from 'react-hook-form';
@@ -228,6 +232,8 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
       userPageSizeOptions: formatPageSizeOptions(getUserPageSizeOptions()),
       userDefaultPageSize: String(getUserDefaultPageSize()),
       maxPinnedConversations: String(getMaxPinnedConversations()),
+      chatbotDataPageSizeOptions: formatPageSizeOptions(getChatbotDataPageSizeOptions()),
+      chatbotDataDefaultPageSize: String(getChatbotDataDefaultPageSize()),
       attachmentMaxFileSizeMb: '100',
       attachmentMaxFilesPerUpload: '10',
     },
@@ -240,6 +246,8 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
   const parsedTicketPageSizeOptions = parsePageSizeOptionsInput(ticketPageSizeOptionsInput || '');
   const userPageSizeOptionsInput = watch('userPageSizeOptions');
   const parsedUserPageSizeOptions = parsePageSizeOptionsInput(userPageSizeOptionsInput || '');
+  const chatbotDataPageSizeOptionsInput = watch('chatbotDataPageSizeOptions');
+  const parsedChatbotDataPageSizeOptions = parsePageSizeOptionsInput(chatbotDataPageSizeOptionsInput || '');
   const showCompany = view === 'company';
   const showLists = view === 'lists';
   const showAttachments = view === 'attachments';
@@ -264,6 +272,13 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
       setValue('userDefaultPageSize', parsedUserPageSizeOptions.map(String).includes(currentDefault) ? currentDefault : String(parsedUserPageSizeOptions[0]));
     }
   }, [parsedUserPageSizeOptions, setValue, watch]);
+
+  useEffect(() => {
+    const currentDefault = String(getChatbotDataDefaultPageSize());
+    if (!parsedChatbotDataPageSizeOptions.map(String).includes(watch('chatbotDataDefaultPageSize'))) {
+      setValue('chatbotDataDefaultPageSize', parsedChatbotDataPageSizeOptions.map(String).includes(currentDefault) ? currentDefault : String(parsedChatbotDataPageSizeOptions[0]));
+    }
+  }, [parsedChatbotDataPageSizeOptions, setValue, watch]);
 
   useEffect(() => {
     attachmentSettingsApi.getSettings()
@@ -292,6 +307,9 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
     const userOptions = parsePageSizeOptionsInput(data.userPageSizeOptions || '');
     setUserPageSizeOptions(userOptions);
     setUserDefaultPageSize(Number(data.userDefaultPageSize));
+    const chatbotDataOptions = parsePageSizeOptionsInput(data.chatbotDataPageSizeOptions || '');
+    setChatbotDataPageSizeOptions(chatbotDataOptions);
+    setChatbotDataDefaultPageSize(Number(data.chatbotDataDefaultPageSize));
     const departments = parseDepartmentOptionsInput(data.departmentOptions || '');
     setDepartmentOptions(departments);
     const maxPinned = Number(data.maxPinnedConversations);
@@ -307,6 +325,8 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
     setValue('ticketDefaultPageSize', String(getTicketDefaultPageSize()));
     setValue('userPageSizeOptions', formatPageSizeOptions(userOptions));
     setValue('userDefaultPageSize', String(getUserDefaultPageSize()));
+    setValue('chatbotDataPageSizeOptions', formatPageSizeOptions(chatbotDataOptions));
+    setValue('chatbotDataDefaultPageSize', String(getChatbotDataDefaultPageSize()));
     setValue('timezone', getCompanyTimezone());
     setValue('language', getCompanyLanguage());
     toast.success('Settings saved');
@@ -422,6 +442,30 @@ function GeneralSettings({ view }: { view: 'company' | 'lists' | 'attachments' }
                 <label className="block text-sm font-medium text-gray-700 mb-1">Default page size</label>
                 <select {...register('ticketDefaultPageSize')} className="input-field max-w-xs">
                   {parsedTicketPageSizeOptions.map((size) => (
+                    <option key={size} value={String(size)}>{size} items</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Chatbot Data */}
+          <div>
+            <h3 className="text-sm font-semibold text-gray-800 mb-3 pb-1.5 border-b border-gray-100">Chatbot Data</h3>
+            <div className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Allowed page sizes</label>
+                <input
+                  {...register('chatbotDataPageSizeOptions')}
+                  className="input-field"
+                  placeholder="10, 20, 50"
+                />
+                <p className="mt-1 text-xs text-gray-500">Comma-separated numbers. Example: 10, 20, 50</p>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Default page size</label>
+                <select {...register('chatbotDataDefaultPageSize')} className="input-field max-w-xs">
+                  {parsedChatbotDataPageSizeOptions.map((size) => (
                     <option key={size} value={String(size)}>{size} items</option>
                   ))}
                 </select>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import toast from 'react-hot-toast';
 import { ArrowUpDown, Bot, ChevronDown, Filter, Plus, RefreshCw, User, X, Pin } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '../../hooks';
@@ -75,6 +75,12 @@ export default function Conversations() {
   const frozenSortedListRef = useRef<Conversation[] | null>(null);
   const sortRef = useRef<HTMLDivElement>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const CONV_PAGE_SIZE = 20;
+  const [visibleCount, setVisibleCount] = useState(CONV_PAGE_SIZE);
+  const listRef = useRef<HTMLDivElement>(null);
+  const convObserverRef = useRef<IntersectionObserver | null>(null);
+  const visibleCountRef = useRef(CONV_PAGE_SIZE);
+  const sortedLengthRef = useRef(0);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [channels, setChannels] = useState<Channel[]>([]);
   const [loadingCreateOptions, setLoadingCreateOptions] = useState(false);
@@ -89,7 +95,13 @@ export default function Conversations() {
       status: statusFilter || undefined,
       channelType: channelFilter || undefined,
     }));
+    setVisibleCount(CONV_PAGE_SIZE);
   }, [dispatch, statusFilter, channelFilter]);
+
+  // Reset visible count when client-side filters/sort change
+  useEffect(() => {
+    setVisibleCount(CONV_PAGE_SIZE);
+  }, [searchQuery, sortBy, agentFilter, conversationTypeFilter]);
 
   // Load agents for filter dropdown (managers/admins only)
   useEffect(() => {
@@ -187,6 +199,30 @@ export default function Conversations() {
     // newest (default)
     return new Date(b.lastMessageAt || b.createdAt).getTime() - new Date(a.lastMessageAt || a.createdAt).getTime();
   });
+
+  // Keep refs in sync for the IntersectionObserver callback
+  sortedLengthRef.current = sorted.length;
+  visibleCountRef.current = visibleCount;
+
+  const visibleList = sorted.slice(0, visibleCount);
+
+  // Callback ref: observer is created/destroyed exactly when sentinel enters/leaves the DOM
+  const sentinelCallbackRef = useCallback((node: HTMLDivElement | null) => {
+    if (convObserverRef.current) {
+      convObserverRef.current.disconnect();
+      convObserverRef.current = null;
+    }
+    if (!node) return;
+    convObserverRef.current = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting && visibleCountRef.current < sortedLengthRef.current) {
+          setVisibleCount((v) => Math.min(v + CONV_PAGE_SIZE, sortedLengthRef.current));
+        }
+      },
+      { threshold: 0.1 }
+    );
+    convObserverRef.current.observe(node);
+  }, []); // stable — reads live state via refs
 
   const botConversationsCount = filtered.filter((c) => !!c.hasBotMessage).length;
   const agentConversationsCount = filtered.filter(
@@ -512,7 +548,7 @@ export default function Conversations() {
           )}
           <SearchInput
             placeholder="Search conversations..."
-            onChange={setSearchQuery}
+            onChange={(v) => { setSearchQuery(v); setVisibleCount(CONV_PAGE_SIZE); }}
             className="mb-3"
           />
           
@@ -556,7 +592,7 @@ export default function Conversations() {
         </div>
 
         {/* List */}
-        <div className="flex-1 overflow-y-auto divide-y divide-gray-50">
+        <div className="flex-1 overflow-y-auto divide-y divide-gray-50" ref={listRef}>
           {loading ? (
             <div className="flex justify-center py-12">
               <LoadingSpinner />
@@ -568,15 +604,26 @@ export default function Conversations() {
               className="py-12"
             />
           ) : (
-            (markedAsReadConvId ? (frozenSortedListRef.current || sorted) : sorted)?.map((conv) => (
-              <ConversationItem
-                key={conv.id}
-                conversation={conv}
-                active={activeConversation?.id === conv.id}
-                onClick={() => handleSelect(conv)}
-                onTogglePin={handleTogglePin}
-              />
-            ))
+            <>
+              {(markedAsReadConvId ? (frozenSortedListRef.current || visibleList) : visibleList)?.map((conv) => (
+                <ConversationItem
+                  key={conv.id}
+                  conversation={conv}
+                  active={activeConversation?.id === conv.id}
+                  onClick={() => handleSelect(conv)}
+                  onTogglePin={handleTogglePin}
+                />
+              ))}
+              {/* Sentinel for infinite scroll */}
+              <div ref={sentinelCallbackRef} className="h-4" />
+              {visibleCount < sorted.length ? (
+                <div className="flex justify-center py-2">
+                  <LoadingSpinner />
+                </div>
+              ) : (
+                <p className="text-center text-xs text-gray-400 py-3">Đã hiển thị tất cả conversation</p>
+              )}
+            </>
           )}
         </div>
       </div>
