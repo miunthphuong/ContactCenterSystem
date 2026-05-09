@@ -14,6 +14,7 @@ import com.omnichannel.domain.ticket.entity.TicketPriority;
 import com.omnichannel.domain.ticket.entity.TicketStatus;
 import com.omnichannel.domain.ticket.repository.TicketCommentRepository;
 import com.omnichannel.domain.ticket.repository.TicketRepository;
+import com.omnichannel.domain.notification.service.NotificationService;
 import com.omnichannel.shared.dto.PageResponse;
 import com.omnichannel.shared.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -42,6 +43,7 @@ public class TicketService {
     private final UserRepository userRepository;
     private final ChannelRepository channelRepository;
     private final ConversationRepository conversationRepository;
+    private final NotificationService notificationService;
 
     private final AtomicLong ticketCounter = new AtomicLong(
             System.currentTimeMillis() % 100000
@@ -162,7 +164,13 @@ public class TicketService {
             ticket.setStatus(TicketStatus.IN_PROGRESS);
         }
 
-        return mapToDto(ticketRepository.save(ticket));
+        TicketDto dto = mapToDto(ticketRepository.save(ticket));
+        try {
+            notificationService.notifyAgentNewTicket(agentId, dto);
+        } catch (Exception e) {
+            log.warn("Failed to send ticket assignment notification to agent {}: {}", agentId, e.getMessage());
+        }
+        return dto;
     }
 
     @Transactional

@@ -159,6 +159,15 @@ public class EmailMessengerService {
         );
         messagingTemplate.convertAndSend("/topic/conversations/" + conversation.getId(), dto);
 
+        // Notify assigned agent of new customer message
+        if (conversation.getAssignedAgent() != null) {
+            java.util.Map<String, Object> notif = new java.util.HashMap<>();
+            notif.put("type", "NEW_MESSAGE");
+            notif.put("message", customer.getFullName() + ": " + (body.length() > 60 ? body.substring(0, 57) + "..." : body));
+            notif.put("conversationId", conversation.getId().toString());
+            messagingTemplate.convertAndSend("/queue/notifications/" + conversation.getAssignedAgent().getId(), notif);
+        }
+
         log.info("Email from={} saved in conversation={}", fromEmail, conversation.getId());
 
         String aiReply = chatbotService.processAutoReply(conversation, body);

@@ -204,6 +204,14 @@ public class WhatsAppMessengerService {
         );
         try {
             messagingTemplate.convertAndSend("/topic/conversations/" + conversation.getId(), dto);
+            // Notify assigned agent of new customer message
+            if (conversation.getAssignedAgent() != null) {
+                java.util.Map<String, Object> notif = new java.util.HashMap<>();
+                notif.put("type", "NEW_MESSAGE");
+                notif.put("message", customer.getFullName() + ": " + (text.length() > 60 ? text.substring(0, 57) + "..." : text));
+                notif.put("conversationId", conversation.getId().toString());
+                messagingTemplate.convertAndSend("/queue/notifications/" + conversation.getAssignedAgent().getId(), notif);
+            }
             log.info("WhatsApp message from waId={} saved in conversation={} and broadcast to agents", waId, conversation.getId());
         } catch (Exception e) {
             log.error("Failed to broadcast WhatsApp message to agents: {}", e.getMessage(), e);

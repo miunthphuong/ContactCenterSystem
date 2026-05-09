@@ -1,11 +1,16 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 
+export type NotifType = 'NEW_CONVERSATION' | 'NEW_TICKET' | 'NEW_MESSAGE' | 'CUSTOMER_REPLY' | 'info' | 'success' | 'warning' | 'error';
+
 interface Notification {
   id: string;
   type: 'info' | 'success' | 'warning' | 'error';
+  notifType?: NotifType;
   message: string;
   read: boolean;
   createdAt: string;
+  conversationId?: string;
+  ticketId?: string;
 }
 
 interface UiState {

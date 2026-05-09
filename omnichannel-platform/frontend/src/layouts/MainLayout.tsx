@@ -1,5 +1,5 @@
 import { Outlet, useNavigate } from 'react-router-dom';
-import { Bell, Search, LogOut, User, ChevronDown } from 'lucide-react';
+import { Bell, Search, LogOut, User, ChevronDown, MessageCircle, Ticket, Info } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
 import Sidebar from './Sidebar';
 import Avatar from '../components/common/Avatar';
@@ -8,6 +8,16 @@ import { logout } from '../store/slices/authSlice';
 import { markAllNotificationsRead } from '../store/slices/uiSlice';
 import { formatRelativeTime } from '../utils/format';
 import { cn } from '../utils/cn';
+
+function NotifIcon({ notifType }: { notifType?: string }) {
+  switch (notifType) {
+    case 'NEW_CONVERSATION': return <MessageCircle className="w-3.5 h-3.5 text-blue-500 flex-shrink-0" />;
+    case 'NEW_TICKET':       return <Ticket className="w-3.5 h-3.5 text-purple-500 flex-shrink-0" />;
+    case 'NEW_MESSAGE':      return <MessageCircle className="w-3.5 h-3.5 text-green-500 flex-shrink-0" />;
+    case 'CUSTOMER_REPLY':   return <MessageCircle className="w-3.5 h-3.5 text-orange-500 flex-shrink-0" />;
+    default:                 return <Info className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />;
+  }
+}
 
 export default function MainLayout() {
   const dispatch = useAppDispatch();
@@ -78,8 +88,11 @@ export default function MainLayout() {
               </button>
               {showNotifications && (
                 <div className="absolute right-0 top-full mt-2 w-80 bg-white rounded-xl shadow-xl border border-gray-100 z-50 overflow-hidden">
-                  <div className="px-4 py-3 border-b border-gray-100">
+                  <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
                     <h3 className="font-semibold text-gray-900 text-sm">Notifications</h3>
+                    {notifications.length > 0 && (
+                      <span className="text-xs text-gray-400">{unreadCount > 0 ? `${unreadCount} unread` : 'All read'}</span>
+                    )}
                   </div>
                   <div className="max-h-80 overflow-y-auto divide-y divide-gray-50">
                     {notifications.length === 0 ? (
@@ -87,20 +100,35 @@ export default function MainLayout() {
                         No notifications yet
                       </p>
                     ) : (
-                      notifications.slice(0, 10).map((n) => (
-                        <div
-                          key={n.id}
-                          className={cn(
-                            'px-4 py-3 text-sm hover:bg-gray-50 transition-colors',
-                            !n.read && 'bg-blue-50/50'
-                          )}
-                        >
-                          <p className="text-gray-800">{n.message}</p>
-                          <p className="text-gray-400 text-xs mt-0.5">
-                            {formatRelativeTime(n.createdAt)}
-                          </p>
-                        </div>
-                      ))
+                      notifications.slice(0, 15).map((n) => {
+                        const notifType = (n as { notifType?: string }).notifType;
+                        const convId = (n as { conversationId?: string }).conversationId;
+                        const ticketId = (n as { ticketId?: string }).ticketId;
+                        const handleClick = () => {
+                          if (convId) { setShowNotifications(false); navigate(`/conversations?id=${convId}`); }
+                          else if (ticketId) { setShowNotifications(false); navigate(`/tickets/${ticketId}`); }
+                        };
+                        return (
+                          <div
+                            key={n.id}
+                            onClick={(convId || ticketId) ? handleClick : undefined}
+                            className={cn(
+                              'px-4 py-3 text-sm hover:bg-gray-50 transition-colors flex gap-2.5 items-start',
+                              !n.read && 'bg-blue-50/50',
+                              (convId || ticketId) && 'cursor-pointer'
+                            )}
+                          >
+                            <span className="mt-0.5"><NotifIcon notifType={notifType} /></span>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-gray-800 text-xs leading-snug">{n.message}</p>
+                              <p className="text-gray-400 text-[11px] mt-0.5">
+                                {formatRelativeTime(n.createdAt)}
+                              </p>
+                            </div>
+                            {!n.read && <span className="w-2 h-2 rounded-full bg-blue-500 flex-shrink-0 mt-1" />}
+                          </div>
+                        );
+                      })
                     )}
                   </div>
                 </div>

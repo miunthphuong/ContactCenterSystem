@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import {
   Settings as SettingsIcon, Globe, Bell, Shield,
@@ -2042,22 +2042,56 @@ function ChatbotSettings({ view }: { view: 'assistant' | 'data' }) {
   );
 }
 
-function NotificationSettings() {
-  const [settings, setSettings] = useState({
-    newConversation: true,
-    newMessage: true,
-    ticketAssigned: true,
-    ticketOverdue: true,
-    customerReply: true,
-    dailyReport: false,
-    weeklyReport: true,
-    emailNotifications: true,
-    browserNotifications: true,
-    soundNotifications: false,
-  });
+type NotifSettings = {
+  newConversation: boolean; newMessage: boolean; customerReply: boolean;
+  ticketAssigned: boolean; ticketOverdue: boolean;
+  dailyReport: boolean; weeklyReport: boolean;
+  emailNotifications: boolean; browserNotifications: boolean; soundNotifications: boolean;
+};
 
-  const toggle = (key: keyof typeof settings) => {
-    setSettings((prev) => ({ ...prev, [key]: !prev[key] }));
+const NOTIF_DEFAULTS: NotifSettings = {
+  newConversation: true, newMessage: true, customerReply: true,
+  ticketAssigned: true, ticketOverdue: true,
+  dailyReport: false, weeklyReport: true,
+  emailNotifications: true, browserNotifications: true, soundNotifications: false,
+};
+
+function loadNotifPrefsLocal(): NotifSettings {
+  try {
+    const raw = localStorage.getItem('notif_prefs');
+    if (raw) return { ...NOTIF_DEFAULTS, ...JSON.parse(raw) };
+  } catch {/* */}
+  return NOTIF_DEFAULTS;
+}
+
+function saveNotifPrefsLocal(p: NotifSettings): void {
+  try { localStorage.setItem('notif_prefs', JSON.stringify(p)); } catch {/* */}
+}
+
+function NotificationSettings() {
+  const [settings, setSettings] = useState<NotifSettings>(() => loadNotifPrefsLocal());
+
+  const toggle = (key: keyof NotifSettings) => {
+    setSettings((prev: NotifSettings) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleBrowserToggle = () => {
+    if (!settings.browserNotifications && 'Notification' in window && Notification.permission !== 'granted') {
+      Notification.requestPermission().then((perm) => {
+        if (perm === 'granted') {
+          setSettings((prev: NotifSettings) => ({ ...prev, browserNotifications: true }));
+        } else {
+          toast.error('Browser notifications permission denied. Please allow in browser settings.');
+        }
+      });
+    } else {
+      toggle('browserNotifications');
+    }
+  };
+
+  const handleSave = () => {
+    saveNotifPrefsLocal(settings);
+    toast.success('Notification preferences saved');
   };
 
   const groups = [
@@ -2083,14 +2117,12 @@ function NotificationSettings() {
         { key: 'weeklyReport' as const, label: 'Weekly performance report' },
       ],
     },
-    {
-      title: 'Delivery Methods',
-      items: [
-        { key: 'emailNotifications' as const, label: 'Email notifications' },
-        { key: 'browserNotifications' as const, label: 'Browser push notifications' },
-        { key: 'soundNotifications' as const, label: 'Sound alerts' },
-      ],
-    },
+  ];
+
+  const deliveryItems = [
+    { key: 'emailNotifications' as const, label: 'Email notifications', description: 'Receive notifications via email' },
+    { key: 'browserNotifications' as const, label: 'Browser push notifications', description: 'Show browser notifications when a new event arrives', onToggle: handleBrowserToggle },
+    { key: 'soundNotifications' as const, label: 'Sound alerts', description: 'Play a sound when a new notification arrives' },
   ];
 
   return (
@@ -2118,8 +2150,34 @@ function NotificationSettings() {
           </div>
         </SettingsSection>
       ))}
+
+      <SettingsSection title="Delivery Methods" description="How you want to receive notifications">
+        <div className="space-y-4">
+          {deliveryItems.map((item) => (
+            <div key={item.key} className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-gray-700">{item.label}</p>
+                <p className="text-xs text-gray-400 mt-0.5">{item.description}</p>
+              </div>
+              <button
+                onClick={item.onToggle ?? (() => toggle(item.key))}
+                className={cn(
+                  'relative w-10 h-5 rounded-full transition-colors flex-shrink-0',
+                  settings[item.key] ? 'bg-blue-600' : 'bg-gray-200'
+                )}
+              >
+                <span className={cn(
+                  'absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform',
+                  settings[item.key] && 'translate-x-5'
+                )} />
+              </button>
+            </div>
+          ))}
+        </div>
+      </SettingsSection>
+
       <div className="flex justify-end">
-        <button onClick={() => toast.success('Notification settings saved')} className="btn-primary flex items-center gap-2">
+        <button onClick={handleSave} className="btn-primary flex items-center gap-2">
           <Save className="w-4 h-4" /> Save Preferences
         </button>
       </div>

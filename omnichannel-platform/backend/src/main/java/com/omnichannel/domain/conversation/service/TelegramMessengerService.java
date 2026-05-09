@@ -142,6 +142,15 @@ public class TelegramMessengerService {
         );
         messagingTemplate.convertAndSend("/topic/conversations/" + conversation.getId(), dto);
 
+        // Notify assigned agent of new customer message
+        if (conversation.getAssignedAgent() != null) {
+            java.util.Map<String, Object> notif = new java.util.HashMap<>();
+            notif.put("type", "NEW_MESSAGE");
+            notif.put("message", customer.getFullName() + ": " + (text.length() > 60 ? text.substring(0, 57) + "..." : text));
+            notif.put("conversationId", conversation.getId().toString());
+            messagingTemplate.convertAndSend("/queue/notifications/" + conversation.getAssignedAgent().getId(), notif);
+        }
+
         log.info("Telegram message from chatId={} saved in conversation={}", chatId, conversation.getId());
 
         String aiReply = chatbotService.processAutoReply(conversation, text);

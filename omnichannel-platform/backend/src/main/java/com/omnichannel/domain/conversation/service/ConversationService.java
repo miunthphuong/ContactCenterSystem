@@ -9,6 +9,7 @@ import com.omnichannel.domain.conversation.repository.ConversationRepository;
 import com.omnichannel.domain.conversation.repository.MessageRepository;
 import com.omnichannel.domain.customer.entity.Customer;
 import com.omnichannel.domain.customer.repository.CustomerRepository;
+import com.omnichannel.domain.notification.service.NotificationService;
 import com.omnichannel.shared.dto.PageResponse;
 import com.omnichannel.shared.event.ConversationEvent;
 import com.omnichannel.shared.exception.ResourceNotFoundException;
@@ -38,6 +39,7 @@ public class ConversationService {
     private final CustomerRepository customerRepository;
     private final UserRepository userRepository;
     private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final NotificationService notificationService;
     private final FacebookMessengerService facebookMessengerService;
     private final WhatsAppMessengerService whatsAppMessengerService;
     private final InstagramMessengerService instagramMessengerService;
@@ -132,8 +134,14 @@ public class ConversationService {
         conversation.setStatus(ConversationStatus.ASSIGNED);
         conversation = conversationRepository.save(conversation);
 
+        ConversationDto dto = mapToDto(conversation);
+        try {
+            notificationService.notifyAgentNewConversation(agentId, dto);
+        } catch (Exception e) {
+            log.warn("Failed to send assignment notification to agent {}: {}", agentId, e.getMessage());
+        }
         log.info("Conversation {} assigned to agent {}", id, agentId);
-        return mapToDto(conversation);
+        return dto;
     }
 
     @Transactional

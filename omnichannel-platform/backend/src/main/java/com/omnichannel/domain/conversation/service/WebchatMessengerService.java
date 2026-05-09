@@ -123,6 +123,15 @@ public class WebchatMessengerService {
         // Broadcast to the webchat widget (subscribed by session)
         messagingTemplate.convertAndSend("/topic/webchat/" + sessionId, dto);
 
+        // Notify assigned agent of new customer message
+        if (conversation.getAssignedAgent() != null) {
+            java.util.Map<String, Object> notif = new java.util.HashMap<>();
+            notif.put("type", "NEW_MESSAGE");
+            notif.put("message", customer.getFullName() + ": " + (text.length() > 60 ? text.substring(0, 57) + "..." : text));
+            notif.put("conversationId", conversation.getId().toString());
+            messagingTemplate.convertAndSend("/queue/notifications/" + conversation.getAssignedAgent().getId(), notif);
+        }
+
         log.info("Webchat message from sessionId={} saved in conversation={}", sessionId, conversation.getId());
 
         // Chatbot auto-reply (reply goes back to visitor via WebSocket)
