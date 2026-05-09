@@ -283,7 +283,7 @@ export default function UserManagement() {
       worksheet.getRow(2).height = 20;
 
       const headerRow = worksheet.getRow(4);
-      headerRow.values = ['', 'ID', 'User', 'Manager', 'Role', 'Status', 'Last Login'];
+      headerRow.values = ['ID', 'User', 'Manager', 'Role', 'Status', 'Last Login'];
       headerRow.height = 22;
       headerRow.eachCell((cell) => {
         cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
