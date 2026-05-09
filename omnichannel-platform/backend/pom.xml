@@ -22,6 +22,8 @@
     <jjwt.version>0.12.5</jjwt.version>
     <mapstruct.version>1.5.5.Final</mapstruct.version>
     <lombok.version>1.18.30</lombok.version>
+    <!-- CVE-2026-42198: SCRAM PBKDF2 DoS fix requires 42.7.x+ -->
+    <postgresql.version>42.7.11</postgresql.version>
   </properties>
 
   <dependencies>
@@ -117,10 +119,11 @@
       <version>2.3.0</version>
     </dependency>
 
+    <!-- CVE-2025-59952: XML tag value substitution fix requires 8.6.0+ -->
     <dependency>
       <groupId>io.minio</groupId>
       <artifactId>minio</artifactId>
-      <version>8.5.12</version>
+      <version>8.6.0</version>
     </dependency>
 
     <!-- Redis Lettuce -->
