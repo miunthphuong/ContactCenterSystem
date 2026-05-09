@@ -249,10 +249,14 @@ export default function UserManagement() {
     setEditUserModal({ open: true, user });
   };
 
-  const handleEditUserSave = (updatedUser: User) => {
+  const handleEditUserSave = (updatedUser: User, newManager: { id: string; fullName: string; email: string } | null) => {
     setUsers((prev) =>
       prev.map((u) => (u.id === updatedUser.id ? updatedUser : u))
     );
+    setManagers((prev) => ({
+      ...prev,
+      [updatedUser.id]: newManager,
+    }));
     setEditUserModal({ open: false });
   };
 

@@ -13,7 +13,7 @@ interface EditUserModalProps {
   onClose: () => void;
   user: User;
   manager: { id: string; fullName: string; email: string } | null;
-  onSave: (updatedUser: User) => void;
+  onSave: (updatedUser: User, newManager: { id: string; fullName: string; email: string } | null) => void;
   availableManagers: User[];
 }
 
@@ -128,13 +128,21 @@ export default function EditUserModal({
       // This would need a dedicated endpoint
       const updatedUser: User = {
         ...user,
+        fullName: formData.fullName,
         department: formData.department,
         phone: formData.phone,
         role: formData.role as BusinessRole,
         status: formData.status,
       };
 
-      onSave(updatedUser);
+      const newManagerInfo = formData.managerId
+        ? (() => {
+            const found = availableManagers.find((m) => m.id === formData.managerId);
+            return found ? { id: found.id, fullName: found.fullName, email: found.email } : null;
+          })()
+        : null;
+
+      onSave(updatedUser, newManagerInfo);
       toast.success('User updated successfully');
       onClose();
     } catch (error: any) {
