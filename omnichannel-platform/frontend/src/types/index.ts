@@ -114,6 +114,16 @@ export type ChannelType =
   | 'INTERNAL';
 
 export type ConversationStatus = 'OPEN' | 'ASSIGNED' | 'IN_PROGRESS' | 'PENDING' | 'RESOLVED' | 'CLOSED';
+
+// Routing
+export type RoutingType = 'ROUND_ROBIN' | 'MOST_IDLE' | 'DATA_BASED';
+export interface RoutingSettings {
+  id: string;
+  routingType: RoutingType;
+  enabled: boolean;
+  lastAssignedAgentId?: string;
+  lastAssignedAgentName?: string;
+}
 export type MessageType = 'TEXT' | 'IMAGE' | 'FILE' | 'AUDIO' | 'VIDEO' | 'STICKER' | 'LOCATION' | 'TEMPLATE' | 'SYSTEM';
 export type SenderType = 'CUSTOMER' | 'AGENT' | 'BOT' | 'SYSTEM';
 

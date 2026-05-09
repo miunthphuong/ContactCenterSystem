@@ -29,6 +29,7 @@ public class WebchatMessengerService {
     private final MessageRepository messageRepository;
     private final SimpMessagingTemplate messagingTemplate;
     private final ChatbotService chatbotService;
+    private final AgentRoutingService agentRoutingService;
 
     @Transactional
     public MessageDto processIncoming(WebchatWebhookRequest request) {
@@ -86,6 +87,9 @@ public class WebchatMessengerService {
                             .build();
                     return conversationRepository.save(c);
                 });
+
+        // Auto-assign to an agent via configured routing strategy
+        agentRoutingService.autoAssignIfUnassigned(conversation);
 
         Message message = Message.builder()
                 .conversation(conversation)

@@ -12,7 +12,7 @@ import {
   updateConversationStatus,
 } from '../../store/slices/conversationSlice';
 import { useConversationSocket } from '../../hooks/useWebSocket';
-import { attachmentSettingsApi, authApi, conversationApi } from '../../services/api';
+import { attachmentSettingsApi, authApi, conversationApi, routingApi } from '../../services/api';
 import Avatar from '../../components/common/Avatar';
 import StatusBadge from '../../components/common/StatusBadge';
 import ChannelIcon from '../../components/common/ChannelIcon';
@@ -333,11 +333,9 @@ export default function ChatWindow() {
     setLoadingAgents(true);
 
     try {
-      const response = await authApi.getUsers(0, 100);
+      const response = await authApi.getUsers(0, 100, 'AGENT');
       const users = response.data?.data?.content || [];
-      const assignable = users.filter((user: User) =>
-        user.status === 'ACTIVE' && ['AGENT', 'AGENT_MANAGER', 'SYSTEM_ADMIN', 'SUPER_ADMIN', 'ADMIN', 'SUPERVISOR'].includes(user.role)
-      );
+      const assignable = users.filter((user: User) => user.status === 'ACTIVE');
       setAgents(assignable);
       if (activeConversation?.assignedAgent?.id) {
         setSelectedAgentId(activeConversation.assignedAgent.id);
@@ -351,12 +349,19 @@ export default function ChatWindow() {
     }
   };
 
+  const isManager = currentUser?.role === 'AGENT_MANAGER' || currentUser?.role === 'SYSTEM_ADMIN';
+
   const handleAssignAgent = async () => {
     if (isClosedConversation) return;
     if (!activeConversation?.id || !selectedAgentId) return;
     setAssigning(true);
     try {
-      await conversationApi.assign(activeConversation.id, selectedAgentId);
+      // Managers use the routing reassign endpoint to record assignment history
+      if (isManager) {
+        await routingApi.reassign(activeConversation.id, selectedAgentId);
+      } else {
+        await conversationApi.assign(activeConversation.id, selectedAgentId);
+      }
       await dispatch(fetchConversationById(activeConversation.id));
       toast.success('Agent assigned successfully');
       setShowAssignModal(false);
@@ -434,7 +439,7 @@ export default function ChatWindow() {
             <button
               onClick={handleOpenAssignModal}
               className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
-              title="Assign agent"
+              title={isManager ? 'Reassign agent' : 'Assign agent'}
               type="button"
             >
               <UserPlus className="w-4 h-4" />
@@ -693,7 +698,7 @@ export default function ChatWindow() {
       <Modal
         open={showAssignModal}
         onClose={() => setShowAssignModal(false)}
-        title="Assign Conversation"
+        title={isManager && activeConversation?.assignedAgent ? 'Reassign Conversation' : 'Assign Conversation'}
         footer={
           <>
             <button
@@ -710,7 +715,7 @@ export default function ChatWindow() {
               className="btn-primary"
               disabled={assigning || !selectedAgentId}
             >
-              {assigning ? 'Assigning...' : 'Assign'}
+              {assigning ? 'Assigning...' : isManager && activeConversation?.assignedAgent ? 'Reassign' : 'Assign'}
             </button>
           </>
         }
@@ -723,6 +728,11 @@ export default function ChatWindow() {
           <p className="text-sm text-gray-500">No active agents available.</p>
         ) : (
           <div className="space-y-2">
+            {isManager && activeConversation?.assignedAgent && (
+              <p className="text-xs text-gray-500 mb-2">
+                Currently assigned to <strong>{activeConversation.assignedAgent.fullName}</strong>
+              </p>
+            )}
             <label className="block text-sm font-medium text-gray-700">Select agent</label>
             <select
               value={selectedAgentId}
@@ -731,7 +741,7 @@ export default function ChatWindow() {
             >
               {agents.map((agent) => (
                 <option key={agent.id} value={agent.id}>
-                  {agent.fullName} ({agent.role})
+                  {agent.fullName}
                 </option>
               ))}
             </select>

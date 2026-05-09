@@ -132,6 +132,16 @@ export const conversationApi = {
   getStats: () => api.get('/conversations/stats'),
 };
 
+export const routingApi = {
+  getSettings: () => api.get('/routing/settings'),
+  updateSettings: (routingType: string, enabled: boolean) =>
+    api.put('/routing/settings', { routingType, enabled }),
+  reassign: (conversationId: string, agentId: string) =>
+    api.post(`/routing/conversations/${conversationId}/reassign`, null, {
+      params: { agentId },
+    }),
+};
+
 export const attachmentSettingsApi = {
   getSettings: () => api.get('/conversations/attachments/settings'),
   updateSettings: (data: Record<string, unknown>) =>

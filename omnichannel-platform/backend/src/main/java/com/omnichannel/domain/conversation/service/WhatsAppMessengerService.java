@@ -39,6 +39,7 @@ public class WhatsAppMessengerService {
     private final RestTemplate restTemplate;
     private final ChatbotService chatbotService;
     private final ObjectMapper objectMapper;
+    private final AgentRoutingService agentRoutingService;
 
     @Value("${whatsapp.verify-token:omnichannel-whatsapp-token}")
     private String verifyToken;
@@ -169,6 +170,9 @@ public class WhatsAppMessengerService {
                             .build();
                     return conversationRepository.save(c);
                 });
+
+        // Auto-assign to an agent via configured routing strategy
+        agentRoutingService.autoAssignIfUnassigned(conversation);
 
         // Save incoming message
         Message message = Message.builder()

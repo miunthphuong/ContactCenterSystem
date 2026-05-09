@@ -26,4 +26,6 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     Page<User> findAllByIdInAndDeletedFalse(java.util.List<UUID> ids, Pageable pageable);
 
     List<User> findAllByStatusAndDeletedFalse(UserStatus status);
+
+    List<User> findAllByRoleAndStatusAndDeletedFalse(Role role, UserStatus status);
 }

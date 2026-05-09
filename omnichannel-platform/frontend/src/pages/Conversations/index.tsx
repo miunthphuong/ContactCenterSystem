@@ -63,6 +63,8 @@ export default function Conversations() {
   const { conversations, activeConversation, loading } = useAppSelector(
     (s) => s.conversations
   );
+  const currentUser = useAppSelector((s) => s.auth.user);
+  const isAgent = currentUser?.role === 'AGENT';
   const [statusFilter, setStatusFilter] = useState('');
   const [channelFilter, setChannelFilter] = useState('');
   const [conversationTypeFilter, setConversationTypeFilter] = useState('');
@@ -299,7 +301,12 @@ export default function Conversations() {
         {/* Header */}
         <div className="p-4 border-b border-gray-100">
           <div className="flex items-center justify-between mb-3">
-            <h1 className="font-semibold text-gray-900">Conversations</h1>
+            <div>
+              <h1 className="font-semibold text-gray-900">Conversations</h1>
+              {isAgent && (
+                <p className="text-xs text-blue-600 mt-0.5">My assigned conversations</p>
+              )}
+            </div>
             <div className="flex items-center gap-1">
               <button
                 onClick={handleRefresh}

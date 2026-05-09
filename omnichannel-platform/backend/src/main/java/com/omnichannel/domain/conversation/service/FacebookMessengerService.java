@@ -34,6 +34,7 @@ public class FacebookMessengerService {
     private final SimpMessagingTemplate messagingTemplate;
     private final RestTemplate restTemplate;
     private final ChatbotService chatbotService;
+    private final AgentRoutingService agentRoutingService;
 
     @Value("${facebook.verify-token:omnichannel-verify-token}")
     private String verifyToken;
@@ -103,6 +104,9 @@ public class FacebookMessengerService {
                             .build();
                     return conversationRepository.save(c);
                 });
+
+        // Auto-assign to an agent via configured routing strategy
+        agentRoutingService.autoAssignIfUnassigned(conversation);
 
         // Save incoming message
         Message message = Message.builder()

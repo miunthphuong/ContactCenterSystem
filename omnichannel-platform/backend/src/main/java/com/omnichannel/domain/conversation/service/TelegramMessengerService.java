@@ -33,6 +33,7 @@ public class TelegramMessengerService {
     private final SimpMessagingTemplate messagingTemplate;
     private final RestTemplate restTemplate;
     private final ChatbotService chatbotService;
+    private final AgentRoutingService agentRoutingService;
 
     @Value("${telegram.verify-token:omnichannel-telegram-token}")
     private String verifyToken;
@@ -104,6 +105,9 @@ public class TelegramMessengerService {
                             .build();
                     return conversationRepository.save(c);
                 });
+
+        // Auto-assign to an agent via configured routing strategy
+        agentRoutingService.autoAssignIfUnassigned(conversation);
 
         // Store chatId in customer externalId so we can reply
         if (!chatId.equals(customer.getExternalId())) {

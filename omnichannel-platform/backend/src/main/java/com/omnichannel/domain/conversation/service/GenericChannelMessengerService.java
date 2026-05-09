@@ -33,6 +33,7 @@ public class GenericChannelMessengerService {
     private final MessageRepository messageRepository;
     private final SimpMessagingTemplate messagingTemplate;
     private final ChatbotService chatbotService;
+    private final AgentRoutingService agentRoutingService;
 
     /**
      * Find active channel by type; create customer + conversation + message.
@@ -111,6 +112,9 @@ public class GenericChannelMessengerService {
                             .build();
                     return conversationRepository.save(c);
                 });
+
+        // Auto-assign to an agent via configured routing strategy
+        agentRoutingService.autoAssignIfUnassigned(conversation);
 
         Message message = Message.builder()
                 .conversation(conversation)

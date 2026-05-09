@@ -9,7 +9,7 @@ import Avatar from '../../components/common/Avatar';
 import Badge from '../../components/common/Badge';
 import Modal from '../../components/common/Modal';
 import { useAppSelector } from '../../hooks';
-import { attachmentSettingsApi, authApi, channelApi, chatbotApi } from '../../services/api';
+import { attachmentSettingsApi, authApi, channelApi, chatbotApi, routingApi } from '../../services/api';
 import { cn } from '../../utils/cn';
 import {
   formatDepartmentOptions,
@@ -53,7 +53,8 @@ type TabId =
   | 'notifications'
   | 'security'
   | 'business'
-  | 'sla';
+  | 'sla'
+  | 'routing';
 
 type TabItem = {
   id: TabId;
@@ -103,6 +104,7 @@ const TAB_GROUPS: Array<{ group: string; tabs: TabItem[] }> = [
     tabs: [
       { id: 'business', label: 'Business Hours', icon: <Clock className="w-4 h-4" /> },
       { id: 'sla', label: 'SLA', icon: <Zap className="w-4 h-4" /> },
+      { id: 'routing', label: 'Routing', icon: <Zap className="w-4 h-4" /> },
     ],
   },
 ] as const;
@@ -189,6 +191,7 @@ export default function Settings() {
           {activeTab === 'security' && <SecuritySettings />}
           {activeTab === 'business' && <BusinessHoursSettings />}
           {activeTab === 'sla' && <SLASettings />}
+          {activeTab === 'routing' && <RoutingSettings />}
         </div>
       </div>
     </div>
@@ -2384,6 +2387,146 @@ function SLASettings() {
       <div className="flex justify-end mt-6">
         <button onClick={() => toast.success('SLA policies saved')} className="btn-primary flex items-center gap-2">
           <Save className="w-4 h-4" /> Save SLA Policies
+        </button>
+      </div>
+    </SettingsSection>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Routing Settings
+// ---------------------------------------------------------------------------
+function RoutingSettings() {
+  const [routingType, setRoutingType] = React.useState<'ROUND_ROBIN' | 'MOST_IDLE' | 'DATA_BASED'>('ROUND_ROBIN');
+  const [enabled, setEnabled] = React.useState(true);
+  const [loading, setLoading] = React.useState(true);
+  const [saving, setSaving] = React.useState(false);
+
+  useEffect(() => {
+    routingApi.getSettings()
+      .then((res) => {
+        const s = res.data?.data;
+        if (s) {
+          setRoutingType(s.routingType);
+          setEnabled(s.enabled);
+        }
+      })
+      .catch(() => toast.error('Failed to load routing settings'))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await routingApi.updateSettings(routingType, enabled);
+      toast.success('Routing settings saved');
+    } catch {
+      toast.error('Failed to save routing settings');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const ROUTING_OPTIONS: Array<{
+    value: 'ROUND_ROBIN' | 'MOST_IDLE' | 'DATA_BASED';
+    label: string;
+    description: string;
+  }> = [
+    {
+      value: 'ROUND_ROBIN',
+      label: 'Round Robin',
+      description: 'Conversations are assigned to agents in turn, evenly distributing the load.',
+    },
+    {
+      value: 'MOST_IDLE',
+      label: 'Most Idle Agent',
+      description: 'Assign to the agent who currently has the fewest active conversations.',
+    },
+    {
+      value: 'DATA_BASED',
+      label: 'Data-based / Predictive',
+      description: 'Assign to the agent with the highest resolution rate for this channel based on historical data.',
+    },
+  ];
+
+  if (loading) {
+    return (
+      <SettingsSection title="Conversation Routing">
+        <div className="flex items-center justify-center py-12 text-gray-400 text-sm">Loading…</div>
+      </SettingsSection>
+    );
+  }
+
+  return (
+    <SettingsSection
+      title="Conversation Routing"
+      description="Configure how incoming conversations are automatically assigned to agents."
+    >
+      {/* Enable / Disable toggle */}
+      <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg mb-6">
+        <div>
+          <p className="font-medium text-gray-900 text-sm">Auto-assignment</p>
+          <p className="text-xs text-gray-500 mt-0.5">
+            When enabled, incoming messages are automatically routed to an available agent.
+          </p>
+        </div>
+        <button
+          onClick={() => setEnabled((v) => !v)}
+          className={cn(
+            'relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none',
+            enabled ? 'bg-blue-600' : 'bg-gray-300'
+          )}
+          aria-checked={enabled}
+          role="switch"
+        >
+          <span
+            className={cn(
+              'inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform',
+              enabled ? 'translate-x-6' : 'translate-x-1'
+            )}
+          />
+        </button>
+      </div>
+
+      {/* Routing algorithm selection */}
+      <div className="space-y-3">
+        <p className="text-sm font-medium text-gray-700 mb-2">Assignment strategy</p>
+        {ROUTING_OPTIONS.map((opt) => (
+          <label
+            key={opt.value}
+            className={cn(
+              'flex items-start gap-3 p-4 rounded-lg border-2 cursor-pointer transition-colors',
+              routingType === opt.value
+                ? 'border-blue-500 bg-blue-50'
+                : 'border-gray-200 hover:border-gray-300 bg-white'
+            )}
+          >
+            <input
+              type="radio"
+              name="routingType"
+              value={opt.value}
+              checked={routingType === opt.value}
+              onChange={() => setRoutingType(opt.value)}
+              className="mt-0.5 h-4 w-4 text-blue-600 border-gray-300"
+            />
+            <div>
+              <p className={cn('text-sm font-semibold', routingType === opt.value ? 'text-blue-700' : 'text-gray-800')}>
+                {opt.label}
+              </p>
+              <p className="text-xs text-gray-500 mt-0.5">{opt.description}</p>
+            </div>
+          </label>
+        ))}
+      </div>
+
+      <div className="flex justify-end mt-6">
+        <button
+          onClick={handleSave}
+          disabled={saving}
+          className="btn-primary flex items-center gap-2 disabled:opacity-50"
+        >
+          <Save className="w-4 h-4" />
+          {saving ? 'Saving…' : 'Save Routing Settings'}
         </button>
       </div>
     </SettingsSection>

@@ -51,14 +51,7 @@ public class ConversationService {
     @Transactional(readOnly = true)
     public PageResponse<ConversationDto> getAll(ConversationStatus status, String channelType, Pageable pageable) {
         Page<ConversationDto> page;
-        ChannelType parsedChannelType = null;
-        if (channelType != null && !channelType.isBlank()) {
-            try {
-                parsedChannelType = ChannelType.valueOf(channelType);
-            } catch (IllegalArgumentException ignored) {
-                parsedChannelType = null;
-            }
-        }
+        ChannelType parsedChannelType = parseChannelType(channelType);
 
         if (status != null && parsedChannelType != null) {
             page = conversationRepository
@@ -72,6 +65,59 @@ public class ConversationService {
             page = conversationRepository.findAllByDeletedFalse(pageable).map(this::mapToDto);
         }
         return PageResponse.from(page);
+    }
+
+    /**
+     * Role-aware conversation list:
+     * - AGENT sees only conversations assigned to them.
+     * - All other roles (AGENT_MANAGER, SYSTEM_ADMIN) see everything.
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<ConversationDto> getForUser(User currentUser,
+                                                    ConversationStatus status,
+                                                    String channelType,
+                                                    Pageable pageable) {
+        if (currentUser.getRole() == com.omnichannel.domain.auth.entity.Role.AGENT) {
+            return getForAgent(currentUser.getId(), status, channelType, pageable);
+        }
+        return getAll(status, channelType, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<ConversationDto> getForAgent(UUID agentId,
+                                                     ConversationStatus status,
+                                                     String channelType,
+                                                     Pageable pageable) {
+        ChannelType parsedChannelType = parseChannelType(channelType);
+        Page<ConversationDto> page;
+
+        if (status != null && parsedChannelType != null) {
+            page = conversationRepository
+                    .findByAssignedAgentIdAndStatusAndChannelTypeAndDeletedFalse(agentId, status, parsedChannelType, pageable)
+                    .map(this::mapToDto);
+        } else if (status != null) {
+            page = conversationRepository
+                    .findByAssignedAgentIdAndStatusAndDeletedFalse(agentId, status, pageable)
+                    .map(this::mapToDto);
+        } else if (parsedChannelType != null) {
+            page = conversationRepository
+                    .findByAssignedAgentIdAndChannelTypeAndDeletedFalse(agentId, parsedChannelType, pageable)
+                    .map(this::mapToDto);
+        } else {
+            page = conversationRepository
+                    .findByAssignedAgentIdAndDeletedFalse(agentId, pageable)
+                    .map(this::mapToDto);
+        }
+        return PageResponse.from(page);
+    }
+
+    private ChannelType parseChannelType(String channelType) {
+        if (channelType == null || channelType.isBlank()) return null;
+        try {
+            return ChannelType.valueOf(channelType);
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
     }
 
     @Transactional(readOnly = true)

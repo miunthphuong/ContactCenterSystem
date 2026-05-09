@@ -36,6 +36,7 @@ public class SmsMessengerService {
     private final SimpMessagingTemplate messagingTemplate;
     private final RestTemplate restTemplate;
     private final ChatbotService chatbotService;
+    private final AgentRoutingService agentRoutingService;
 
     @Value("${sms.verify-token:omnichannel-sms-token}")
     private String verifyToken;
@@ -112,6 +113,9 @@ public class SmsMessengerService {
                             .build();
                     return conversationRepository.save(c);
                 });
+
+        // Auto-assign to an agent via configured routing strategy
+        agentRoutingService.autoAssignIfUnassigned(conversation);
 
         Message message = Message.builder()
                 .conversation(conversation)

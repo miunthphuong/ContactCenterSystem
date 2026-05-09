@@ -34,4 +34,25 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
 
     Optional<Conversation> findFirstByCustomerIdAndChannelIdAndStatusNotAndDeletedFalse(
             UUID customerId, UUID channelId, ConversationStatus status);
+
+    /** Count active (non-closed/resolved) conversations per agent — for Most Idle routing. */
+    @org.springframework.data.jpa.repository.Query("""
+            SELECT c.assignedAgent.id, COUNT(c)
+            FROM Conversation c
+            WHERE c.assignedAgent IS NOT NULL
+              AND c.status NOT IN (
+                  com.omnichannel.domain.conversation.entity.ConversationStatus.CLOSED,
+                  com.omnichannel.domain.conversation.entity.ConversationStatus.RESOLVED
+              )
+              AND c.deleted = false
+            GROUP BY c.assignedAgent.id
+            """)
+    java.util.List<Object[]> countActiveConversationsByAgent();
+
+    /** For role-aware filtering: agent sees only their conversations. */
+    Page<Conversation> findByAssignedAgentIdAndStatusAndDeletedFalse(UUID agentId, ConversationStatus status, Pageable pageable);
+
+    Page<Conversation> findByAssignedAgentIdAndChannelTypeAndDeletedFalse(UUID agentId, ChannelType type, Pageable pageable);
+
+    Page<Conversation> findByAssignedAgentIdAndStatusAndChannelTypeAndDeletedFalse(UUID agentId, ConversationStatus status, ChannelType type, Pageable pageable);
 }

@@ -1,5 +1,6 @@
 package com.omnichannel.domain.conversation.controller;
 
+import com.omnichannel.domain.auth.entity.User;
 import com.omnichannel.domain.conversation.dto.*;
 import com.omnichannel.domain.conversation.entity.ConversationStatus;
 import com.omnichannel.domain.conversation.service.ConversationAttachmentService;
@@ -32,8 +33,10 @@ public class ConversationController {
     public ResponseEntity<ApiResponse<PageResponse<ConversationDto>>> getAll(
             @RequestParam(required = false) ConversationStatus status,
             @RequestParam(required = false) String channelType,
+            @AuthenticationPrincipal UserDetails userDetails,
             Pageable pageable) {
-        return ResponseEntity.ok(ApiResponse.ok(conversationService.getAll(status, channelType, pageable)));
+        User currentUser = (User) userDetails;
+        return ResponseEntity.ok(ApiResponse.ok(conversationService.getForUser(currentUser, status, channelType, pageable)));
     }
 
     @GetMapping("/{id}")

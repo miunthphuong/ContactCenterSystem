@@ -35,6 +35,7 @@ public class ZaloMessengerService {
     private final SimpMessagingTemplate messagingTemplate;
     private final RestTemplate restTemplate;
     private final ChatbotService chatbotService;
+    private final AgentRoutingService agentRoutingService;
 
     @Value("${zalo.verify-token:omnichannel-zalo-token}")
     private String verifyToken;
@@ -104,6 +105,9 @@ public class ZaloMessengerService {
                             .build();
                     return conversationRepository.save(c);
                 });
+
+        // Auto-assign to an agent via configured routing strategy
+        agentRoutingService.autoAssignIfUnassigned(conversation);
 
         Message msg = Message.builder()
                 .conversation(conversation)

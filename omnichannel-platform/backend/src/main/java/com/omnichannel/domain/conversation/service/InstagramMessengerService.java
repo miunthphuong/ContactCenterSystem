@@ -34,6 +34,7 @@ public class InstagramMessengerService {
     private final SimpMessagingTemplate messagingTemplate;
     private final RestTemplate restTemplate;
     private final ChatbotService chatbotService;
+    private final AgentRoutingService agentRoutingService;
 
     @Value("${instagram.verify-token:omnichannel-verify-token}")
     private String verifyToken;
@@ -100,6 +101,9 @@ public class InstagramMessengerService {
                             .build();
                     return conversationRepository.save(c);
                 });
+
+        // Auto-assign to an agent via configured routing strategy
+        agentRoutingService.autoAssignIfUnassigned(conversation);
 
         Message message = Message.builder()
                 .conversation(conversation)
