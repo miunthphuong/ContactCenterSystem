@@ -34,6 +34,9 @@ public enum ChannelType {
     YOUTUBE,
     GOOGLE_BUSINESS,
     
+    // Enterprise Messaging
+    MS_TEAMS,
+
     // Internal
     INTERNAL
 }

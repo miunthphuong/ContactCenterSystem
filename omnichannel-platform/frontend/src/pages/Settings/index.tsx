@@ -694,7 +694,9 @@ const emailForm = useForm<{ name: string; mailgunDomain: string; mailgunApiKey: 
 // SMS integration
 const [showSmsModal, setShowSmsModal] = useState(false);
 const smsForm = useForm<{ name: string; twilioAccountSid: string; twilioAuthToken: string; identifier: string }>();
-
+// MS Teams integration
+  const [showTeamsModal, setShowTeamsModal] = useState(false);
+  const teamsForm = useForm<{ name: string; appId: string; appPassword: string }>();
 // Webchat integration
 const [showWebchatModal, setShowWebchatModal] = useState(false);
 const webchatForm = useForm<{ name: string }>();
@@ -825,6 +827,28 @@ const handleDelete = async (id: string) => {
       setShowIgModal(false);
     } catch {
       toast.error('Failed to connect Instagram channel');
+    }
+  };
+
+  const onCreateTeams = async (data: { name: string; appId: string; appPassword: string }) => {
+    if (!canManageChannels) {
+      toast.error('Only Admin/Super Admin can manage channels');
+      return;
+    }
+    try {
+      const teamsWebhookUrl = `${webhookBase}/msteams`;
+      const r = await channelApi.create({
+        name: data.name, type: 'MS_TEAMS',
+        pageId: data.appId,
+        accessToken: data.appPassword,
+        webhookUrl: teamsWebhookUrl,
+      });
+      setChannels((prev) => [...prev, r.data?.data]);
+      toast.success('Microsoft Teams connected!');
+      teamsForm.reset();
+      setShowTeamsModal(false);
+    } catch {
+      toast.error('Failed to connect Microsoft Teams');
     }
   };
 
@@ -962,6 +986,7 @@ const handleDelete = async (id: string) => {
   const waChannels = channels.filter((c) => c.type === 'WHATSAPP');
   const igChannels = channels.filter((c) => c.type === 'INSTAGRAM');
   const zaloChannels = channels.filter((c) => c.type === 'ZALO');
+  const teamsChannels = channels.filter((c) => c.type === 'MS_TEAMS');
   const telegramChannels = channels.filter((c) => c.type === 'TELEGRAM');
   const emailChannels = channels.filter((c) => c.type === 'EMAIL');
   const smsChannels = channels.filter((c) => c.type === 'SMS');
@@ -970,7 +995,7 @@ const handleDelete = async (id: string) => {
   const youtubeChannels = channels.filter((c) => c.type === 'YOUTUBE');
   const googleBusinessChannels = channels.filter((c) => c.type === 'GOOGLE_BUSINESS');
   const callChannels = channels.filter((c) => c.type === 'CALL');
-  const otherChannels = channels.filter((c) => !['FACEBOOK_MESSENGER', 'WHATSAPP', 'INSTAGRAM', 'ZALO', 'TELEGRAM', 'EMAIL', 'SMS', 'WEBCHAT', 'TIKTOK', 'YOUTUBE', 'GOOGLE_BUSINESS', 'CALL', 'SHOPEE', 'LAZADA', 'TIKI', 'AMAZON', 'EBAY', 'ETSY', 'WALMART', 'BEST_BUY', 'TARGET', 'HOME_DEPOT', 'MERCARI'].includes(c.type));
+  const otherChannels = channels.filter((c) => !['FACEBOOK_MESSENGER', 'WHATSAPP', 'INSTAGRAM', 'ZALO', 'TELEGRAM', 'MS_TEAMS', 'EMAIL', 'SMS', 'WEBCHAT', 'TIKTOK', 'YOUTUBE', 'GOOGLE_BUSINESS', 'CALL', 'SHOPEE', 'LAZADA', 'TIKI', 'AMAZON', 'EBAY', 'ETSY', 'WALMART', 'BEST_BUY', 'TARGET', 'HOME_DEPOT', 'MERCARI'].includes(c.type));
 
   const waVerifyToken = (() => {
     const activeWa = waChannels.find((c) => c.active) ?? waChannels[0];
@@ -1176,6 +1201,33 @@ const handleDelete = async (id: string) => {
           <div className="space-y-2">
             {zaloChannels.map((ch) => (
               <ChannelCard key={ch.id} ch={ch} icon="🟦" idLabel="App ID"
+                onToggle={handleToggle} onDelete={handleDelete} onEdit={canManageChannels ? openEdit : undefined} />
+            ))}
+          </div>
+        )}
+      </SettingsSection>
+
+      {/* ── Microsoft Teams ── */}
+      <SettingsSection title="Microsoft Teams" description="Nhận và trả lời tin nhắn từ Microsoft Teams qua Azure Bot Service">
+        <WebhookInfoBox url={`${webhookBase}/msteams`} color="blue" />
+        <div className="flex justify-end mb-3">
+          <button
+            onClick={() => setShowTeamsModal(true)}
+            className="btn-primary flex items-center gap-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={!canManageChannels}
+            title={!canManageChannels ? 'Only Admin/Super Admin can manage channels' : undefined}
+          >
+            <Plus className="w-4 h-4" /> Kết nối MS Teams
+          </button>
+        </div>
+        {loading ? (
+          <p className="text-sm text-gray-400 text-center py-4">Đang tải...</p>
+        ) : teamsChannels.length === 0 ? (
+          <p className="text-sm text-gray-400 text-center py-4">Chưa có Microsoft Teams nào được kết nối</p>
+        ) : (
+          <div className="space-y-2">
+            {teamsChannels.map((ch) => (
+              <ChannelCard key={ch.id} ch={ch} icon="🟪" idLabel="App ID"
                 onToggle={handleToggle} onDelete={handleDelete} onEdit={canManageChannels ? openEdit : undefined} />
             ))}
           </div>
@@ -1586,6 +1638,44 @@ const handleDelete = async (id: string) => {
     </div>
   </form>
 </Modal>
+
+      {/* ── MS Teams Connect Modal ── */}
+      <Modal open={showTeamsModal} onClose={() => { setShowTeamsModal(false); teamsForm.reset(); }} title="Kết nối Microsoft Teams"
+        footer={
+          <>
+            <button onClick={() => { setShowTeamsModal(false); teamsForm.reset(); }} className="btn-secondary">Huỷ</button>
+            <button form="teams-form" type="submit" disabled={teamsForm.formState.isSubmitting} className="btn-primary">
+              {teamsForm.formState.isSubmitting ? 'Đang kết nối...' : 'Kết nối'}
+            </button>
+          </>
+        }
+      >
+        <form id="teams-form" onSubmit={teamsForm.handleSubmit(onCreateTeams)} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Tên kênh *</label>
+            <input {...teamsForm.register('name', { required: true })} placeholder="VD: Teams Support" className="input-field" />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">App ID (Microsoft App ID) *</label>
+            <input {...teamsForm.register('appId', { required: true })} placeholder="VD: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" className="input-field" />
+            <p className="text-xs text-gray-400 mt-1">Tìm trong Azure Portal → Bot Registration → Configuration</p>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">App Password (Client Secret) *</label>
+            <input {...teamsForm.register('appPassword', { required: true })} type="password" placeholder="Client secret value..." className="input-field" />
+            <p className="text-xs text-gray-400 mt-1">Tạo trong Azure Active Directory → App registrations → Certificates &amp; secrets</p>
+          </div>
+          <div className="p-3 bg-indigo-50 border border-indigo-100 rounded-xl text-xs text-indigo-700">
+            <strong>Các bước cấu hình:</strong>
+            <ol className="mt-1 ml-3 list-decimal space-y-1">
+              <li>Tạo Azure Bot resource trong Azure Portal</li>
+              <li>Vào Configuration → đặt Messaging endpoint: <code className="bg-indigo-100 px-1 rounded">{webhookBase}/msteams</code></li>
+              <li>Bật Microsoft Teams channel trong Channels tab</li>
+              <li>Lấy App ID và tạo Client Secret trong App Registration</li>
+            </ol>
+          </div>
+        </form>
+      </Modal>
 
       {/* ── Telegram Connect Modal ── */}
       <Modal open={showTelegramModal} onClose={() => { setShowTelegramModal(false); telegramForm.reset(); }} title="Kết nối Telegram Bot"

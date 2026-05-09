@@ -17,6 +17,7 @@ const channelConfig: Record<string, { label: string; color: string; bg: string; 
   INSTAGRAM: { label: 'Instagram', color: 'text-pink-600', bg: 'bg-pink-100', emoji: '📸' },
   WHATSAPP: { label: 'WhatsApp', color: 'text-green-600', bg: 'bg-green-100', emoji: '💚' },
   TELEGRAM: { label: 'Telegram', color: 'text-sky-500', bg: 'bg-sky-100', emoji: '✈️' },
+  MS_TEAMS: { label: 'MS Teams', color: 'text-indigo-600', bg: 'bg-indigo-100', emoji: '🟪' },
   TIKTOK: { label: 'TikTok', color: 'text-gray-900', bg: 'bg-gray-100', emoji: '🎵' },
   SHOPEE: { label: 'Shopee', color: 'text-orange-600', bg: 'bg-orange-100', emoji: '🛒' },
   LAZADA: { label: 'Lazada', color: 'text-blue-700', bg: 'bg-blue-100', emoji: '🛍️' },

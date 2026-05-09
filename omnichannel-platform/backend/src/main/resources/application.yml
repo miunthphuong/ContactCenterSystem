@@ -262,6 +262,12 @@ whatsapp:
   access-token: ${WHATSAPP_ACCESS_TOKEN:}
   webhook-url: ${WHATSAPP_WEBHOOK_URL:}
 
+msteams:
+  auto-provision: ${MSTEAMS_AUTO_PROVISION:true}
+  channel-name: ${MSTEAMS_CHANNEL_NAME:Microsoft Teams}
+  app-id: ${MSTEAMS_APP_ID:}
+  app-password: ${MSTEAMS_APP_PASSWORD:}
+
 chatbot:
   api-key: ${ANTHROPIC_API_KEY:}
 
