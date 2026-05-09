@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Filter, RefreshCw, AlertCircle, Clock, CheckCircle2, ChevronUp, ChevronDown } from 'lucide-react';
+import { Plus, Filter, RefreshCw, AlertCircle, Clock, CheckCircle2, ChevronUp, ChevronDown, Download } from 'lucide-react';
+import { format } from 'date-fns';
 import { useAppDispatch, useAppSelector } from '../../hooks';
 import { fetchTickets, createTicket, updateTicketStatus } from '../../store/slices/ticketSlice';
 import { Ticket, TicketStatus, TicketPriority, Customer } from '../../types';
@@ -60,6 +61,114 @@ const KANBAN_COLUMNS: { status: string; label: string; color: string }[] = [
 ];
 
 export default function Tickets() {
+    // Export Excel
+    const handleExportExcel = async () => {
+      if (finalFiltered.length === 0) {
+        toast.error('No tickets to export');
+        return;
+      }
+      try {
+        const ExcelJS = (await import('exceljs')).default;
+        const workbook = new ExcelJS.Workbook();
+        workbook.creator = 'Omnichannel Platform';
+        workbook.created = new Date();
+
+        const worksheet = workbook.addWorksheet('Tickets', {
+          views: [{ state: 'frozen', ySplit: 4 }],
+        });
+
+        worksheet.columns = [
+          { header: 'Ticket Number', key: 'ticketNumber', width: 18 },
+          { header: 'Title', key: 'title', width: 32 },
+          { header: 'Customer', key: 'customer', width: 22 },
+          { header: 'Priority', key: 'priority', width: 12 },
+          { header: 'Status', key: 'status', width: 14 },
+          { header: 'Assigned To', key: 'assignedTo', width: 22 },
+          { header: 'Created At', key: 'createdAt', width: 20 },
+          { header: 'Linked Conversations', key: 'conversations', width: 32 },
+        ];
+
+        worksheet.mergeCells('A1:H1');
+        const titleCell = worksheet.getCell('A1');
+        titleCell.value = 'TICKETS EXPORT';
+        titleCell.font = { name: 'Calibri', size: 16, bold: true, color: { argb: 'FFFFFFFF' } };
+        titleCell.alignment = { horizontal: 'center', vertical: 'middle' };
+        titleCell.fill = {
+          type: 'pattern',
+          pattern: 'solid',
+          fgColor: { argb: 'FF1E40AF' },
+        };
+        worksheet.getRow(1).height = 28;
+
+        worksheet.mergeCells('A2:H2');
+        worksheet.getCell('A2').value = `Generated: ${new Date().toLocaleString()}`;
+        worksheet.getCell('A2').font = { name: 'Calibri', size: 11, color: { argb: 'FF475569' } };
+        worksheet.getCell('A2').alignment = { horizontal: 'left', vertical: 'middle' };
+        worksheet.getRow(2).height = 20;
+
+        const headerRow = worksheet.getRow(4);
+        headerRow.values = [
+          'Ticket Number',
+          'Title',
+          'Customer',
+          'Priority',
+          'Status',
+          'Assigned To',
+          'Created At',
+          'Linked Conversations',
+        ];
+        headerRow.height = 22;
+        headerRow.eachCell((cell) => {
+          cell.font = { name: 'Calibri', size: 11, bold: true, color: { argb: 'FFFFFFFF' } };
+          cell.alignment = { horizontal: 'center', vertical: 'middle' };
+          cell.fill = {
+            type: 'pattern',
+            pattern: 'solid',
+            fgColor: { argb: 'FF0F766E' },
+          };
+          cell.border = {
+            top: { style: 'thin', color: { argb: 'FF0B5E58' } },
+            left: { style: 'thin', color: { argb: 'FF0B5E58' } },
+            bottom: { style: 'thin', color: { argb: 'FF0B5E58' } },
+            right: { style: 'thin', color: { argb: 'FF0B5E58' } },
+          };
+        });
+
+        finalFiltered.forEach((ticket) => {
+          worksheet.addRow({
+            ticketNumber: ticket.ticketNumber,
+            title: ticket.title,
+            customer: ticket.customer?.fullName || ticket.customerName || '',
+            priority: ticket.priority,
+            status: ticket.status,
+            assignedTo: ticket.assignedAgent?.fullName || ticket.agentName || '',
+            createdAt: ticket.createdAt ? format(new Date(ticket.createdAt), 'yyyy-MM-dd HH:mm') : '',
+            conversations: ticket.conversationIds && ticket.conversationIds.length > 0
+              ? ticket.conversationIds.map((id) => conversationSubjects[id] || id).join('; ')
+              : '',
+          });
+        });
+
+        worksheet.autoFilter = { from: 'A4', to: 'H4' };
+
+        const buffer = await workbook.xlsx.writeBuffer();
+        const blob = new Blob([buffer], {
+          type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        });
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        const timestamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+        link.href = url;
+        link.setAttribute('download', `tickets-export-${timestamp}.xlsx`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.URL.revokeObjectURL(url);
+        toast.success(`Exported ${finalFiltered.length} ticket(s)`);
+      } catch {
+        toast.error('Failed to export Excel file');
+      }
+    };
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const { tickets, loading, totalPages, totalElements } = useAppSelector((s) => s.tickets);
@@ -261,6 +370,12 @@ export default function Tickets() {
             className="btn-secondary flex items-center gap-2"
           >
             <RefreshCw className="w-4 h-4" />
+          </button>
+          <button
+            onClick={handleExportExcel}
+            className="btn-secondary flex items-center gap-2"
+          >
+            <Download className="w-4 h-4" /> Export
           </button>
           <button
             onClick={() => setShowCreate(true)}
