@@ -420,16 +420,30 @@ public class DataSourceAsyncProcessor {
 
             HttpResponse<String> response = client.send(rb.build(), HttpResponse.BodyHandlers.ofString());
             int statusCode = response.statusCode();
-            String sample = response.body();
-            if (sample != null && sample.length() > 1000) {
-                sample = sample.substring(0, 1000) + "\n... (truncated)";
+            String rawBody = response.body();
+
+            // Raw sample (compact, for Raw tab)
+            String rawSample = rawBody;
+            if (rawSample != null && rawSample.length() > 2000) {
+                rawSample = rawSample.substring(0, 2000) + "\n... (truncated)";
             }
+
+            // Pretty-printed JSON (for JSON tab)
+            String prettyJson = null;
+            if (rawBody != null) {
+                try {
+                    Object parsed = objectMapper.readValue(rawBody, Object.class);
+                    String full = objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(parsed);
+                    prettyJson = full.length() > 5000 ? full.substring(0, 5000) + "\n... (truncated)" : full;
+                } catch (Exception ignored) { /* not valid JSON */ }
+            }
+
             if (statusCode < 200 || statusCode >= 300) {
-                return new ApiTestResult(false, "API trả về HTTP " + statusCode, statusCode, sample);
+                return new ApiTestResult(false, "API trả về HTTP " + statusCode, statusCode, rawSample, prettyJson);
             }
-            return new ApiTestResult(true, "Kết nối thành công (HTTP " + statusCode + ")", statusCode, sample);
+            return new ApiTestResult(true, "Kết nối thành công (HTTP " + statusCode + ")", statusCode, rawSample, prettyJson);
         } catch (Exception e) {
-            return new ApiTestResult(false, e.getMessage(), 0, null);
+            return new ApiTestResult(false, e.getMessage(), 0, null, null);
         }
     }
 

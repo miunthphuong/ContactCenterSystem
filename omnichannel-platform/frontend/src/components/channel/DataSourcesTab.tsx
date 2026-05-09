@@ -133,6 +133,7 @@ export default function DataSourcesTab() {
   const [sources, setSources]     = useState<DataSource[]>([]);
   const [loading, setLoading]     = useState(true);
   const [showCreate, setShowCreate] = useState(false);
+  const [listTab, setListTab]     = useState<SourceType | 'ALL'>('ALL');
   const [saving, setSaving]       = useState(false);
 
   // Create form
@@ -151,7 +152,8 @@ export default function DataSourcesTab() {
   const [apiBody, setApiBody]         = useState('');
   const [apiJsonPath, setApiJsonPath] = useState('');
   const [testingApiConn, setTestingApiConn]   = useState(false);
-  const [testApiConnResult, setTestApiConnResult] = useState<{ success: boolean; message: string; statusCode: number; sampleResponse: string | null } | null>(null);
+  const [testApiConnResult, setTestApiConnResult] = useState<{ success: boolean; message: string; statusCode: number; sampleResponse: string | null; prettyResponse: string | null } | null>(null);
+  const [apiPreviewTab, setApiPreviewTab] = useState<'raw' | 'json'>('json');
 
   // REMOTE_FILE form state
   const [remoteName, setRemoteName]         = useState('');
@@ -175,7 +177,8 @@ export default function DataSourcesTab() {
   const [editApiMethod, setEditApiMethod] = useState<'GET' | 'POST'>('GET');
   const [editSaving, setEditSaving]   = useState(false);
   const [editTestingApiConn, setEditTestingApiConn]     = useState(false);
-  const [editTestApiConnResult, setEditTestApiConnResult] = useState<{ success: boolean; message: string; statusCode: number; sampleResponse: string | null } | null>(null);
+  const [editTestApiConnResult, setEditTestApiConnResult] = useState<{ success: boolean; message: string; statusCode: number; sampleResponse: string | null; prettyResponse: string | null } | null>(null);
+  const [editApiPreviewTab, setEditApiPreviewTab] = useState<'raw' | 'json'>('json');
 
   // Edit REMOTE_FILE state
   const [editRemoteProtocol, setEditRemoteProtocol] = useState<'SFTP'|'FTP'|'FTPS'>('SFTP');
@@ -206,6 +209,7 @@ export default function DataSourcesTab() {
     setUrlRows([emptyUrl()]); setFileRows([]); setTextName(''); setRichContent(''); setActiveTab('URL');
     setApiName(''); setApiUrl(''); setApiMethod('GET'); setApiHeaders([emptyHeader()]); setApiBody(''); setApiJsonPath('');
     setTestApiConnResult(null);
+    setApiPreviewTab('json');
     setRemoteName(''); setRemoteProtocol('SFTP'); setRemoteHost(''); setRemotePort('22');
     setRemoteUser(''); setRemotePassword(''); setRemotePath('/'); setTestConnResult(null);
   };
@@ -215,7 +219,7 @@ export default function DataSourcesTab() {
   const handleTestApiConnection = async (
     url: string, method: string, headers: HeaderRow[], body: string,
     setTesting: (v: boolean) => void,
-    setResult: (v: { success: boolean; message: string; statusCode: number; sampleResponse: string | null } | null) => void
+    setResult: (v: { success: boolean; message: string; statusCode: number; sampleResponse: string | null; prettyResponse: string | null } | null) => void
   ) => {
     if (!url.trim()) { toast.error('Vui lòng nhập API URL'); return; }
     setTesting(true); setResult(null);
@@ -229,10 +233,10 @@ export default function DataSourcesTab() {
         apiBody: method === 'POST' && body.trim() ? body.trim() : undefined,
       });
       const d = res.data?.data;
-      setResult({ success: d.success, message: d.message, statusCode: d.statusCode, sampleResponse: d.sampleResponse ?? null });
+      setResult({ success: d.success, message: d.message, statusCode: d.statusCode, sampleResponse: d.sampleResponse ?? null, prettyResponse: d.prettyResponse ?? null });
     } catch (e: unknown) {
       const msg = (e as { response?: { data?: { message?: string } }; message?: string })?.response?.data?.message ?? (e as { message?: string })?.message ?? 'Lỗi kết nối';
-      setResult({ success: false, message: msg, statusCode: 0, sampleResponse: null });
+      setResult({ success: false, message: msg, statusCode: 0, sampleResponse: null, prettyResponse: null });
     } finally {
       setTesting(false);
     }
@@ -411,12 +415,54 @@ export default function DataSourcesTab() {
           <Globe className="w-10 h-10 text-gray-300 mx-auto mb-2" />
           <p className="text-gray-500 text-sm">Chưa có nguồn dữ liệu nào.</p>
         </div>
-      ) : (
-        <div className="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden">
-          {sources.map((src) => {
-            const inactive = src.isActive === false;
-            return (
-              <div key={src.id} className={`flex items-start gap-3 p-4 transition hover:bg-gray-50 ${inactive ? 'opacity-50 bg-gray-50' : 'bg-white'}`}>
+      ) : (() => {
+        const listTabs: { key: SourceType | 'ALL'; label: string; icon: React.ReactNode }[] = ([
+          { key: 'ALL' as const,         label: 'Tất cả',    icon: <Globe className="w-3.5 h-3.5" /> },
+          { key: 'URL' as const,         label: 'URL',        icon: <Link2 className="w-3.5 h-3.5" /> },
+          { key: 'FILE' as const,        label: 'File',       icon: <FilePlus2 className="w-3.5 h-3.5" /> },
+          { key: 'TEXT' as const,        label: 'Văn bản',   icon: <FileText className="w-3.5 h-3.5" /> },
+          { key: 'API_JSON' as const,    label: 'API JSON',   icon: <Zap className="w-3.5 h-3.5" /> },
+          { key: 'REMOTE_FILE' as const, label: 'Remote',     icon: <Server className="w-3.5 h-3.5" /> },
+        ] as { key: SourceType | 'ALL'; label: string; icon: React.ReactNode }[]).filter((t) => t.key === 'ALL' || sources.some((s) => s.type === t.key));
+
+        const filtered = listTab === 'ALL' ? sources : sources.filter((s) => s.type === listTab);
+
+        const tabColors: Record<SourceType | 'ALL', string> = {
+          ALL:         'text-blue-700 bg-white shadow-sm',
+          URL:         'text-blue-700 bg-white shadow-sm',
+          FILE:        'text-orange-700 bg-white shadow-sm',
+          TEXT:        'text-purple-700 bg-white shadow-sm',
+          API_JSON:    'text-violet-700 bg-white shadow-sm',
+          REMOTE_FILE: 'text-teal-700 bg-white shadow-sm',
+        };
+
+        return (
+          <div className="space-y-3">
+            {/* Tab bar */}
+            <div className="flex gap-1 bg-gray-100 p-1 rounded-lg overflow-x-auto">
+              {listTabs.map(({ key, label, icon }) => (
+                <button key={key} onClick={() => setListTab(key)}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition
+                    ${listTab === key ? tabColors[key] : 'text-gray-500 hover:text-gray-700'}`}>
+                  {icon}{label}
+                  <span className={`ml-0.5 text-[10px] px-1.5 py-0.5 rounded-full ${listTab === key ? 'bg-gray-100' : 'bg-gray-200 text-gray-500'}`}>
+                    {key === 'ALL' ? sources.length : sources.filter((s) => s.type === key).length}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            {/* Items */}
+            {filtered.length === 0 ? (
+              <div className="border-2 border-dashed border-gray-200 rounded-xl p-6 text-center">
+                <p className="text-gray-400 text-sm">Không có nguồn dữ liệu nào.</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden">
+                {filtered.map((src) => {
+                  const inactive = src.isActive === false;
+                  return (
+                    <div key={src.id} className={`flex items-start gap-3 p-4 transition hover:bg-gray-50 ${inactive ? 'opacity-50 bg-gray-50' : 'bg-white'}`}>
                 {/* Type icon */}
                 <div className="mt-0.5 shrink-0">
                   {src.type === 'URL' ? <Globe className="w-5 h-5 text-blue-400" />
@@ -513,8 +559,11 @@ export default function DataSourcesTab() {
               </div>
             );
           })}
-        </div>
-      )}
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* ── CREATE MODAL ─────────────────────────────────────────────────── */}
       <Modal open={showCreate} onClose={() => setShowCreate(false)} title="Thêm nguồn dữ liệu" size="lg">
@@ -713,7 +762,7 @@ export default function DataSourcesTab() {
                   </button>
                 </div>
                 {testApiConnResult && (
-                  <div className={`rounded-lg border text-xs space-y-1.5 ${testApiConnResult.success ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50'}`}>
+                  <div className={`rounded-lg border text-xs ${testApiConnResult.success ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50'}`}>
                     <div className={`flex items-center gap-1.5 px-3 py-2 font-medium ${testApiConnResult.success ? 'text-green-700' : 'text-red-700'}`}>
                       {testApiConnResult.success ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
                       {testApiConnResult.message}
@@ -721,11 +770,22 @@ export default function DataSourcesTab() {
                         <span className="ml-auto font-mono bg-white border rounded px-1.5 py-0.5">HTTP {testApiConnResult.statusCode}</span>
                       )}
                     </div>
-                    {testApiConnResult.sampleResponse && (
-                      <div className="px-3 pb-2">
-                        <p className="text-gray-500 mb-1">Dữ liệu trả về (preview):</p>
-                        <pre className="bg-white border rounded p-2 text-gray-700 font-mono text-[11px] leading-relaxed overflow-x-auto max-h-40 whitespace-pre-wrap break-all">
-                          {testApiConnResult.sampleResponse}
+                    {(testApiConnResult.sampleResponse || testApiConnResult.prettyResponse) && (
+                      <div className="px-3 pb-2 space-y-1.5">
+                        <div className="flex items-center gap-1 bg-white border rounded-md overflow-hidden w-fit">
+                          <button onClick={() => setApiPreviewTab('json')}
+                            className={`px-2.5 py-1 text-[11px] font-medium transition ${apiPreviewTab === 'json' ? 'bg-violet-600 text-white' : 'text-gray-500 hover:bg-gray-50'}`}>
+                            JSON
+                          </button>
+                          <button onClick={() => setApiPreviewTab('raw')}
+                            className={`px-2.5 py-1 text-[11px] font-medium transition ${apiPreviewTab === 'raw' ? 'bg-violet-600 text-white' : 'text-gray-500 hover:bg-gray-50'}`}>
+                            Raw
+                          </button>
+                        </div>
+                        <pre className="bg-white border rounded p-2 text-gray-700 font-mono text-[11px] leading-relaxed overflow-auto max-h-48 whitespace-pre-wrap break-all">
+                          {apiPreviewTab === 'json'
+                            ? (testApiConnResult.prettyResponse ?? testApiConnResult.sampleResponse ?? '')
+                            : (testApiConnResult.sampleResponse ?? '')}
                         </pre>
                       </div>
                     )}
@@ -956,14 +1016,25 @@ export default function DataSourcesTab() {
                           <span className="ml-auto font-mono bg-white border rounded px-1.5 py-0.5">HTTP {editTestApiConnResult.statusCode}</span>
                         )}
                       </div>
-                      {editTestApiConnResult.sampleResponse && (
-                        <div className="px-3 pb-2">
-                          <p className="text-gray-500 mb-1">Dữ liệu trả về (preview):</p>
-                          <pre className="bg-white border rounded p-2 text-gray-700 font-mono text-[11px] leading-relaxed overflow-x-auto max-h-36 whitespace-pre-wrap break-all">
-                            {editTestApiConnResult.sampleResponse}
-                          </pre>
-                        </div>
-                      )}
+                      {(editTestApiConnResult.sampleResponse || editTestApiConnResult.prettyResponse) && (
+                            <div className="px-3 pb-2 space-y-1.5">
+                              <div className="flex items-center gap-1 bg-white border rounded-md overflow-hidden w-fit">
+                                <button onClick={() => setEditApiPreviewTab('json')}
+                                  className={`px-2.5 py-1 text-[11px] font-medium transition ${editApiPreviewTab === 'json' ? 'bg-violet-600 text-white' : 'text-gray-500 hover:bg-gray-50'}`}>
+                                  JSON
+                                </button>
+                                <button onClick={() => setEditApiPreviewTab('raw')}
+                                  className={`px-2.5 py-1 text-[11px] font-medium transition ${editApiPreviewTab === 'raw' ? 'bg-violet-600 text-white' : 'text-gray-500 hover:bg-gray-50'}`}>
+                                  Raw
+                                </button>
+                              </div>
+                              <pre className="bg-white border rounded p-2 text-gray-700 font-mono text-[11px] leading-relaxed overflow-auto max-h-40 whitespace-pre-wrap break-all">
+                                {editApiPreviewTab === 'json'
+                                  ? (editTestApiConnResult.prettyResponse ?? editTestApiConnResult.sampleResponse ?? '')
+                                  : (editTestApiConnResult.sampleResponse ?? '')}
+                              </pre>
+                            </div>
+                          )}
                     </div>
                   )}
                 </div>

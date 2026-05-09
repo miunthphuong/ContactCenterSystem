@@ -4,5 +4,6 @@ public record ApiTestResult(
         boolean success,
         String message,
         int statusCode,
-        String sampleResponse
+        String sampleResponse,
+        String prettyResponse
 ) {}
