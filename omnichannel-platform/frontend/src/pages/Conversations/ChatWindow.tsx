@@ -356,12 +356,7 @@ export default function ChatWindow() {
     if (!activeConversation?.id || !selectedAgentId) return;
     setAssigning(true);
     try {
-      // Managers use the routing reassign endpoint to record assignment history
-      if (isManager) {
-        await routingApi.reassign(activeConversation.id, selectedAgentId);
-      } else {
-        await conversationApi.assign(activeConversation.id, selectedAgentId);
-      }
+      await conversationApi.assign(activeConversation.id, selectedAgentId);
       await dispatch(fetchConversationById(activeConversation.id));
       toast.success('Agent assigned successfully');
       setShowAssignModal(false);

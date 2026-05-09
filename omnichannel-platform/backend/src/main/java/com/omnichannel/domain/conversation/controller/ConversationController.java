@@ -3,6 +3,7 @@ package com.omnichannel.domain.conversation.controller;
 import com.omnichannel.domain.auth.entity.User;
 import com.omnichannel.domain.conversation.dto.*;
 import com.omnichannel.domain.conversation.entity.ConversationStatus;
+import com.omnichannel.domain.conversation.service.AgentRoutingService;
 import com.omnichannel.domain.conversation.service.ConversationAttachmentService;
 import com.omnichannel.domain.conversation.service.ConversationService;
 import com.omnichannel.shared.dto.ApiResponse;
@@ -28,6 +29,7 @@ public class ConversationController {
 
     private final ConversationService conversationService;
     private final ConversationAttachmentService conversationAttachmentService;
+    private final AgentRoutingService agentRoutingService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<PageResponse<ConversationDto>>> getAll(
@@ -92,8 +94,12 @@ public class ConversationController {
 
     @PutMapping("/{id}/assign")
     public ResponseEntity<ApiResponse<ConversationDto>> assignAgent(
-            @PathVariable UUID id, @Valid @RequestBody AssignAgentRequest request) {
-        return ResponseEntity.ok(ApiResponse.ok("Agent assigned", conversationService.assignAgent(id, request.agentId())));
+            @PathVariable UUID id,
+            @Valid @RequestBody AssignAgentRequest request,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        User assignedBy = (User) userDetails;
+        ConversationDto dto = agentRoutingService.manualReassign(id, request.agentId(), assignedBy);
+        return ResponseEntity.ok(ApiResponse.ok("Agent assigned", dto));
     }
 
     @PutMapping("/{id}/status")
