@@ -125,7 +125,7 @@ export default function MainLayout() {
               {showUserMenu && (
                 <div className="absolute right-0 top-full mt-2 w-48 bg-white rounded-xl shadow-xl border border-gray-100 z-50 overflow-hidden py-1">
                   <button
-                    onClick={() => { navigate('/settings'); setShowUserMenu(false); }}
+                    onClick={() => { navigate('/profile'); setShowUserMenu(false); }}
                     className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
                   >
                     <User className="w-4 h-4 text-gray-400" />
