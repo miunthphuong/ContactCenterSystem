@@ -13,6 +13,21 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.poi.hssf.usermodel.HSSFWorkbook;
+import org.apache.poi.hslf.usermodel.HSLFSlide;
+import org.apache.poi.hslf.usermodel.HSLFSlideShow;
+import org.apache.poi.hslf.usermodel.HSLFTextShape;
+import org.apache.poi.sl.usermodel.Shape;
+import org.apache.poi.sl.usermodel.TextShape;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellType;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xslf.usermodel.XMLSlideShow;
+import org.apache.poi.xslf.usermodel.XSLFShape;
+import org.apache.poi.xslf.usermodel.XSLFSlide;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -337,13 +352,25 @@ public class DataSourceService {
             if (lower.endsWith(".docx")) {
                 return extractDocx(file.getInputStream());
             }
-            if (lower.endsWith(".txt") || lower.endsWith(".md") || lower.endsWith(".csv")) {
+            if (lower.endsWith(".txt") || lower.endsWith(".md") || lower.endsWith(".csv") || lower.endsWith(".json")) {
                 return new String(file.getBytes(), StandardCharsets.UTF_8);
+            }
+            if (lower.endsWith(".xlsx")) {
+                return extractXlsx(file.getInputStream());
+            }
+            if (lower.endsWith(".xls")) {
+                return extractXls(file.getInputStream());
+            }
+            if (lower.endsWith(".pptx")) {
+                return extractPptx(file.getInputStream());
+            }
+            if (lower.endsWith(".ppt")) {
+                return extractPpt(file.getInputStream());
             }
         } catch (Exception e) {
             throw new IllegalArgumentException("Failed to read file: " + e.getMessage());
         }
-        throw new IllegalArgumentException("Unsupported file type. Supported: PDF, DOCX, TXT, MD, CSV");
+        throw new IllegalArgumentException("Unsupported file type. Supported: PDF, DOCX, XLSX, XLS, PPTX, PPT, TXT, MD, CSV, JSON");
     }
 
     private String extractPdf(InputStream in) throws Exception {
@@ -356,6 +383,79 @@ public class DataSourceService {
         try (XWPFDocument doc = new XWPFDocument(in)) {
             StringBuilder sb = new StringBuilder();
             doc.getParagraphs().forEach(p -> sb.append(p.getText()).append("\n"));
+            return sb.toString();
+        }
+    }
+
+    private String extractXlsx(InputStream in) throws Exception {
+        try (Workbook wb = new XSSFWorkbook(in)) {
+            return workbookToText(wb);
+        }
+    }
+
+    private String extractXls(InputStream in) throws Exception {
+        try (Workbook wb = new HSSFWorkbook(in)) {
+            return workbookToText(wb);
+        }
+    }
+
+    private String workbookToText(Workbook wb) {
+        StringBuilder sb = new StringBuilder();
+        for (int si = 0; si < wb.getNumberOfSheets(); si++) {
+            Sheet sheet = wb.getSheetAt(si);
+            sb.append("=== Sheet: ").append(sheet.getSheetName()).append(" ===\n");
+            for (Row row : sheet) {
+                StringBuilder rowSb = new StringBuilder();
+                for (Cell cell : row) {
+                    if (rowSb.length() > 0) rowSb.append("\t");
+                    if (cell.getCellType() == CellType.NUMERIC) {
+                        rowSb.append(cell.getNumericCellValue());
+                    } else if (cell.getCellType() == CellType.BOOLEAN) {
+                        rowSb.append(cell.getBooleanCellValue());
+                    } else if (cell.getCellType() == CellType.FORMULA) {
+                        try { rowSb.append(cell.getStringCellValue()); }
+                        catch (Exception e) { rowSb.append(cell.getNumericCellValue()); }
+                    } else {
+                        rowSb.append(cell.toString());
+                    }
+                }
+                String rowText = rowSb.toString().trim();
+                if (!rowText.isEmpty()) sb.append(rowText).append("\n");
+            }
+        }
+        return sb.toString();
+    }
+
+    private String extractPptx(InputStream in) throws Exception {
+        try (XMLSlideShow ppt = new XMLSlideShow(in)) {
+            StringBuilder sb = new StringBuilder();
+            int i = 1;
+            for (XSLFSlide slide : ppt.getSlides()) {
+                sb.append("--- Slide ").append(i++).append(" ---\n");
+                for (XSLFShape shape : slide.getShapes()) {
+                    if (shape instanceof TextShape<?, ?> ts) {
+                        String t = ts.getText();
+                        if (t != null && !t.isBlank()) sb.append(t).append("\n");
+                    }
+                }
+            }
+            return sb.toString();
+        }
+    }
+
+    private String extractPpt(InputStream in) throws Exception {
+        try (HSLFSlideShow ppt = new HSLFSlideShow(in)) {
+            StringBuilder sb = new StringBuilder();
+            int i = 1;
+            for (HSLFSlide slide : ppt.getSlides()) {
+                sb.append("--- Slide ").append(i++).append(" ---\n");
+                for (Shape<?, ?> shape : slide.getShapes()) {
+                    if (shape instanceof HSLFTextShape ts) {
+                        String t = ts.getText();
+                        if (t != null && !t.isBlank()) sb.append(t).append("\n");
+                    }
+                }
+            }
             return sb.toString();
         }
     }

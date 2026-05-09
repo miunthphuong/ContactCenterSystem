@@ -139,6 +139,7 @@ export default function DataSourcesTab() {
   const [activeTab, setActiveTab]     = useState<SourceType>('URL');
   const [urlRows, setUrlRows]         = useState<UrlRow[]>([emptyUrl()]);
   const [fileRows, setFileRows]       = useState<FileRow[]>([]);
+  const [dragOver, setDragOver]       = useState(false);
   const [textName, setTextName]       = useState('');
   const [richContent, setRichContent] = useState('');
 
@@ -378,6 +379,14 @@ export default function DataSourcesTab() {
     e.target.value = '';
   };
 
+  const onDropFiles = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragOver(false);
+    const rows: FileRow[] = Array.from(e.dataTransfer.files).map((f) => ({ id: nid(), file: f, name: f.name.replace(/\.[^.]+$/, '') }));
+    if (rows.length) setFileRows((prev) => [...prev, ...rows]);
+  };
+
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
@@ -574,12 +583,21 @@ export default function DataSourcesTab() {
           {/* FILE panel */}
           {activeTab === 'FILE' && (
             <div className="space-y-3">
-              <label className="flex flex-col items-center justify-center w-full h-28 border-2 border-dashed border-gray-300 rounded-xl cursor-pointer hover:border-blue-400 hover:bg-blue-50 transition">
+              <div
+                onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDragOver(true); }}
+                onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); setDragOver(true); }}
+                onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setDragOver(false); }}
+                onDrop={onDropFiles}
+                onClick={() => document.getElementById('filePickerInput')?.click()}
+                className={`flex flex-col items-center justify-center w-full h-28 border-2 border-dashed rounded-xl cursor-pointer transition select-none
+                  ${dragOver ? 'border-blue-500 bg-blue-50' : 'border-gray-300 hover:border-blue-400 hover:bg-blue-50'}`}>
                 <Upload className="w-7 h-7 text-gray-400 mb-1" />
                 <span className="text-sm text-gray-500">Kéo thả hoặc <span className="text-blue-600 font-medium">chọn nhiều file</span></span>
-                <span className="text-xs text-gray-400 mt-0.5">PDF, DOCX, TXT, MD, CSV</span>
-                <input type="file" multiple accept=".pdf,.docx,.txt,.md,.csv" className="hidden" onChange={onPickFiles} />
-              </label>
+                <span className="text-xs text-gray-400 mt-0.5">PDF, DOCX, XLSX, XLS, PPTX, PPT, TXT, MD, CSV</span>
+                <input id="filePickerInput" type="file" multiple
+                  accept=".pdf,.docx,.xlsx,.xls,.pptx,.ppt,.txt,.md,.csv"
+                  className="hidden" onChange={onPickFiles} />
+              </div>
               {fileRows.length > 0 && (
                 <div className="space-y-2">
                   {fileRows.map((row) => (
@@ -720,7 +738,7 @@ export default function DataSourcesTab() {
           {/* REMOTE FILE panel */}
           {activeTab === 'REMOTE_FILE' && (
             <div className="space-y-3">
-              <p className="text-xs text-gray-500">Kết nối thư mục trên server từ xa qua SFTP/FTP/FTPS. Chatbot sẽ đọc và index các file text hỗ trợ (.txt, .md, .pdf, .docx, .csv, .json).</p>
+              <p className="text-xs text-gray-500">Kết nối thư mục trên server từ xa qua SFTP/FTP/FTPS. Chatbot sẽ đọc và index các file hỗ trợ (.txt, .md, .pdf, .docx, .xlsx, .pptx, .csv, .json).</p>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Tên nguồn <span className="text-red-500">*</span></label>
                 <input type="text" value={remoteName} onChange={(e) => setRemoteName(e.target.value)}
