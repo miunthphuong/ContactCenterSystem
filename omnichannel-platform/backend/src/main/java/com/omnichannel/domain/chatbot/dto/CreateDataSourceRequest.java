@@ -21,5 +21,6 @@ public record CreateDataSourceRequest(
         Integer remotePort,
         String remoteUser,
         String remotePassword,
+        String remoteKeyContent,
         String remotePath
 ) {}

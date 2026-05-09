@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Globe, FileText, Plus, Trash2, RefreshCw, ToggleLeft, ToggleRight,
   CheckCircle, AlertCircle, Clock, Loader2, Upload, Pencil,
-  X, Link2, FilePlus2, Zap, Plus as PlusIcon, Server, Wifi, WifiOff,
+  X, Link2, FilePlus2, Zap, Plus as PlusIcon, Server, Wifi, WifiOff, Download,
 } from 'lucide-react';
 import 'quill/dist/quill.snow.css';
 import toast from 'react-hot-toast';
@@ -42,6 +42,7 @@ interface DataSource {
   remotePath: string | null;
   remoteConnectionStatus: RemoteConnStatus | null;
   remoteConnectionTestedAt: string | null;
+  downloadable: boolean;
 }
 
 interface UrlRow { id: number; name: string; url: string; crawlSite: boolean; maxPages: number; }
@@ -162,6 +163,8 @@ export default function DataSourcesTab() {
   const [remotePort, setRemotePort]         = useState<string>('22');
   const [remoteUser, setRemoteUser]         = useState('');
   const [remotePassword, setRemotePassword] = useState('');
+  const [remoteAuthMode, setRemoteAuthMode] = useState<'password'|'key'>('password');
+  const [remoteSshKey, setRemoteSshKey]     = useState('');
   const [remotePath, setRemotePath]         = useState('/');
   const [testingConn, setTestingConn]       = useState(false);
   const [testConnResult, setTestConnResult] = useState<{ success: boolean; message: string; files: string[] } | null>(null);
@@ -184,9 +187,11 @@ export default function DataSourcesTab() {
   const [editRemoteProtocol, setEditRemoteProtocol] = useState<'SFTP'|'FTP'|'FTPS'>('SFTP');
   const [editRemoteHost, setEditRemoteHost]         = useState('');
   const [editRemotePort, setEditRemotePort]         = useState<string>('22');
-  const [editRemoteUser, setEditRemoteUser]         = useState('');
-  const [editRemotePassword, setEditRemotePassword] = useState('');
-  const [editRemotePath, setEditRemotePath]         = useState('/');
+  const [editRemoteUser, setEditRemoteUser]               = useState('');
+  const [editRemotePassword, setEditRemotePassword]       = useState('');
+  const [editRemoteAuthMode, setEditRemoteAuthMode]       = useState<'password'|'key'>('password');
+  const [editRemoteSshKey, setEditRemoteSshKey]           = useState('');
+  const [editRemotePath, setEditRemotePath]               = useState('/');
   const [editTestingConn, setEditTestingConn]       = useState(false);
   const [editTestConnResult, setEditTestConnResult] = useState<{ success: boolean; message: string; files: string[] } | null>(null);
 
@@ -211,7 +216,7 @@ export default function DataSourcesTab() {
     setTestApiConnResult(null);
     setApiPreviewTab('json');
     setRemoteName(''); setRemoteProtocol('SFTP'); setRemoteHost(''); setRemotePort('22');
-    setRemoteUser(''); setRemotePassword(''); setRemotePath('/'); setTestConnResult(null);
+    setRemoteUser(''); setRemotePassword(''); setRemoteAuthMode('password'); setRemoteSshKey(''); setRemotePath('/'); setTestConnResult(null);
   };
 
   // ── Handlers ─────────────────────────────────────────────────────────────
@@ -278,12 +283,16 @@ export default function DataSourcesTab() {
         if (!remoteName.trim()) { toast.error('Vui lòng nhập tên'); setSaving(false); return; }
         if (!remoteHost.trim()) { toast.error('Vui lòng nhập host'); setSaving(false); return; }
         if (!remoteUser.trim()) { toast.error('Vui lòng nhập username'); setSaving(false); return; }
-        if (!remotePassword.trim()) { toast.error('Vui lòng nhập password'); setSaving(false); return; }
+        if (remoteAuthMode === 'password' && !remotePassword.trim()) { toast.error('Vui lòng nhập password'); setSaving(false); return; }
+        if (remoteAuthMode === 'key' && !remoteSshKey.trim()) { toast.error('Vui lòng nhập SSH private key'); setSaving(false); return; }
         await dataSourceApi.create({
           name: remoteName.trim(), type: 'REMOTE_FILE',
           remoteProtocol, remoteHost: remoteHost.trim(),
           remotePort: Number(remotePort) || (remoteProtocol === 'SFTP' ? 22 : 21),
-          remoteUser: remoteUser.trim(), remotePassword, remotePath: remotePath.trim() || '/',
+          remoteUser: remoteUser.trim(),
+          remotePassword: remoteAuthMode === 'password' ? remotePassword : undefined,
+          remoteKeyContent: remoteAuthMode === 'key' ? remoteSshKey.trim() : undefined,
+          remotePath: remotePath.trim() || '/',
         });
         toast.success('Đã thêm nguồn Remote Files – đang kết nối...');
       } else {
@@ -322,6 +331,8 @@ export default function DataSourcesTab() {
       setEditRemotePort(String(src.remotePort ?? (src.remoteProtocol === 'SFTP' ? 22 : 21)));
       setEditRemoteUser(src.remoteUser ?? '');
       setEditRemotePassword(''); // never pre-fill password
+      setEditRemoteAuthMode('password');
+      setEditRemoteSshKey('');
       setEditRemotePath(src.remotePath ?? '/');
     }
   };
@@ -346,7 +357,13 @@ export default function DataSourcesTab() {
         payload.remoteHost = editRemoteHost.trim();
         payload.remotePort = Number(editRemotePort) || (editRemoteProtocol === 'SFTP' ? 22 : 21);
         payload.remoteUser = editRemoteUser.trim();
-        if (editRemotePassword.trim()) payload.remotePassword = editRemotePassword;
+        if (editRemoteAuthMode === 'password') {
+          if (editRemotePassword.trim()) payload.remotePassword = editRemotePassword;
+          payload.remoteKeyContent = ''; // clear any stored key
+        } else {
+          if (editRemoteSshKey.trim()) payload.remoteKeyContent = editRemoteSshKey.trim();
+          payload.remotePassword = ''; // clear any stored password
+        }
         payload.remotePath = editRemotePath.trim() || '/';
       }
       const res = await dataSourceApi.update(editTarget.id, payload);
@@ -549,6 +566,22 @@ export default function DataSourcesTab() {
                     <button onClick={() => handleRecrawl(src.id)} title="Đồng bộ lại từ server"
                       className="p-1.5 rounded hover:bg-gray-100 text-gray-400 hover:text-teal-600 transition">
                       <RefreshCw className="w-4 h-4" />
+                    </button>
+                  )}
+                  {src.type === 'FILE' && src.downloadable && (
+                    <button onClick={async () => {
+                      try {
+                        const res = await dataSourceApi.download(src.id);
+                        const url = window.URL.createObjectURL(new Blob([res.data]));
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = src.sourceUrl ?? src.name;
+                        a.click();
+                        window.URL.revokeObjectURL(url);
+                      } catch { toast.error('Không thể tải file'); }
+                    }} title="Tải file về"
+                      className="p-1.5 rounded hover:bg-blue-50 text-gray-400 hover:text-blue-600 transition">
+                      <Download className="w-4 h-4" />
                     </button>
                   )}
                   <button onClick={() => handleDelete(src.id)} title="Xoá"
@@ -838,12 +871,37 @@ export default function DataSourcesTab() {
                     className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
                 <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Xác thực</label>
+                  <div className="flex rounded-lg border border-gray-300 overflow-hidden text-sm">
+                    <button type="button" onClick={() => setRemoteAuthMode('password')}
+                      className={`flex-1 py-2 transition ${remoteAuthMode === 'password' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>
+                      Password
+                    </button>
+                    {remoteProtocol === 'SFTP' && (
+                      <button type="button" onClick={() => setRemoteAuthMode('key')}
+                        className={`flex-1 py-2 transition ${remoteAuthMode === 'key' ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>
+                        SSH Key
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+              {remoteAuthMode === 'password' ? (
+                <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Password <span className="text-red-500">*</span></label>
                   <input type="password" value={remotePassword} onChange={(e) => setRemotePassword(e.target.value)}
                     autoComplete="new-password"
                     className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
                 </div>
-              </div>
+              ) : (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">SSH Private Key <span className="text-red-500">*</span></label>
+                  <textarea value={remoteSshKey} onChange={(e) => setRemoteSshKey(e.target.value)}
+                    rows={5} placeholder={"-----BEGIN OPENSSH PRIVATE KEY-----\n...\n-----END OPENSSH PRIVATE KEY-----"}
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y" />
+                  <p className="text-xs text-gray-400 mt-0.5">Dán nội dung private key (PEM / OpenSSH). Không cần passphrase.</p>
+                </div>
+              )}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Đường dẫn thư mục</label>
                 <input type="text" value={remotePath} onChange={(e) => setRemotePath(e.target.value)}
@@ -859,7 +917,9 @@ export default function DataSourcesTab() {
                       const res = await dataSourceApi.testRemoteConnectionInline({
                         remoteProtocol, remoteHost: remoteHost.trim(),
                         remotePort: Number(remotePort) || (remoteProtocol === 'SFTP' ? 22 : 21),
-                        remoteUser: remoteUser.trim(), remotePassword,
+                        remoteUser: remoteUser.trim(),
+                        remotePassword: remoteAuthMode === 'password' ? remotePassword : undefined,
+                        remoteKeyContent: remoteAuthMode === 'key' ? remoteSshKey.trim() : undefined,
                         remotePath: remotePath.trim() || '/',
                       });
                       const d = res.data?.data;
@@ -873,15 +933,41 @@ export default function DataSourcesTab() {
                   Kiểm tra kết nối
                 </button>
                 {testConnResult && (
-                  <div className={`mt-2 rounded-lg px-3 py-2 text-sm flex items-start gap-2 ${testConnResult.success ? 'bg-teal-50 text-teal-700 border border-teal-100' : 'bg-red-50 text-red-600 border border-red-100'}`}>
-                    {testConnResult.success ? <Wifi className="w-4 h-4 mt-0.5 shrink-0" /> : <WifiOff className="w-4 h-4 mt-0.5 shrink-0" />}
-                    <div>
-                      <p className="font-medium">{testConnResult.message}</p>
+                  <>
+                    <div className={`mt-2 rounded-lg px-3 py-2 text-sm flex items-center gap-2 ${testConnResult.success ? 'bg-teal-50 text-teal-700 border border-teal-100' : 'bg-red-50 text-red-600 border border-red-100'}`}>
+                      {testConnResult.success ? <Wifi className="w-4 h-4 shrink-0" /> : <WifiOff className="w-4 h-4 shrink-0" />}
+                      <span className="font-medium">{testConnResult.message}</span>
                       {testConnResult.success && testConnResult.files.length > 0 && (
-                        <p className="text-xs mt-0.5 opacity-80">File tìm thấy: {testConnResult.files.join(', ')}{testConnResult.files.length === 10 ? '...' : ''}</p>
+                        <span className="ml-auto text-xs bg-teal-100 text-teal-800 px-2 py-0.5 rounded-full shrink-0">{testConnResult.files.length} file</span>
                       )}
                     </div>
-                  </div>
+                    {testConnResult.success && testConnResult.files.length > 0 && (
+                      <div className="mt-2 rounded-lg border border-gray-200 overflow-hidden">
+                        <div className="flex items-center gap-2 px-3 py-1.5 bg-gray-100 border-b border-gray-200 text-xs text-gray-600">
+                          <Server className="w-3.5 h-3.5 shrink-0" />
+                          <span className="font-mono truncate">{remotePath || '/'}</span>
+                        </div>
+                        <ul className="max-h-44 overflow-y-auto divide-y divide-gray-100">
+                          {testConnResult.files.map((f, i) => {
+                            const ext = f.split('.').pop()?.toLowerCase() ?? '';
+                            const color = ['xlsx','xls','csv'].includes(ext) ? 'text-green-600' : ['pptx','ppt'].includes(ext) ? 'text-orange-500' : ['docx','doc'].includes(ext) ? 'text-blue-600' : ext === 'pdf' ? 'text-red-500' : ext === 'json' ? 'text-yellow-600' : 'text-gray-400';
+                            return (
+                              <li key={i} className="flex items-center gap-2 px-3 py-1.5 hover:bg-gray-50">
+                                <FileText className={`w-3.5 h-3.5 shrink-0 ${color}`} />
+                                <span className="text-xs font-mono text-gray-700 truncate">{f}</span>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                        {testConnResult.files.length === 10 && (
+                          <p className="text-xs text-gray-400 text-center px-3 py-1.5 border-t border-gray-100">Hiển thị tối đa 10 file</p>
+                        )}
+                      </div>
+                    )}
+                    {testConnResult.success && testConnResult.files.length === 0 && (
+                      <p className="mt-1 text-xs text-gray-400">Thư mục trống hoặc không có file được hỗ trợ.</p>
+                    )}
+                  </>
                 )}
               </div>
             </div>
@@ -1079,13 +1165,38 @@ export default function DataSourcesTab() {
                       className="w-full border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-400" />
                   </div>
                   <div>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">Xác thực</label>
+                    <div className="flex rounded-lg border border-gray-300 overflow-hidden text-xs">
+                      <button type="button" onClick={() => setEditRemoteAuthMode('password')}
+                        className={`flex-1 py-1.5 transition ${editRemoteAuthMode === 'password' ? 'bg-teal-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>
+                        Password
+                      </button>
+                      {editRemoteProtocol === 'SFTP' && (
+                        <button type="button" onClick={() => setEditRemoteAuthMode('key')}
+                          className={`flex-1 py-1.5 transition ${editRemoteAuthMode === 'key' ? 'bg-teal-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-50'}`}>
+                          SSH Key
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                {editRemoteAuthMode === 'password' ? (
+                  <div>
                     <label className="block text-xs font-medium text-gray-700 mb-1">Password <span className="text-gray-400 font-normal">(để trống = giữ nguyên)</span></label>
                     <input type="password" value={editRemotePassword} onChange={(e) => setEditRemotePassword(e.target.value)}
                       autoComplete="new-password"
                       placeholder="••••••••"
                       className="w-full border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-400" />
                   </div>
-                </div>
+                ) : (
+                  <div>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">SSH Private Key</label>
+                    <textarea value={editRemoteSshKey} onChange={(e) => setEditRemoteSshKey(e.target.value)}
+                      rows={5} placeholder={"-----BEGIN OPENSSH PRIVATE KEY-----\n...\n-----END OPENSSH PRIVATE KEY-----"}
+                      className="w-full border border-gray-300 rounded-lg px-2 py-1.5 text-xs font-mono bg-white focus:outline-none focus:ring-2 focus:ring-teal-400 resize-y" />
+                    <p className="text-xs text-gray-400 mt-0.5">Để trống = giữ key hiện tại. Dán key mới để cập nhật.</p>
+                  </div>
+                )}
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">Đường dẫn thư mục</label>
                   <input type="text" value={editRemotePath} onChange={(e) => setEditRemotePath(e.target.value)}
@@ -1130,15 +1241,41 @@ export default function DataSourcesTab() {
                     Kiểm tra kết nối
                   </button>
                   {editTestConnResult && (
-                    <div className={`mt-2 rounded-lg px-3 py-2 text-sm flex items-start gap-2 ${editTestConnResult.success ? 'bg-teal-50 text-teal-700 border border-teal-100' : 'bg-red-50 text-red-600 border border-red-100'}`}>
-                      {editTestConnResult.success ? <Wifi className="w-4 h-4 mt-0.5 shrink-0" /> : <WifiOff className="w-4 h-4 mt-0.5 shrink-0" />}
-                      <div>
-                        <p className="font-medium">{editTestConnResult.message}</p>
+                    <>
+                      <div className={`mt-2 rounded-lg px-3 py-2 text-sm flex items-center gap-2 ${editTestConnResult.success ? 'bg-teal-50 text-teal-700 border border-teal-100' : 'bg-red-50 text-red-600 border border-red-100'}`}>
+                        {editTestConnResult.success ? <Wifi className="w-4 h-4 shrink-0" /> : <WifiOff className="w-4 h-4 shrink-0" />}
+                        <span className="font-medium">{editTestConnResult.message}</span>
                         {editTestConnResult.success && editTestConnResult.files.length > 0 && (
-                          <p className="text-xs mt-0.5 opacity-80">File: {editTestConnResult.files.join(', ')}{editTestConnResult.files.length === 10 ? '...' : ''}</p>
+                          <span className="ml-auto text-xs bg-teal-100 text-teal-800 px-2 py-0.5 rounded-full shrink-0">{editTestConnResult.files.length} file</span>
                         )}
                       </div>
-                    </div>
+                      {editTestConnResult.success && editTestConnResult.files.length > 0 && (
+                        <div className="mt-2 rounded-lg border border-gray-200 overflow-hidden">
+                          <div className="flex items-center gap-2 px-3 py-1.5 bg-gray-100 border-b border-gray-200 text-xs text-gray-600">
+                            <Server className="w-3.5 h-3.5 shrink-0" />
+                            <span className="font-mono truncate">{editRemotePath || '/'}</span>
+                          </div>
+                          <ul className="max-h-44 overflow-y-auto divide-y divide-gray-100">
+                            {editTestConnResult.files.map((f, i) => {
+                              const ext = f.split('.').pop()?.toLowerCase() ?? '';
+                              const color = ['xlsx','xls','csv'].includes(ext) ? 'text-green-600' : ['pptx','ppt'].includes(ext) ? 'text-orange-500' : ['docx','doc'].includes(ext) ? 'text-blue-600' : ext === 'pdf' ? 'text-red-500' : ext === 'json' ? 'text-yellow-600' : 'text-gray-400';
+                              return (
+                                <li key={i} className="flex items-center gap-2 px-3 py-1.5 hover:bg-gray-50">
+                                  <FileText className={`w-3.5 h-3.5 shrink-0 ${color}`} />
+                                  <span className="text-xs font-mono text-gray-700 truncate">{f}</span>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                          {editTestConnResult.files.length === 10 && (
+                            <p className="text-xs text-gray-400 text-center px-3 py-1.5 border-t border-gray-100">Hiển thị tối đa 10 file</p>
+                          )}
+                        </div>
+                      )}
+                      {editTestConnResult.success && editTestConnResult.files.length === 0 && (
+                        <p className="mt-1 text-xs text-gray-400">Thư mục trống hoặc không có file được hỗ trợ.</p>
+                      )}
+                    </>
                   )}
                 </div>
                 <p className="text-xs text-gray-500">Thay đổi cấu hình sẽ tự động đồng bộ lại dữ liệu từ server.</p>

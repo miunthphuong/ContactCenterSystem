@@ -9,6 +9,12 @@ import com.omnichannel.domain.chatbot.dto.UpdateDataSourceRequest;
 import com.omnichannel.domain.chatbot.entity.*;
 import com.omnichannel.domain.chatbot.repository.BotDataChunkRepository;
 import com.omnichannel.domain.chatbot.repository.BotDataSourceRepository;
+import io.minio.GetObjectArgs;
+import io.minio.MinioClient;
+import io.minio.PutObjectArgs;
+import io.minio.RemoveObjectArgs;
+import io.minio.StatObjectArgs;
+import io.minio.StatObjectResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -29,12 +35,19 @@ import org.apache.poi.xslf.usermodel.XSLFShape;
 import org.apache.poi.xslf.usermodel.XSLFSlide;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
@@ -50,6 +63,10 @@ public class DataSourceService {
     private final BotDataChunkRepository   chunkRepo;
     private final DataSourceAsyncProcessor asyncProcessor;
     private final RemoteFileReader         remoteFileReader;
+    private final MinioClient              minioClient;
+
+    @Value("${app.storage.minio.bucket}")
+    private String minioBucket;
 
     // ── CRUD ────────────────────────────────────────────────────────────────
 
@@ -90,6 +107,7 @@ public class DataSourceService {
                 .remotePort(req.remotePort())
                 .remoteUser(req.remoteUser())
                 .remotePassword(req.remotePassword())
+                .remoteKeyContent(req.remoteKeyContent())
                 .remotePath(req.remotePath())
                 .build();
         source = sourceRepo.save(source);
@@ -130,9 +148,29 @@ public class DataSourceService {
             throw new IllegalArgumentException("File is empty");
         }
         String filename = file.getOriginalFilename() != null ? file.getOriginalFilename() : "uploaded-file";
-        String extracted = extractTextFromFile(file, filename);
+        // Read bytes once (stream can only be read once)
+        byte[] fileBytes;
+        try { fileBytes = file.getBytes(); } catch (Exception e) { throw new IllegalArgumentException("Cannot read file"); }
+
+        String extracted = extractTextFromBytes(fileBytes, filename);
         if (extracted.isBlank()) {
             throw new IllegalArgumentException("Cannot extract text from file");
+        }
+
+        // Store original file in MinIO for later download
+        String sanitized = filename.replaceAll("[^a-zA-Z0-9._\\-]", "-");
+        String storageKey = "datasource-files/" + UUID.randomUUID() + "-" + sanitized;
+        String contentType = file.getContentType() != null ? file.getContentType() : MediaType.APPLICATION_OCTET_STREAM_VALUE;
+        try {
+            minioClient.putObject(PutObjectArgs.builder()
+                    .bucket(minioBucket)
+                    .object(storageKey)
+                    .stream(new ByteArrayInputStream(fileBytes), fileBytes.length, -1)
+                    .contentType(contentType)
+                    .build());
+        } catch (Exception e) {
+            log.warn("[DataSource] Failed to store file in MinIO: {}", e.getMessage());
+            storageKey = null; // non-fatal — text was already extracted
         }
 
         String currentUser = getCurrentUserEmail();
@@ -140,6 +178,7 @@ public class DataSourceService {
                 .name(name)
                 .type(BotDataSourceType.FILE)
                 .sourceUrl(filename)
+                .storageKey(storageKey)
                 .status(BotDataSourceStatus.PENDING)
                 .uploadedBy(currentUser)
                 .uploadedAt(LocalDateTime.now())
@@ -151,8 +190,43 @@ public class DataSourceService {
         return toDto(source);
     }
 
+    /** Streams the original file from MinIO for FILE-type data sources. */
+    public ResponseEntity<InputStreamResource> downloadFile(UUID id) {
+        BotDataSource source = sourceRepo.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Data source not found: " + id));
+        if (source.getType() != BotDataSourceType.FILE || source.getStorageKey() == null) {
+            return ResponseEntity.notFound().build();
+        }
+        try {
+            StatObjectResponse stat = minioClient.statObject(
+                    StatObjectArgs.builder().bucket(minioBucket).object(source.getStorageKey()).build());
+            InputStream stream = minioClient.getObject(
+                    GetObjectArgs.builder().bucket(minioBucket).object(source.getStorageKey()).build());
+            String filename = source.getSourceUrl() != null ? source.getSourceUrl() : "file";
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.parseMediaType(stat.contentType()));
+            headers.setContentLength(stat.size());
+            headers.setContentDisposition(ContentDisposition.attachment()
+                    .filename(filename, StandardCharsets.UTF_8).build());
+            return ResponseEntity.ok().headers(headers).body(new InputStreamResource(stream));
+        } catch (Exception e) {
+            log.error("[DataSource] Download failed for {}: {}", id, e.getMessage());
+            return ResponseEntity.internalServerError().build();
+        }
+    }
+
     @Transactional
     public void delete(UUID id) {
+        sourceRepo.findById(id).ifPresent(source -> {
+            if (source.getStorageKey() != null) {
+                try {
+                    minioClient.removeObject(RemoveObjectArgs.builder()
+                            .bucket(minioBucket).object(source.getStorageKey()).build());
+                } catch (Exception e) {
+                    log.warn("[DataSource] Failed to delete MinIO object {}: {}", source.getStorageKey(), e.getMessage());
+                }
+            }
+        });
         chunkRepo.deleteByDataSourceId(id);
         sourceRepo.deleteById(id);
     }
@@ -228,6 +302,7 @@ public class DataSourceService {
             if (req.remotePort() != null) { source.setRemotePort(req.remotePort()); changed = true; }
             if (req.remoteUser() != null) { source.setRemoteUser(req.remoteUser()); }
             if (req.remotePassword() != null && !req.remotePassword().isBlank()) { source.setRemotePassword(req.remotePassword()); }
+            if (req.remoteKeyContent() != null) { source.setRemoteKeyContent(req.remoteKeyContent().isBlank() ? null : req.remoteKeyContent()); }
             if (req.remotePath() != null) { source.setRemotePath(req.remotePath()); changed = true; }
             sourceRepo.save(source);
             if (changed) {
@@ -260,9 +335,9 @@ public class DataSourceService {
      * Tests connection using inline config (used by Create form before saving).
      */
     public RemoteConnectionTestResult testRemoteConnectionInline(
-            String protocol, String host, Integer port, String user, String password, String path) {
+            String protocol, String host, Integer port, String user, String password, String keyContent, String path) {
         int p = port != null ? port : ("FTP".equalsIgnoreCase(protocol) || "FTPS".equalsIgnoreCase(protocol) ? 21 : 22);
-        RemoteFileReader.RemoteFiles result = remoteFileReader.test(protocol, host, p, user, password, path);
+        RemoteFileReader.RemoteFiles result = remoteFileReader.test(protocol, host, p, user, password, keyContent, path);
         List<String> fileNames = result.files().stream().map(RemoteFileReader.RemoteFile::name).toList();
         return new RemoteConnectionTestResult(result.success(),
                 result.errorMessage() != null ? result.errorMessage() : "Kết nối thành công",
@@ -282,7 +357,7 @@ public class DataSourceService {
                 : ("FTP".equalsIgnoreCase(source.getRemoteProtocol()) || "FTPS".equalsIgnoreCase(source.getRemoteProtocol()) ? 21 : 22);
         RemoteFileReader.RemoteFiles result = remoteFileReader.test(
                 source.getRemoteProtocol(), source.getRemoteHost(), port,
-                source.getRemoteUser(), source.getRemotePassword(), source.getRemotePath());
+                source.getRemoteUser(), source.getRemotePassword(), source.getRemoteKeyContent(), source.getRemotePath());
 
         source.setRemoteConnectionStatus(result.success() ? "SUCCESS" : "FAILED");
         source.setRemoteConnectionTestedAt(LocalDateTime.now());
@@ -317,7 +392,8 @@ public class DataSourceService {
                 s.getCreatedAt(), s.getUpdatedAt(),
                 s.getApiUrl(), s.getApiMethod(), s.getApiHeaders(), s.getApiBody(), s.getApiJsonPath(),
                 s.getRemoteProtocol(), s.getRemoteHost(), s.getRemotePort(), s.getRemoteUser(),
-                s.getRemotePath(), s.getRemoteConnectionStatus(), s.getRemoteConnectionTestedAt()
+                s.getRemotePath(), s.getRemoteConnectionStatus(), s.getRemoteConnectionTestedAt(),
+                s.getStorageKey() != null
         );
     }
 
@@ -344,29 +420,21 @@ public class DataSourceService {
     }
 
     private String extractTextFromFile(MultipartFile file, String filename) {
+        try { return extractTextFromBytes(file.getBytes(), filename); }
+        catch (Exception e) { throw new IllegalArgumentException("Failed to read file: " + e.getMessage()); }
+    }
+
+    private String extractTextFromBytes(byte[] bytes, String filename) {
         String lower = filename.toLowerCase();
-        try {
-            if (lower.endsWith(".pdf")) {
-                return extractPdf(file.getInputStream());
-            }
-            if (lower.endsWith(".docx")) {
-                return extractDocx(file.getInputStream());
-            }
-            if (lower.endsWith(".txt") || lower.endsWith(".md") || lower.endsWith(".csv") || lower.endsWith(".json")) {
-                return new String(file.getBytes(), StandardCharsets.UTF_8);
-            }
-            if (lower.endsWith(".xlsx")) {
-                return extractXlsx(file.getInputStream());
-            }
-            if (lower.endsWith(".xls")) {
-                return extractXls(file.getInputStream());
-            }
-            if (lower.endsWith(".pptx")) {
-                return extractPptx(file.getInputStream());
-            }
-            if (lower.endsWith(".ppt")) {
-                return extractPpt(file.getInputStream());
-            }
+        try (InputStream in = new ByteArrayInputStream(bytes)) {
+            if (lower.endsWith(".pdf"))  return extractPdf(in);
+            if (lower.endsWith(".docx")) return extractDocx(in);
+            if (lower.endsWith(".txt") || lower.endsWith(".md") || lower.endsWith(".csv") || lower.endsWith(".json"))
+                return new String(bytes, StandardCharsets.UTF_8);
+            if (lower.endsWith(".xlsx")) return extractXlsx(in);
+            if (lower.endsWith(".xls"))  return extractXls(in);
+            if (lower.endsWith(".pptx")) return extractPptx(in);
+            if (lower.endsWith(".ppt"))  return extractPpt(in);
         } catch (Exception e) {
             throw new IllegalArgumentException("Failed to read file: " + e.getMessage());
         }

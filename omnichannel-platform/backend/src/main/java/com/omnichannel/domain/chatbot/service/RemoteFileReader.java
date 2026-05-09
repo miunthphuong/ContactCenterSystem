@@ -33,17 +33,35 @@ public class RemoteFileReader {
 
     // ── SFTP ─────────────────────────────────────────────────────────────────
 
-    public RemoteFiles readSftp(String host, int port, String user, String password, String remotePath) {
+    /**
+     * Configures JSch session with either SSH key or password auth.
+     * keyContent: PEM/OpenSSH private key text (e.g. -----BEGIN OPENSSH PRIVATE KEY-----...)
+     */
+    private Session buildSftpSession(JSch jsch, String host, int port, String user,
+                                      String password, String keyContent) throws JSchException {
+        if (keyContent != null && !keyContent.isBlank()) {
+            byte[] keyBytes = keyContent.trim().getBytes(StandardCharsets.UTF_8);
+            jsch.addIdentity("remote-key", keyBytes, null, null);
+        }
+        Session session = jsch.getSession(user, host, port);
+        if (keyContent != null && !keyContent.isBlank()) {
+            session.setConfig("PreferredAuthentications", "publickey");
+        } else {
+            session.setPassword(password);
+        }
+        Properties config = new Properties();
+        config.put("StrictHostKeyChecking", "no");
+        session.setConfig(config);
+        session.setTimeout(CONNECT_TIMEOUT_MS);
+        return session;
+    }
+
+    public RemoteFiles readSftp(String host, int port, String user, String password, String keyContent, String remotePath) {
         Session session = null;
         ChannelSftp sftp = null;
         try {
             JSch jsch = new JSch();
-            session = jsch.getSession(user, host, port);
-            session.setPassword(password);
-            Properties config = new Properties();
-            config.put("StrictHostKeyChecking", "no");  // NOTE: use known_hosts in production
-            session.setConfig(config);
-            session.setTimeout(CONNECT_TIMEOUT_MS);
+            session = buildSftpSession(jsch, host, port, user, password, keyContent);
             session.connect(CONNECT_TIMEOUT_MS);
 
             Channel channel = session.openChannel("sftp");
@@ -76,17 +94,12 @@ public class RemoteFileReader {
     }
 
     /** Quick connection test – only connects and lists the directory, no file downloads. */
-    public RemoteFiles testSftp(String host, int port, String user, String password, String remotePath) {
+    public RemoteFiles testSftp(String host, int port, String user, String password, String keyContent, String remotePath) {
         Session session = null;
         ChannelSftp sftp = null;
         try {
             JSch jsch = new JSch();
-            session = jsch.getSession(user, host, port);
-            session.setPassword(password);
-            Properties config = new Properties();
-            config.put("StrictHostKeyChecking", "no");
-            session.setConfig(config);
-            session.setTimeout(CONNECT_TIMEOUT_MS);
+            session = buildSftpSession(jsch, host, port, user, password, keyContent);
             session.connect(CONNECT_TIMEOUT_MS);
 
             Channel channel = session.openChannel("sftp");
@@ -192,19 +205,19 @@ public class RemoteFileReader {
 
     // ── Dispatcher ────────────────────────────────────────────────────────────
 
-    public RemoteFiles read(String protocol, String host, int port, String user, String password, String path) {
+    public RemoteFiles read(String protocol, String host, int port, String user, String password, String keyContent, String path) {
         return switch (protocol == null ? "SFTP" : protocol.toUpperCase()) {
             case "FTP"  -> readFtp(host, port, user, password, path, false);
             case "FTPS" -> readFtp(host, port, user, password, path, true);
-            default     -> readSftp(host, port, user, password, path);
+            default     -> readSftp(host, port, user, password, keyContent, path);
         };
     }
 
-    public RemoteFiles test(String protocol, String host, int port, String user, String password, String path) {
+    public RemoteFiles test(String protocol, String host, int port, String user, String password, String keyContent, String path) {
         return switch (protocol == null ? "SFTP" : protocol.toUpperCase()) {
             case "FTP"  -> testFtp(host, port, user, password, path, false);
             case "FTPS" -> testFtp(host, port, user, password, path, true);
-            default     -> testSftp(host, port, user, password, path);
+            default     -> testSftp(host, port, user, password, keyContent, path);
         };
     }
 

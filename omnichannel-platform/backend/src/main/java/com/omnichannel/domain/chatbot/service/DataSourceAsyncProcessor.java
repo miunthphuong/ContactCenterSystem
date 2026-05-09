@@ -178,7 +178,7 @@ public class DataSourceAsyncProcessor {
             int port = source.getRemotePort() != null ? source.getRemotePort() : defaultPort(source.getRemoteProtocol());
             RemoteFileReader.RemoteFiles result = remoteFileReader.read(
                     source.getRemoteProtocol(), source.getRemoteHost(), port,
-                    source.getRemoteUser(), source.getRemotePassword(), source.getRemotePath());
+                    source.getRemoteUser(), source.getRemotePassword(), source.getRemoteKeyContent(), source.getRemotePath());
 
             if (!result.success()) {
                 source.setRemoteConnectionStatus("FAILED");

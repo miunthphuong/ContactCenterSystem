@@ -89,6 +89,10 @@ public class BotDataSource {
     @Column(name = "remote_password", columnDefinition = "text")
     private String remotePassword;
 
+    /** PEM/OpenSSH private key content for SSH key-based auth (SFTP only). */
+    @Column(name = "remote_key_content", columnDefinition = "text")
+    private String remoteKeyContent;
+
     /** Directory path on the remote server, e.g. /data/products/ */
     @Column(name = "remote_path", columnDefinition = "text")
     private String remotePath;
@@ -100,6 +104,10 @@ public class BotDataSource {
 
     @Column(name = "remote_connection_tested_at")
     private LocalDateTime remoteConnectionTestedAt;
+
+    /** MinIO object key for FILE-type sources (UUID-filename). Null for other types. */
+    @Column(name = "storage_key", columnDefinition = "text")
+    private String storageKey;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

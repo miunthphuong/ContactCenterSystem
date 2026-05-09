@@ -292,6 +292,7 @@ export const dataSourceApi = {
   testRemoteConnectionInline: (data: Record<string, unknown>) =>
     api.post('/chatbot/data-sources/test-remote-connection', data),
   testConnection: (id: string) => api.post(`/chatbot/data-sources/${id}/test-connection`),
+  download: (id: string) => api.get(`/chatbot/data-sources/${id}/download`, { responseType: 'blob' }),
   delete: (id: string) => api.delete(`/chatbot/data-sources/${id}`),
   recrawl: (id: string) => api.post(`/chatbot/data-sources/${id}/recrawl`),
   toggleActive: (id: string, isActive: boolean) => api.put(`/chatbot/data-sources/${id}/active`, null, { params: { isActive } }),

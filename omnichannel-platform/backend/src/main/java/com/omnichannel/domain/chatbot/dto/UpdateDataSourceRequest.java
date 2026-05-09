@@ -15,5 +15,6 @@ public record UpdateDataSourceRequest(
         Integer remotePort,
         String remoteUser,
         String remotePassword,
+        String remoteKeyContent,
         String remotePath
 ) {}

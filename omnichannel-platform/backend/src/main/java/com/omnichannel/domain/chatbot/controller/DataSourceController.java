@@ -10,6 +10,7 @@ import com.omnichannel.domain.chatbot.service.DataSourceService;
 import com.omnichannel.shared.dto.ApiResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -62,6 +63,12 @@ public class DataSourceController {
     public ResponseEntity<ApiResponse<BotDataSourceDto>> createApiJson(
             @Valid @RequestBody CreateDataSourceRequest req) {
         return ResponseEntity.ok(ApiResponse.ok("API JSON source created", service.create(req)));
+    }
+
+    @GetMapping("/{id}/download")
+    @PreAuthorize("@authorizationService.can(authentication, 'CHATBOT_DATA', 'READ')")
+    public ResponseEntity<InputStreamResource> downloadFile(@PathVariable UUID id) {
+        return service.downloadFile(id);
     }
 
     @DeleteMapping("/{id}")
@@ -123,8 +130,9 @@ public class DataSourceController {
         Integer port    = body.get("remotePort") instanceof Number n ? n.intValue() : null;
         String user     = (String) body.get("remoteUser");
         String password = (String) body.get("remotePassword");
+        String keyContent = (String) body.get("remoteKeyContent");
         String path     = (String) body.get("remotePath");
         return ResponseEntity.ok(ApiResponse.ok("Test done",
-                service.testRemoteConnectionInline(protocol, host, port, user, password, path)));
+                service.testRemoteConnectionInline(protocol, host, port, user, password, keyContent, path)));
     }
 }

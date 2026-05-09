@@ -33,5 +33,7 @@ public record BotDataSourceDto(
         String remoteUser,
         String remotePath,
         String remoteConnectionStatus,
-        LocalDateTime remoteConnectionTestedAt
+        LocalDateTime remoteConnectionTestedAt,
+        // FILE specific
+        boolean downloadable
 ) {}
