@@ -71,6 +71,36 @@ public class BotDataSource {
     @Column(name = "api_json_path", length = 500)
     private String apiJsonPath;
 
+    // ── REMOTE_FILE specific config ──────────────────────────────────────────
+    /** SFTP / FTP / FTPS */
+    @Column(name = "remote_protocol", length = 10)
+    private String remoteProtocol;
+
+    @Column(name = "remote_host", length = 255)
+    private String remoteHost;
+
+    @Column(name = "remote_port")
+    private Integer remotePort;
+
+    @Column(name = "remote_user", length = 255)
+    private String remoteUser;
+
+    /** Password stored in DB – encrypt at rest in production environments. */
+    @Column(name = "remote_password", columnDefinition = "text")
+    private String remotePassword;
+
+    /** Directory path on the remote server, e.g. /data/products/ */
+    @Column(name = "remote_path", columnDefinition = "text")
+    private String remotePath;
+
+    /** UNKNOWN / SUCCESS / FAILED – last connection test result */
+    @Column(name = "remote_connection_status", length = 20)
+    @Builder.Default
+    private String remoteConnectionStatus = "UNKNOWN";
+
+    @Column(name = "remote_connection_tested_at")
+    private LocalDateTime remoteConnectionTestedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

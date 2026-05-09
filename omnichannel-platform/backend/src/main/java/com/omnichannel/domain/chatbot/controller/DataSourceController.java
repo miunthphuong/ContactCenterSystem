@@ -1,8 +1,10 @@
 package com.omnichannel.domain.chatbot.controller;
 
+import com.omnichannel.domain.chatbot.dto.ApiTestResult;
 import com.omnichannel.domain.chatbot.dto.BotDataSourceDto;
 import com.omnichannel.domain.chatbot.dto.CrawlSiteRequest;
 import com.omnichannel.domain.chatbot.dto.CreateDataSourceRequest;
+import com.omnichannel.domain.chatbot.dto.RemoteConnectionTestResult;
 import com.omnichannel.domain.chatbot.dto.UpdateDataSourceRequest;
 import com.omnichannel.domain.chatbot.service.DataSourceService;
 import com.omnichannel.shared.dto.ApiResponse;
@@ -14,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -88,5 +91,40 @@ public class DataSourceController {
             @PathVariable UUID id,
             @RequestBody UpdateDataSourceRequest req) {
         return ResponseEntity.ok(ApiResponse.ok("Updated", service.update(id, req)));
+    }
+
+    /** Test connection for an existing REMOTE_FILE source (updates status in DB). */
+    @PostMapping("/{id}/test-connection")
+    @PreAuthorize("@authorizationService.can(authentication, 'CHATBOT_DATA', 'UPDATE')")
+    public ResponseEntity<ApiResponse<RemoteConnectionTestResult>> testConnection(@PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.ok("Test done", service.testRemoteConnection(id)));
+    }
+
+    /** Inline API JSON test (form config not yet saved) – accepts connection params in request body. */
+    @PostMapping("/test-api-connection")
+    @PreAuthorize("@authorizationService.can(authentication, 'CHATBOT_DATA', 'CREATE')")
+    public ResponseEntity<ApiResponse<ApiTestResult>> testApiConnectionInline(
+            @RequestBody Map<String, Object> body) {
+        String url        = (String) body.get("apiUrl");
+        String method     = (String) body.getOrDefault("apiMethod", "GET");
+        String headersJson = body.get("apiHeaders") instanceof String s ? s : null;
+        String reqBody    = (String) body.get("apiBody");
+        return ResponseEntity.ok(ApiResponse.ok("Test done",
+                service.testApiConnectionInline(url, method, headersJson, reqBody)));
+    }
+
+    /** Inline test (form config not yet saved) – accepts connection params in request body. */
+    @PostMapping("/test-remote-connection")
+    @PreAuthorize("@authorizationService.can(authentication, 'CHATBOT_DATA', 'CREATE')")
+    public ResponseEntity<ApiResponse<RemoteConnectionTestResult>> testRemoteConnectionInline(
+            @RequestBody Map<String, Object> body) {
+        String protocol = (String) body.get("remoteProtocol");
+        String host     = (String) body.get("remoteHost");
+        Integer port    = body.get("remotePort") instanceof Number n ? n.intValue() : null;
+        String user     = (String) body.get("remoteUser");
+        String password = (String) body.get("remotePassword");
+        String path     = (String) body.get("remotePath");
+        return ResponseEntity.ok(ApiResponse.ok("Test done",
+                service.testRemoteConnectionInline(protocol, host, port, user, password, path)));
     }
 }

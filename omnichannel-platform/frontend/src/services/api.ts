@@ -287,6 +287,11 @@ export const dataSourceApi = {
     });
   },
   createApiJson: (data: Record<string, unknown>) => api.post('/chatbot/data-sources/api-json', data),
+  testApiConnectionInline: (data: Record<string, unknown>) =>
+    api.post('/chatbot/data-sources/test-api-connection', data),
+  testRemoteConnectionInline: (data: Record<string, unknown>) =>
+    api.post('/chatbot/data-sources/test-remote-connection', data),
+  testConnection: (id: string) => api.post(`/chatbot/data-sources/${id}/test-connection`),
   delete: (id: string) => api.delete(`/chatbot/data-sources/${id}`),
   recrawl: (id: string) => api.post(`/chatbot/data-sources/${id}/recrawl`),
   toggleActive: (id: string, isActive: boolean) => api.put(`/chatbot/data-sources/${id}/active`, null, { params: { isActive } }),

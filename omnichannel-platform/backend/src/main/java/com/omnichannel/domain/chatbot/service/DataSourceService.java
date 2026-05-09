@@ -1,8 +1,10 @@
 package com.omnichannel.domain.chatbot.service;
 
+import com.omnichannel.domain.chatbot.dto.ApiTestResult;
 import com.omnichannel.domain.chatbot.dto.BotDataSourceDto;
 import com.omnichannel.domain.chatbot.dto.CrawlSiteRequest;
 import com.omnichannel.domain.chatbot.dto.CreateDataSourceRequest;
+import com.omnichannel.domain.chatbot.dto.RemoteConnectionTestResult;
 import com.omnichannel.domain.chatbot.dto.UpdateDataSourceRequest;
 import com.omnichannel.domain.chatbot.entity.*;
 import com.omnichannel.domain.chatbot.repository.BotDataChunkRepository;
@@ -32,6 +34,7 @@ public class DataSourceService {
     private final BotDataSourceRepository  sourceRepo;
     private final BotDataChunkRepository   chunkRepo;
     private final DataSourceAsyncProcessor asyncProcessor;
+    private final RemoteFileReader         remoteFileReader;
 
     // ── CRUD ────────────────────────────────────────────────────────────────
 
@@ -67,6 +70,12 @@ public class DataSourceService {
                 .apiHeaders(req.apiHeaders())
                 .apiBody(req.apiBody())
                 .apiJsonPath(req.apiJsonPath())
+                .remoteProtocol(req.remoteProtocol())
+                .remoteHost(req.remoteHost())
+                .remotePort(req.remotePort())
+                .remoteUser(req.remoteUser())
+                .remotePassword(req.remotePassword())
+                .remotePath(req.remotePath())
                 .build();
         source = sourceRepo.save(source);
 
@@ -77,6 +86,8 @@ public class DataSourceService {
             asyncProcessor.crawlUrlAsync(source.getId(), req.sourceUrl());
         } else if (req.type() == BotDataSourceType.API_JSON && req.apiUrl() != null) {
             asyncProcessor.fetchApiJsonAsync(source.getId());
+        } else if (req.type() == BotDataSourceType.REMOTE_FILE && req.remoteHost() != null) {
+            asyncProcessor.fetchRemoteFilesAsync(source.getId());
         }
         return toDto(source);
     }
@@ -144,6 +155,8 @@ public class DataSourceService {
             asyncProcessor.crawlUrlAsync(id, source.getSourceUrl());
         } else if (source.getType() == BotDataSourceType.API_JSON && source.getApiUrl() != null) {
             asyncProcessor.fetchApiJsonAsync(id);
+        } else if (source.getType() == BotDataSourceType.REMOTE_FILE && source.getRemoteHost() != null) {
+            asyncProcessor.fetchRemoteFilesAsync(id);
         }
         return toDto(source);
     }
@@ -192,8 +205,78 @@ public class DataSourceService {
             }
             return toDto(source);
         }
+        // Update REMOTE_FILE config fields
+        if (source.getType() == BotDataSourceType.REMOTE_FILE) {
+            boolean changed = false;
+            if (req.remoteProtocol() != null) { source.setRemoteProtocol(req.remoteProtocol()); changed = true; }
+            if (req.remoteHost() != null) { source.setRemoteHost(req.remoteHost()); changed = true; }
+            if (req.remotePort() != null) { source.setRemotePort(req.remotePort()); changed = true; }
+            if (req.remoteUser() != null) { source.setRemoteUser(req.remoteUser()); }
+            if (req.remotePassword() != null && !req.remotePassword().isBlank()) { source.setRemotePassword(req.remotePassword()); }
+            if (req.remotePath() != null) { source.setRemotePath(req.remotePath()); changed = true; }
+            sourceRepo.save(source);
+            if (changed) {
+                chunkRepo.deleteByDataSourceId(id);
+                source.setStatus(BotDataSourceStatus.PENDING);
+                source.setChunkCount(0);
+                source.setErrorMsg(null);
+                source.setRemoteConnectionStatus("UNKNOWN");
+                sourceRepo.save(source);
+                asyncProcessor.fetchRemoteFilesAsync(source.getId());
+            }
+            return toDto(source);
+        }
         sourceRepo.save(source);
         return toDto(source);
+    }
+
+    // ── API JSON connection test ──────────────────────────────────────────────
+
+    /**
+     * Tests an API JSON connection using inline config (not yet saved to DB).
+     */
+    public ApiTestResult testApiConnectionInline(String url, String method, String headersJson, String body) {
+        return asyncProcessor.testApiInline(url, method, headersJson, body);
+    }
+
+    // ── Remote connection test ────────────────────────────────────────────────
+
+    /**
+     * Tests connection using inline config (used by Create form before saving).
+     */
+    public RemoteConnectionTestResult testRemoteConnectionInline(
+            String protocol, String host, Integer port, String user, String password, String path) {
+        int p = port != null ? port : ("FTP".equalsIgnoreCase(protocol) || "FTPS".equalsIgnoreCase(protocol) ? 21 : 22);
+        RemoteFileReader.RemoteFiles result = remoteFileReader.test(protocol, host, p, user, password, path);
+        List<String> fileNames = result.files().stream().map(RemoteFileReader.RemoteFile::name).toList();
+        return new RemoteConnectionTestResult(result.success(),
+                result.errorMessage() != null ? result.errorMessage() : "Kết nối thành công",
+                fileNames.size(), fileNames);
+    }
+
+    /**
+     * Tests connection for an existing saved data source, and updates its connection status in DB.
+     */
+    public RemoteConnectionTestResult testRemoteConnection(UUID id) {
+        BotDataSource source = sourceRepo.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Data source not found: " + id));
+        if (source.getType() != BotDataSourceType.REMOTE_FILE) {
+            throw new IllegalArgumentException("Source is not REMOTE_FILE type");
+        }
+        int port = source.getRemotePort() != null ? source.getRemotePort()
+                : ("FTP".equalsIgnoreCase(source.getRemoteProtocol()) || "FTPS".equalsIgnoreCase(source.getRemoteProtocol()) ? 21 : 22);
+        RemoteFileReader.RemoteFiles result = remoteFileReader.test(
+                source.getRemoteProtocol(), source.getRemoteHost(), port,
+                source.getRemoteUser(), source.getRemotePassword(), source.getRemotePath());
+
+        source.setRemoteConnectionStatus(result.success() ? "SUCCESS" : "FAILED");
+        source.setRemoteConnectionTestedAt(LocalDateTime.now());
+        sourceRepo.save(source);
+
+        List<String> fileNames = result.files().stream().map(RemoteFileReader.RemoteFile::name).toList();
+        return new RemoteConnectionTestResult(result.success(),
+                result.errorMessage() != null ? result.errorMessage() : "Kết nối thành công",
+                fileNames.size(), fileNames);
     }
 
     // ── RAG search ───────────────────────────────────────────────────────────
@@ -217,7 +300,9 @@ public class DataSourceService {
                 s.getOriginalContent(),
                 s.getUploadedBy(), s.getUploadedAt(), s.getIsActive(),
                 s.getCreatedAt(), s.getUpdatedAt(),
-                s.getApiUrl(), s.getApiMethod(), s.getApiHeaders(), s.getApiBody(), s.getApiJsonPath()
+                s.getApiUrl(), s.getApiMethod(), s.getApiHeaders(), s.getApiBody(), s.getApiJsonPath(),
+                s.getRemoteProtocol(), s.getRemoteHost(), s.getRemotePort(), s.getRemoteUser(),
+                s.getRemotePath(), s.getRemoteConnectionStatus(), s.getRemoteConnectionTestedAt()
         );
     }
 

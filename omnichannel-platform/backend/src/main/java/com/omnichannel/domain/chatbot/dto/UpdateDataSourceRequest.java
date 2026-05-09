@@ -8,5 +8,12 @@ public record UpdateDataSourceRequest(
         String apiMethod,
         String apiHeaders,
         String apiBody,
-        String apiJsonPath
+        String apiJsonPath,
+        // REMOTE_FILE specific
+        String remoteProtocol,
+        String remoteHost,
+        Integer remotePort,
+        String remoteUser,
+        String remotePassword,
+        String remotePath
 ) {}

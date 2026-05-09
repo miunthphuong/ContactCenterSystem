@@ -2,6 +2,7 @@ package com.omnichannel.domain.chatbot.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.omnichannel.domain.chatbot.dto.ApiTestResult;
 import com.omnichannel.domain.chatbot.entity.*;
 import com.omnichannel.domain.chatbot.repository.BotDataChunkRepository;
 import com.omnichannel.domain.chatbot.repository.BotDataSourceRepository;
@@ -44,6 +45,7 @@ public class DataSourceAsyncProcessor {
     private final BotDataSourceRepository sourceRepo;
     private final BotDataChunkRepository  chunkRepo;
     private final ObjectMapper             objectMapper;
+    private final RemoteFileReader         remoteFileReader;
 
     @Async
     @Transactional
@@ -160,6 +162,62 @@ public class DataSourceAsyncProcessor {
             log.error("[DataSource] Failed to crawl site {}: {}", rootUrl, e.getMessage());
             markFailed(source, e.getMessage());
         }
+    }
+
+    // ── Remote File (SFTP/FTP/FTPS) ───────────────────────────────────────────
+
+    @Async
+    @Transactional
+    public void fetchRemoteFilesAsync(UUID sourceId) {
+        BotDataSource source = sourceRepo.findById(sourceId).orElse(null);
+        if (source == null) return;
+        try {
+            source.setStatus(BotDataSourceStatus.PROCESSING);
+            sourceRepo.save(source);
+
+            int port = source.getRemotePort() != null ? source.getRemotePort() : defaultPort(source.getRemoteProtocol());
+            RemoteFileReader.RemoteFiles result = remoteFileReader.read(
+                    source.getRemoteProtocol(), source.getRemoteHost(), port,
+                    source.getRemoteUser(), source.getRemotePassword(), source.getRemotePath());
+
+            if (!result.success()) {
+                source.setRemoteConnectionStatus("FAILED");
+                source.setRemoteConnectionTestedAt(java.time.LocalDateTime.now());
+                markFailed(source, result.errorMessage());
+                return;
+            }
+
+            source.setRemoteConnectionStatus("SUCCESS");
+            source.setRemoteConnectionTestedAt(java.time.LocalDateTime.now());
+
+            chunkRepo.deleteByDataSourceId(sourceId);
+            int chunkIndex = 0;
+            int totalChunks = 0;
+            for (RemoteFileReader.RemoteFile file : result.files()) {
+                List<String> chunks = chunkText(file.text());
+                saveChunks(source, chunks, file.name(), null, chunkIndex);
+                chunkIndex += chunks.size();
+                totalChunks += chunks.size();
+            }
+
+            source.setStatus(BotDataSourceStatus.READY);
+            source.setChunkCount(totalChunks);
+            sourceRepo.save(source);
+            log.info("[DataSource] Remote '{}' done: {} files, {} chunks", source.getName(), result.files().size(), totalChunks);
+        } catch (Exception e) {
+            log.error("[DataSource] Remote fetch failed for {}: {}", sourceId, e.getMessage());
+            BotDataSource s = sourceRepo.findById(sourceId).orElse(null);
+            if (s != null) {
+                s.setRemoteConnectionStatus("FAILED");
+                s.setRemoteConnectionTestedAt(java.time.LocalDateTime.now());
+                markFailed(s, e.getMessage());
+            }
+        }
+    }
+
+    private int defaultPort(String protocol) {
+        if ("FTP".equalsIgnoreCase(protocol) || "FTPS".equalsIgnoreCase(protocol)) return 21;
+        return 22; // SFTP default
     }
 
     // ── API JSON ──────────────────────────────────────────────────────────────
@@ -321,6 +379,58 @@ public class DataSourceAsyncProcessor {
             throw new IllegalStateException("API returned HTTP " + response.statusCode());
         }
         return response.body();
+    }
+
+    /**
+     * Inline API test (not saved). Calls the API and returns status + a truncated sample response.
+     */
+    public ApiTestResult testApiInline(String url, String method, String headersJson, String body) {
+        String m = method != null ? method.toUpperCase() : "GET";
+        try {
+            HttpClient client = HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(10))
+                    .followRedirects(HttpClient.Redirect.NORMAL)
+                    .build();
+
+            HttpRequest.Builder rb = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .timeout(Duration.ofSeconds(20))
+                    .header("Accept", "application/json");
+
+            if (headersJson != null && !headersJson.isBlank()) {
+                try {
+                    JsonNode hn = objectMapper.readTree(headersJson);
+                    Iterator<Map.Entry<String, JsonNode>> fields = hn.fields();
+                    while (fields.hasNext()) {
+                        Map.Entry<String, JsonNode> e = fields.next();
+                        rb.header(e.getKey(), e.getValue().asText());
+                    }
+                } catch (Exception e) {
+                    log.warn("[ApiTest] Could not parse headers JSON: {}", e.getMessage());
+                }
+            }
+
+            if ("POST".equals(m)) {
+                String reqBody = body != null ? body : "{}";
+                rb.POST(HttpRequest.BodyPublishers.ofString(reqBody))
+                        .header("Content-Type", "application/json");
+            } else {
+                rb.GET();
+            }
+
+            HttpResponse<String> response = client.send(rb.build(), HttpResponse.BodyHandlers.ofString());
+            int statusCode = response.statusCode();
+            String sample = response.body();
+            if (sample != null && sample.length() > 1000) {
+                sample = sample.substring(0, 1000) + "\n... (truncated)";
+            }
+            if (statusCode < 200 || statusCode >= 300) {
+                return new ApiTestResult(false, "API trả về HTTP " + statusCode, statusCode, sample);
+            }
+            return new ApiTestResult(true, "Kết nối thành công (HTTP " + statusCode + ")", statusCode, sample);
+        } catch (Exception e) {
+            return new ApiTestResult(false, e.getMessage(), 0, null);
+        }
     }
 
     /**
