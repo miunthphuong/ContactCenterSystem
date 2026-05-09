@@ -295,9 +295,19 @@ public class ChatbotService {
     private String buildRagSystemPrompt(String basePrompt, String userQuery) {
         try {
             List<BotDataChunk> chunks = getRelevantChunks(userQuery);
+
+            // Constraint appended to every prompt: AI must not use general knowledge
+            String ragConstraint = "\n\nQUY TẮC: Trả lời dựa trên THÔNG TIN DOANH NGHIỆP được cung cấp ở trên. " +
+                    "Nếu thông tin không có trong dữ liệu trên, hãy thông báo lịch sự rằng hiện tại chưa có thông tin đó " +
+                    "và đề nghị khách liên hệ nhân viên hỗ trợ. KHÔNG tự bịa thêm thông tin ngoài dữ liệu được cung cấp.";
+
             if (chunks.isEmpty()) {
-                log.debug("RAG: No chunks found, using base prompt only");
-                return basePrompt;
+                log.debug("RAG: No chunks found, restricting AI to knowledge base only");
+                // Still apply constraint so AI won't answer from general knowledge
+                String noDataNotice = "--- THÔNG TIN DOANH NGHIỆP ---\n" +
+                        "(Hiện không có dữ liệu nào phù hợp với câu hỏi này trong knowledge base.)\n" +
+                        "--- HẾT THÔNG TIN DOANH NGHIỆP ---\n";
+                return noDataNotice + (basePrompt != null ? basePrompt : "") + ragConstraint;
             }
 
             StringBuilder ctx = new StringBuilder();
@@ -310,8 +320,8 @@ public class ChatbotService {
             }
             ctx.append("--- HẾT THÔNG TIN DOANH NGHIỆP ---\n\n");
             ctx.append("Hãy dùng thông tin trên để trả lời câu hỏi của khách hàng một cách chính xác và hữu ích.\n\n");
-            
-            String fullPrompt = ctx.toString() + (basePrompt != null ? basePrompt : "");
+
+            String fullPrompt = ctx.toString() + (basePrompt != null ? basePrompt : "") + ragConstraint;
             log.debug("RAG: Injected {} chunks into system prompt", chunks.size());
             return fullPrompt;
         } catch (Exception e) {

@@ -232,12 +232,33 @@ public class DataSourceAsyncProcessor {
             sourceRepo.save(source);
 
             String responseBody = callApi(source);
-            String text = flattenJson(responseBody, source.getApiJsonPath());
-
             chunkRepo.deleteByDataSourceId(sourceId);
-            List<String> chunks = chunkText(text);
-            saveChunks(source, chunks, source.getName(), source.getApiUrl(), 0);
 
+            // Try to chunk per item when the target node is a JSON array
+            JsonNode root = objectMapper.readTree(responseBody);
+            if (source.getApiJsonPath() != null && !source.getApiJsonPath().isBlank()) {
+                for (String key : source.getApiJsonPath().trim().split("\\.")) {
+                    if (root == null || root.isMissingNode()) break;
+                    root = root.path(key);
+                }
+            }
+
+            List<String> chunks;
+            if (root != null && root.isArray() && root.size() > 0) {
+                // One chunk per array item — cleaner for the AI to retrieve
+                chunks = new ArrayList<>();
+                int i = 1;
+                for (JsonNode item : root) {
+                    String itemText = jsonItemToText(item, i++).trim();
+                    if (!itemText.isBlank()) chunks.add(itemText);
+                }
+            } else {
+                // Scalar / object response — fall back to flat text + sliding window
+                String text = jsonNodeToText(root != null ? root : objectMapper.readTree(responseBody), 0).trim();
+                chunks = chunkText(text);
+            }
+
+            saveChunks(source, chunks, source.getName(), source.getApiUrl(), 0);
             source.setStatus(BotDataSourceStatus.READY);
             source.setChunkCount(chunks.size());
             sourceRepo.save(source);
@@ -246,6 +267,52 @@ public class DataSourceAsyncProcessor {
             log.error("[DataSource] Failed to fetch API JSON for {}: {}", sourceId, e.getMessage());
             markFailed(source, e.getMessage());
         }
+    }
+
+    /** Renders a single JSON object/value as a readable key: value block for RAG. */
+    private String jsonItemToText(JsonNode item, int index) {
+        if (item == null || item.isNull()) return "";
+        if (item.isValueNode()) return item.asText();
+        StringBuilder sb = new StringBuilder();
+        sb.append("[Mục ").append(index).append("]\n");
+        flattenObjectInto(item, sb, "");
+        return sb.toString();
+    }
+
+    private void flattenObjectInto(JsonNode node, StringBuilder sb, String prefix) {
+        if (node.isObject()) {
+            node.fields().forEachRemaining(entry -> {
+                String key = prefix.isEmpty() ? entry.getKey() : prefix + "." + entry.getKey();
+                JsonNode val = entry.getValue();
+                if (val.isValueNode()) {
+                    sb.append(entry.getKey()).append(": ").append(val.asText()).append("\n");
+                } else if (val.isArray()) {
+                    // Inline simple arrays as comma-separated; recurse complex ones
+                    if (isSimpleArray(val)) {
+                        StringBuilder arr = new StringBuilder();
+                        val.forEach(v -> { if (arr.length() > 0) arr.append(", "); arr.append(v.asText()); });
+                        sb.append(entry.getKey()).append(": ").append(arr).append("\n");
+                    } else {
+                        sb.append(entry.getKey()).append(":\n");
+                        int i = 1;
+                        for (JsonNode child : val) {
+                            sb.append("  [").append(i++).append("] ");
+                            flattenObjectInto(child, sb, "  ");
+                        }
+                    }
+                } else if (val.isObject()) {
+                    sb.append(entry.getKey()).append(": ");
+                    flattenObjectInto(val, sb, key);
+                }
+            });
+        } else if (node.isValueNode()) {
+            sb.append(node.asText()).append("\n");
+        }
+    }
+
+    private boolean isSimpleArray(JsonNode arr) {
+        for (JsonNode n : arr) if (!n.isValueNode()) return false;
+        return true;
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
