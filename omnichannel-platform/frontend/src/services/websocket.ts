@@ -105,6 +105,24 @@ class WebSocketService {
     this.subscriptions.set(key, sub);
   }
 
+  subscribeToAgentBroadcast(): void {
+    if (!this.client || !this.connected) return;
+    const key = 'agent-broadcast';
+    if (this.subscriptions.has(key)) return;
+    const sub = this.client.subscribe(
+      '/topic/agent-notifications',
+      (stompMsg) => {
+        try {
+          const data = JSON.parse(stompMsg.body);
+          this.notificationCallbacks.forEach((cb) => cb(data));
+        } catch (e) {
+          console.error('[WS] Failed to parse agent-broadcast notification', e);
+        }
+      }
+    );
+    this.subscriptions.set(key, sub);
+  }
+
   sendTypingIndicator(conversationId: string, agentName: string): void {
     if (!this.client || !this.connected) return;
     this.client.publish({

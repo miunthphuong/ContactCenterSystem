@@ -132,13 +132,15 @@ public class InstagramMessengerService {
         );
         messagingTemplate.convertAndSend("/topic/conversations/" + conversation.getId(), dto);
 
-        // Notify assigned agent of new customer message
+        // Notify agent of new customer message
+        java.util.Map<String, Object> notif = new java.util.HashMap<>();
+        notif.put("type", "NEW_MESSAGE");
+        notif.put("message", customer.getFullName() + ": " + (text.length() > 60 ? text.substring(0, 57) + "..." : text));
+        notif.put("conversationId", conversation.getId().toString());
         if (conversation.getAssignedAgent() != null) {
-            java.util.Map<String, Object> notif = new java.util.HashMap<>();
-            notif.put("type", "NEW_MESSAGE");
-            notif.put("message", customer.getFullName() + ": " + (text.length() > 60 ? text.substring(0, 57) + "..." : text));
-            notif.put("conversationId", conversation.getId().toString());
             messagingTemplate.convertAndSend("/queue/notifications/" + conversation.getAssignedAgent().getId(), notif);
+        } else {
+            messagingTemplate.convertAndSend("/topic/agent-notifications", notif);
         }
 
         log.info("Instagram message from igUserId={} saved in conversation={}", igUserId, conversation.getId());

@@ -106,6 +106,7 @@ export function useWebSocket() {
       if (user?.id) {
         wsService.subscribeToNotifications(user.id);
       }
+      wsService.subscribeToAgentBroadcast();
     }).catch((err) => {
       console.error('[WS] Connection failed', err);
     });
