@@ -32,12 +32,22 @@ import { formatRelativeTime, getUserIdShort } from '../../utils/format';
 import { getDepartmentOptions, getUserDefaultPageSize, getUserPageSizeOptions } from '../../utils/adminSettings';
 import { cn } from '../../utils/cn';
 
-const ROLE_BADGE_VARIANT: Record<BusinessRole, 'primary' | 'success' | 'warning' | 'default'> = {
-  SYSTEM_ADMIN: 'primary',
-  AGENT_MANAGER: 'warning',
-  AGENT: 'default',
-  MARKETING_MANAGER: 'success',
-  MARKETER: 'default',
+// Role badge: same color family per group, manager = darker shade, whitespace-nowrap prevents wrapping
+const ROLE_BADGE_CLASS: Record<BusinessRole, string> = {
+  SYSTEM_ADMIN:       'bg-blue-100 text-blue-700 whitespace-nowrap',
+  AGENT_MANAGER:      'bg-orange-200 text-orange-800 whitespace-nowrap',
+  AGENT:              'bg-orange-100 text-orange-600 whitespace-nowrap',
+  MARKETING_MANAGER:  'bg-violet-200 text-violet-800 whitespace-nowrap',
+  MARKETER:           'bg-violet-100 text-violet-600 whitespace-nowrap',
+};
+
+// Priority for sorting managers first within department
+const ROLE_SORT_PRIORITY: Record<BusinessRole, number> = {
+  SYSTEM_ADMIN: 0,
+  AGENT_MANAGER: 1,
+  MARKETING_MANAGER: 1,
+  AGENT: 2,
+  MARKETER: 2,
 };
 
 const STATUS_BADGE_VARIANT: Record<UserStatus, 'success' | 'warning' | 'danger'> = {
@@ -194,11 +204,14 @@ export default function UserManagement() {
         return 0;
       });
     } else {
-      // Default sort by department, then by name
+      // Default sort: department → manager first → name
       filtered = [...filtered].sort((a, b) => {
         const aDept = (a.department || 'Z').toLowerCase();
         const bDept = (b.department || 'Z').toLowerCase();
         if (aDept !== bDept) return aDept.localeCompare(bDept);
+        const aPriority = ROLE_SORT_PRIORITY[getEffectiveRoleForUser(a)] ?? 99;
+        const bPriority = ROLE_SORT_PRIORITY[getEffectiveRoleForUser(b)] ?? 99;
+        if (aPriority !== bPriority) return aPriority - bPriority;
         return a.fullName.toLowerCase().localeCompare(b.fullName.toLowerCase());
       });
     }
@@ -651,7 +664,7 @@ export default function UserManagement() {
 
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-2">
-                            <Badge variant={ROLE_BADGE_VARIANT[effectiveRole]}>{ROLE_LABELS[effectiveRole]}</Badge>
+                            <Badge className={ROLE_BADGE_CLASS[effectiveRole]}>{ROLE_LABELS[effectiveRole]}</Badge>
                           </div>
                         </td>
 
