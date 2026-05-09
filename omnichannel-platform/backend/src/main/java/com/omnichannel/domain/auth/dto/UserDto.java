@@ -16,5 +16,6 @@ public record UserDto(
         UserStatus status,
         String department,
         LocalDateTime lastLoginAt,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        String employeeId
 ) {}

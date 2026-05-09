@@ -40,6 +40,7 @@ export interface User {
   department?: string;
   lastLoginAt?: string;
   createdAt: string;
+  employeeId?: string;
 }
 
 export interface UserHistoryItem {

@@ -126,7 +126,8 @@ public class AuthController {
                 user.getStatus(),
                 user.getDepartment(),
                 user.getLastLoginAt(),
-                user.getCreatedAt()
+                user.getCreatedAt(),
+                user.getEmployeeId()
         ));
         return ResponseEntity.ok(ApiResponse.ok(PageResponse.from(page)));
     }

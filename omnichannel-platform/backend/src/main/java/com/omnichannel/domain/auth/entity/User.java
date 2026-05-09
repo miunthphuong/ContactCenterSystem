@@ -53,6 +53,9 @@ public class User extends BaseEntity implements UserDetails {
     @Column(length = 50)
     private String extension;
 
+    @Column(name = "employee_id", length = 50, unique = true)
+    private String employeeId;
+
     private LocalDateTime lastLoginAt;
 
     // UserDetails implementation

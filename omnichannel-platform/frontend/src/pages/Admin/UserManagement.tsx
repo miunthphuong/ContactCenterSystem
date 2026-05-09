@@ -28,7 +28,7 @@ import {
   getEffectiveRoleForUser,
 } from '../../utils/rbac';
 import { useAppSelector } from '../../hooks';
-import { formatRelativeTime, getUserIdShort } from '../../utils/format';
+import { formatRelativeTime } from '../../utils/format';
 import { getDepartmentOptions, getUserDefaultPageSize, getUserPageSizeOptions } from '../../utils/adminSettings';
 import { cn } from '../../utils/cn';
 
@@ -177,8 +177,8 @@ export default function UserManagement() {
         let bVal: string | number = '';
 
         if (sortField === 'id') {
-          aVal = getUserIdShort(a.id);
-          bVal = getUserIdShort(b.id);
+          aVal = a.employeeId || '';
+          bVal = b.employeeId || '';
         } else if (sortField === 'fullName') {
           aVal = a.fullName.toLowerCase();
           bVal = b.fullName.toLowerCase();
@@ -277,7 +277,7 @@ export default function UserManagement() {
       });
 
       worksheet.columns = [
-        { header: 'ID', key: 'id', width: 12 },
+        { header: 'Employee ID', key: 'id', width: 12 },
         { header: 'User', key: 'user', width: 34 },
         { header: 'Manager', key: 'manager', width: 30 },
         { header: 'Role', key: 'role', width: 18 },
@@ -359,7 +359,7 @@ export default function UserManagement() {
           ? `${managers[user.id]?.fullName}\n${managers[user.id]?.email}`
           : '—';
         const row = worksheet.addRow({
-          id: getUserIdShort(user.id),
+          id: user.employeeId || '—',
           user: `${user.fullName}\n${user.email}`,
           manager: managerName,
           role: ROLE_LABELS[effectiveRole],
@@ -611,7 +611,7 @@ export default function UserManagement() {
             <table className="min-w-full text-sm">
                 <thead className="bg-gray-50/80 sticky top-0 z-10">
                 <tr className="border-b border-gray-100">
-                  <th className="px-6 py-3 text-left"><SortableHeader label="ID" field="id" /></th>
+                  <th className="px-6 py-3 text-left"><SortableHeader label="Employee ID" field="id" /></th>
                   <th className="px-6 py-3 text-left"><SortableHeader label="User" field="fullName" /></th>
                   <th className="px-6 py-3 text-left"><SortableHeader label="Manager" field="manager" /></th>
                   <th className="px-6 py-3 text-left"><SortableHeader label="Role" field="role" /></th>
@@ -644,7 +644,7 @@ export default function UserManagement() {
                         </tr>
                       )}
                       <tr className="border-b border-gray-100 hover:bg-blue-50/30 transition-colors">
-                        <td className="px-6 py-4 font-mono text-sm font-semibold text-blue-600">{getUserIdShort(user.id)}</td>
+                        <td className="px-6 py-4 font-mono text-sm font-semibold text-blue-600">{user.employeeId || '—'}</td>
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-3">
                             <Avatar name={user.fullName} src={user.avatar} size="sm" />

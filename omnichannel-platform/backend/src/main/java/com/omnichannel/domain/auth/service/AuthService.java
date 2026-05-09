@@ -138,7 +138,8 @@ public class AuthService {
                 user.getStatus(),
                 user.getDepartment(),
                 user.getLastLoginAt(),
-                user.getCreatedAt()
+                user.getCreatedAt(),
+                user.getEmployeeId()
         );
     }
 }
