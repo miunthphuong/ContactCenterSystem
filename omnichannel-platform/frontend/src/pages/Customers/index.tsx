@@ -175,7 +175,6 @@ export default function Customers() {
 
       const headerRow = worksheet.getRow(4);
       headerRow.values = [
-        '',
         'ID',
         'Full Name',
         'Phone',
