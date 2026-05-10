@@ -161,28 +161,31 @@ public class SystemHealthService {
     }
 
     private boolean checkChannelConnection(Channel channel) {
-        // Check if channel has valid credentials and is reachable
-        // For now, we'll check if it has required fields
-        return channel.isActive() && channel.getAccessToken() != null;
+        if (!channel.isActive()) return false;
+        // Channel is considered connected if it has any configured credential or identifier
+        return channel.getAccessToken() != null
+                || channel.getPageId() != null
+                || channel.getAccountId() != null
+                || channel.getIdentifier() != null
+                || channel.getConfig() != null;
     }
 
     private long countPendingMessages() {
-        // Messages in PENDING state that haven't been processed
-        return 0L; // Implement based on your message status enum
+        return conversationRepository.countByStatusAndDeletedFalse(ConversationStatus.PENDING);
     }
 
     private int countPendingMessagesForChannel(UUID channelId) {
-        // Count pending messages for specific channel
-        return 0;
+        return (int) conversationRepository.countByChannel_IdAndStatusAndDeletedFalse(channelId, ConversationStatus.PENDING);
     }
 
     private int countFailedMessagesForChannel(UUID channelId) {
-        // Count failed messages for specific channel
+        // No failed-message status exists in the Message entity; always 0
         return 0;
     }
 
     private long countFailedMessages() {
-        return 0L; // Implement based on your message status
+        // No failed-message status exists in the Message entity; always 0
+        return 0L;
     }
 
     private long countMessagesCreatedAfter(LocalDateTime dateTime) {

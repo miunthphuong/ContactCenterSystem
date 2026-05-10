@@ -19,8 +19,8 @@ import { cn } from '../../utils/cn';
 interface ChannelHealth {
   type: string;
   name: string;
-  isActive: boolean;
-  isConnected: boolean;
+  active: boolean;
+  connected: boolean;
   pendingMessageCount: number;
   failedMessageCount: number;
   lastActivityAt: string | null;
@@ -320,12 +320,12 @@ export default function SystemHealth() {
                     <span
                       className={cn(
                         'px-2 py-1 rounded text-xs font-medium',
-                        channel.isConnected
+                    channel.connected
                           ? 'bg-green-100 text-green-800'
                           : 'bg-gray-100 text-gray-800'
                       )}
                     >
-                      {channel.isConnected ? 'Connected' : 'Disconnected'}
+                      {channel.connected ? 'Connected' : 'Disconnected'}
                     </span>
                   </td>
                   <td className="px-6 py-4 text-right text-sm font-medium text-gray-900">

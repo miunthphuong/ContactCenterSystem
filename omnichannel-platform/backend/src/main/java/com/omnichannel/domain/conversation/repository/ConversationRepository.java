@@ -29,6 +29,8 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
 
     long countByStatusAndDeletedFalse(ConversationStatus status);
 
+    long countByChannel_IdAndStatusAndDeletedFalse(UUID channelId, ConversationStatus status);
+
     long countByAssignedAgentIdAndStatusAndDeletedFalse(UUID agentId, ConversationStatus status);
 
     long countByIsPinnedTrueAndDeletedFalse();
