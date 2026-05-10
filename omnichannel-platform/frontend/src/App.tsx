@@ -19,6 +19,7 @@ import Settings from './pages/Settings';
 import SystemHealth from './pages/SystemHealth';
 import RoleManagement from './pages/Admin/RoleManagement';
 import UserManagement from './pages/Admin/UserManagement';
+import DataManagement from './pages/Admin/DataManagement';
 import Profile from './pages/Profile';
 import LoadingSpinner from './components/common/LoadingSpinner';
 import { useAppSelector, useAppDispatch } from './hooks';
@@ -135,6 +136,7 @@ export default function App() {
         <Route path="system-health" element={<FeatureRoute feature="systemHealth" permissionsReady={permissionsReady}><SystemHealth /></FeatureRoute>} />
         <Route path="admin/roles" element={<FeatureRoute feature="roleManagement" permissionsReady={permissionsReady}><RoleManagement /></FeatureRoute>} />
         <Route path="admin/users" element={<FeatureRoute feature="userManagement" permissionsReady={permissionsReady}><UserManagement /></FeatureRoute>} />
+        <Route path="admin/data" element={<FeatureRoute feature="dataManagement" permissionsReady={permissionsReady}><DataManagement /></FeatureRoute>} />
         <Route path="profile" element={<Profile />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>

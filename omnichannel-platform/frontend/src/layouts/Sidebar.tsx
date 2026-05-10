@@ -3,7 +3,7 @@ import type { ComponentType } from 'react';
 import {
   LayoutDashboard, MessageSquare, Users, Ticket, Megaphone,
   Gift, BookOpen, BarChart3, Settings, ChevronLeft, ChevronRight,
-  Bot, Brain, Globe, AlertCircle, ShieldCheck, UserCog,
+  Bot, Brain, Globe, AlertCircle, ShieldCheck, UserCog, DatabaseZap,
 } from 'lucide-react';
 import { cn } from '../utils/cn';
 import { useAppSelector, useAppDispatch } from '../hooks';
@@ -62,6 +62,7 @@ const navSections: Array<{ title: string; items: NavItem[] }> = [
       { to: '/system-health', icon: AlertCircle, label: 'System Health', feature: 'systemHealth' },
       { to: '/admin/roles', icon: ShieldCheck, label: 'Role Management', feature: 'roleManagement' },
       { to: '/admin/users', icon: UserCog, label: 'User Management', feature: 'userManagement' },
+      { to: '/admin/data', icon: DatabaseZap, label: 'Data Management', feature: 'dataManagement' },
     ],
   },
 ];

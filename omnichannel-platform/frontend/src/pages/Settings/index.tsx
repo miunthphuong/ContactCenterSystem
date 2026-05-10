@@ -2688,14 +2688,14 @@ function AIBusinessProfileSettings() {
     industry: '',
     businessModel: '',
     mainProducts: '',
-    targetCustomers: '',
-    mainChannels: '',
-    competitors: '',
+    targetCustomer: '',
+    keyFocusAreas: '',
+    mainCompetitors: '',
     currentChallenges: '',
-    analysisGoals: '',
-    revenueRange: '',
-    teamSize: '',
-    operatingRegions: '',
+    analyticsGoals: '',
+    annualRevenue: '',
+    companySize: '',
+    geographicFocus: '',
     additionalContext: '',
   };
 
@@ -2752,17 +2752,17 @@ function AIBusinessProfileSettings() {
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Quy mô doanh thu (ước tính)</label>
-              <input {...register('revenueRange')} className="input-field" placeholder="VD: 1–5 tỷ VND/tháng" />
+              <input {...register('annualRevenue')} className="input-field" placeholder="VD: 1–5 tỷ VND/tháng" />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Quy mô đội ngũ</label>
-              <input {...register('teamSize')} className="input-field" placeholder="VD: 20–50 nhân sự" />
+              <input {...register('companySize')} className="input-field" placeholder="VD: 20–50 nhân sự" />
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Khu vực hoạt động</label>
-              <input {...register('operatingRegions')} className="input-field" placeholder="VD: TP.HCM, Hà Nội, toàn quốc" />
+              <input {...register('geographicFocus')} className="input-field" placeholder="VD: TP.HCM, Hà Nội, toàn quốc" />
             </div>
           </div>
         </div>
@@ -2783,7 +2783,7 @@ function AIBusinessProfileSettings() {
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Khách hàng mục tiêu</label>
             <textarea
-              {...register('targetCustomers')}
+              {...register('targetCustomer')}
               rows={3}
               className="w-full text-sm border border-gray-200 rounded-xl p-3 resize-y focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400"
               placeholder="VD: Phụ nữ 25–40 tuổi, thu nhập trung–cao, quan tâm đến thời trang..."
@@ -2792,7 +2792,7 @@ function AIBusinessProfileSettings() {
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Kênh bán hàng / tiếp thị chính</label>
             <input
-              {...register('mainChannels')}
+              {...register('keyFocusAreas')}
               className="input-field"
               placeholder="VD: Facebook, Instagram, Shopee, website, cửa hàng offline..."
             />
@@ -2806,7 +2806,7 @@ function AIBusinessProfileSettings() {
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Đối thủ cạnh tranh chính</label>
             <textarea
-              {...register('competitors')}
+              {...register('mainCompetitors')}
               rows={2}
               className="w-full text-sm border border-gray-200 rounded-xl p-3 resize-y focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400"
               placeholder="VD: Công ty X (mạnh về giá), Công ty Y (mạnh về online), thương hiệu ngoại Z..."
@@ -2830,7 +2830,7 @@ function AIBusinessProfileSettings() {
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Mục tiêu / Trọng tâm cần phân tích</label>
             <textarea
-              {...register('analysisGoals')}
+              {...register('analyticsGoals')}
               rows={3}
               className="w-full text-sm border border-gray-200 rounded-xl p-3 resize-y focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400"
               placeholder="VD: Tăng tỷ lệ chuyển đổi, cải thiện CSAT, giảm thời gian phản hồi, mở rộng kênh mới..."

@@ -21,7 +21,8 @@ export type FeatureKey =
   | 'settings'
   | 'systemHealth'
   | 'roleManagement'
-  | 'userManagement';
+  | 'userManagement'
+  | 'dataManagement';
 
 export type PermissionAction = 'view' | 'create' | 'update' | 'delete';
 
@@ -70,6 +71,7 @@ export const FEATURE_KEYS: FeatureKey[] = [
   'systemHealth',
   'roleManagement',
   'userManagement',
+  'dataManagement',
 ];
 
 export const ROLE_LABELS: Record<BusinessRole, string> = {
@@ -103,6 +105,7 @@ export const FEATURE_LABELS: Record<FeatureKey, string> = {
   systemHealth: 'System Health',
   roleManagement: 'Role Management',
   userManagement: 'User Management',
+  dataManagement: 'Data Management',
 };
 
 export const FEATURE_GROUPS: Array<{ title: string; features: FeatureKey[] }> = [
@@ -116,7 +119,7 @@ export const FEATURE_GROUPS: Array<{ title: string; features: FeatureKey[] }> = 
   },
   {
     title: 'Insights & Admin',
-    features: ['reports', 'aiAnalyses', 'settings', 'systemHealth', 'roleManagement', 'userManagement'],
+    features: ['reports', 'aiAnalyses', 'settings', 'systemHealth', 'roleManagement', 'userManagement', 'dataManagement'],
   },
 ];
 
@@ -135,6 +138,7 @@ const FEATURE_TO_SERVER: Record<FeatureKey, string> = {
   systemHealth: 'SYSTEM_HEALTH',
   roleManagement: 'ROLE_MANAGEMENT',
   userManagement: 'USER_MANAGEMENT',
+  dataManagement: 'DATA_MANAGEMENT',
 };
 
 const SERVER_TO_FEATURE = Object.entries(FEATURE_TO_SERVER).reduce((acc, [client, server]) => {

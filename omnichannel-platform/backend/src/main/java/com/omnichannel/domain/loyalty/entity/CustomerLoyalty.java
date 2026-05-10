@@ -21,7 +21,7 @@ public class CustomerLoyalty extends BaseEntity {
     private Customer customer;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "program_id", nullable = false)
+    @JoinColumn(name = "loyalty_program_id", nullable = false)
     private LoyaltyProgram program;
 
     @ManyToOne(fetch = FetchType.LAZY)
