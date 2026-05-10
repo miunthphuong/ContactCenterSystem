@@ -19,6 +19,7 @@ public class DataBackupDto {
     private String status;
     private String flag;
     private String comment;
+    private int revertCount;
     private List<DomainSnapshot> domains;
     private long totalDeleted;
 

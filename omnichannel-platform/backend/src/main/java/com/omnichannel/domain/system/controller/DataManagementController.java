@@ -41,6 +41,7 @@ public class DataManagementController {
 
     /**
      * Revert a backup — re-seeds the domains that were deleted.
+     * Can be called multiple times on the same backup.
      * Query param `businessDomain` specifies which data profile to use on re-seed.
      */
     @PostMapping("/backups/{id}/revert")
@@ -49,6 +50,23 @@ public class DataManagementController {
             @PathVariable UUID id,
             @RequestParam(defaultValue = "ecommerce") String businessDomain) {
         return ResponseEntity.ok(ApiResponse.ok(dataManagementService.revertBackup(id, businessDomain)));
+    }
+
+    /** Delete a backup record to free up storage */
+    @DeleteMapping("/backups/{id}")
+    @PreAuthorize("@authorizationService.can(authentication, 'DATA_MANAGEMENT', 'DELETE')")
+    public ResponseEntity<ApiResponse<Void>> deleteBackup(@PathVariable UUID id) {
+        dataManagementService.deleteBackup(id);
+        return ResponseEntity.ok(ApiResponse.ok(null));
+    }
+
+    /** Update flag and/or comment on a backup record */
+    @PatchMapping("/backups/{id}")
+    @PreAuthorize("@authorizationService.can(authentication, 'DATA_MANAGEMENT', 'UPDATE')")
+    public ResponseEntity<ApiResponse<DataBackupDto>> updateBackup(
+            @PathVariable UUID id,
+            @RequestBody DataBackupUpdateRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(dataManagementService.updateBackup(id, request)));
     }
 
     /** Seed test data for selected domains and business profile */

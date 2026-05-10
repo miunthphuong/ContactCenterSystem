@@ -4,6 +4,7 @@ import {
   AlertTriangle, CheckCircle2, Clock, RotateCcw, Info, Users,
   MessageSquare, Ticket, Megaphone, BookOpen, Gift, BarChart3,
   Globe, ShieldAlert, Package, Wifi, Settings2,
+  Tag, Pencil, X, MessageCircle,
 } from 'lucide-react';
 import api from '../../services/api';
 import { cn } from '../../utils/cn';
@@ -39,8 +40,24 @@ interface BackupRecord {
   createdByEmail: string;
   description: string | null;
   status: 'ACTIVE' | 'REVERTED';
+  flag: string | null;
+  comment: string | null;
+  revertCount: number;
   domains: DomainSnapshot[];
   totalDeleted: number;
+}
+
+// ─── Backup flag config ───────────────────────────────────────────────────────
+
+const BACKUP_FLAGS = [
+  { value: 'STABLE',       label: 'Stable',       color: 'bg-green-100 text-green-700 border-green-300'  },
+  { value: 'DEMO',         label: 'Demo',         color: 'bg-blue-100 text-blue-700 border-blue-300'    },
+  { value: 'TESTING',      label: 'Testing',      color: 'bg-yellow-100 text-yellow-700 border-yellow-300' },
+  { value: 'EXPERIMENTAL', label: 'Experimental', color: 'bg-purple-100 text-purple-700 border-purple-300' },
+] as const;
+
+function flagStyle(flag: string | null) {
+  return BACKUP_FLAGS.find(f => f.value === flag) ?? null;
 }
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -179,6 +196,12 @@ function ResetTab() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [reverting, setReverting] = useState<string | null>(null);
+  const [deletingBackup, setDeletingBackup] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [editingBackup, setEditingBackup] = useState<string | null>(null);
+  const [editFlag, setEditFlag] = useState<string>('');
+  const [editComment, setEditComment] = useState<string>('');
+  const [savingEdit, setSavingEdit] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
   const [expandedBackup, setExpandedBackup] = useState<string | null>(null);
 
@@ -250,6 +273,43 @@ function ResetTab() {
       showToast('error', e.response?.data?.message || 'Failed to revert');
     } finally {
       setReverting(null);
+    }
+  };
+
+  const handleDeleteBackup = async (backupId: string) => {
+    setDeletingBackup(backupId);
+    try {
+      await api.delete(`/admin/data/backups/${backupId}`);
+      showToast('success', 'Backup deleted.');
+      setConfirmDelete(null);
+      await fetchData();
+    } catch (e: any) {
+      showToast('error', e.response?.data?.message || 'Failed to delete backup');
+    } finally {
+      setDeletingBackup(null);
+    }
+  };
+
+  const openEdit = (b: BackupRecord) => {
+    setEditingBackup(b.id);
+    setEditFlag(b.flag ?? '');
+    setEditComment(b.comment ?? '');
+  };
+
+  const handleSaveEdit = async (backupId: string) => {
+    setSavingEdit(true);
+    try {
+      await api.patch(`/admin/data/backups/${backupId}`, {
+        flag: editFlag || null,
+        comment: editComment || null,
+      });
+      showToast('success', 'Backup updated.');
+      setEditingBackup(null);
+      await fetchData();
+    } catch (e: any) {
+      showToast('error', e.response?.data?.message || 'Failed to update backup');
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -410,26 +470,49 @@ function ResetTab() {
             </div>
           ) : (
             <div className="divide-y divide-gray-100 max-h-[70vh] overflow-y-auto">
-              {backups.map(b => (
-                <div key={b.id} className="p-4">
-                  <div className="min-w-0">
+              {backups.map(b => {
+                const fs = flagStyle(b.flag);
+                const isEditing = editingBackup === b.id;
+                const isConfirmingDelete = confirmDelete === b.id;
+                return (
+                  <div key={b.id} className="p-4">
+                    {/* Header row */}
                     <div className="flex items-center gap-2 mb-1">
-                      <span className={cn('w-2 h-2 rounded-full flex-shrink-0', b.status === 'ACTIVE' ? 'bg-green-500' : 'bg-gray-400')} />
-                      <span className="text-xs font-medium text-gray-700 truncate">{b.createdByEmail}</span>
+                      <span className={cn('w-2 h-2 rounded-full flex-shrink-0', b.status === 'ACTIVE' ? 'bg-green-500' : 'bg-blue-400')} />
+                      <span className="text-xs font-medium text-gray-700 truncate flex-1">{b.createdByEmail}</span>
+                      {fs && (
+                        <span className={cn('text-xs px-1.5 py-0.5 rounded border font-medium flex items-center gap-1', fs.color)}>
+                          <Tag className="w-3 h-3" />{fs.label}
+                        </span>
+                      )}
                     </div>
+
+                    {/* Description */}
                     {b.description && (
                       <p className="text-xs text-gray-500 italic mb-1 truncate">"{b.description}"</p>
                     )}
+
+                    {/* Comment */}
+                    {b.comment && !isEditing && (
+                      <div className="flex items-start gap-1 mb-1">
+                        <MessageCircle className="w-3 h-3 text-gray-400 flex-shrink-0 mt-0.5" />
+                        <p className="text-xs text-gray-600 leading-relaxed">{b.comment}</p>
+                      </div>
+                    )}
+
+                    {/* Timestamps */}
                     <div className="text-xs text-gray-500 space-y-0.5">
                       <p className="flex items-center gap-1">
                         <Trash2 className="w-3 h-3" /> Deleted: {fmtTime(b.deletedAt)}
                       </p>
                       {b.revertedAt && (
                         <p className="flex items-center gap-1 text-blue-600">
-                          <RotateCcw className="w-3 h-3" /> Reverted: {fmtTime(b.revertedAt)}
+                          <RotateCcw className="w-3 h-3" /> Last reverted: {fmtTime(b.revertedAt)}
                         </p>
                       )}
                     </div>
+
+                    {/* Domain tags */}
                     <div className="flex flex-wrap gap-1 mt-2">
                       {b.domains.map(d => (
                         <span key={d.domain} className="text-xs bg-gray-100 text-gray-600 px-1.5 py-0.5 rounded">
@@ -438,47 +521,142 @@ function ResetTab() {
                       ))}
                     </div>
                     <p className="text-xs text-gray-400 mt-1">Total: {b.totalDeleted.toLocaleString()} records</p>
-                  </div>
 
-                  <div className="mt-3 flex gap-2">
-                    <button
-                      onClick={() => setExpandedBackup(expandedBackup === b.id ? null : b.id)}
-                      className="text-xs text-gray-500 hover:text-gray-700 flex items-center gap-1"
-                    >
-                      {expandedBackup === b.id ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                      Details
-                    </button>
-                    {b.status === 'ACTIVE' && (
+                    {/* Inline edit: flag + comment */}
+                    {isEditing && (
+                      <div className="mt-3 p-3 bg-blue-50 border border-blue-200 rounded-lg space-y-2">
+                        <div>
+                          <label className="text-xs font-medium text-gray-700 mb-1 block">Flag</label>
+                          <div className="flex flex-wrap gap-1.5">
+                            <button
+                              onClick={() => setEditFlag('')}
+                              className={cn('text-xs px-2 py-1 rounded border transition-colors',
+                                editFlag === '' ? 'bg-gray-200 border-gray-400 font-medium' : 'bg-white border-gray-200 hover:border-gray-300'
+                              )}
+                            >None</button>
+                            {BACKUP_FLAGS.map(f => (
+                              <button
+                                key={f.value}
+                                onClick={() => setEditFlag(f.value)}
+                                className={cn('text-xs px-2 py-1 rounded border transition-colors', f.color,
+                                  editFlag === f.value ? 'ring-2 ring-offset-1 ring-blue-400' : 'opacity-70 hover:opacity-100'
+                                )}
+                              >{f.label}</button>
+                            ))}
+                          </div>
+                        </div>
+                        <div>
+                          <label className="text-xs font-medium text-gray-700 mb-1 block">Comment</label>
+                          <textarea
+                            value={editComment}
+                            onChange={e => setEditComment(e.target.value)}
+                            placeholder="Add a note about this backup..."
+                            rows={2}
+                            className="w-full px-2 py-1.5 text-xs border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-400 resize-none"
+                          />
+                        </div>
+                        <div className="flex gap-2 justify-end">
+                          <button
+                            onClick={() => setEditingBackup(null)}
+                            className="text-xs px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded"
+                          >Cancel</button>
+                          <button
+                            onClick={() => handleSaveEdit(b.id)}
+                            disabled={savingEdit}
+                            className="text-xs px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded flex items-center gap-1 disabled:bg-gray-300"
+                          >
+                            {savingEdit ? <RefreshCw className="w-3 h-3 animate-spin" /> : <CheckCircle2 className="w-3 h-3" />}
+                            Save
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Confirm delete */}
+                    {isConfirmingDelete && (
+                      <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-lg">
+                        <p className="text-xs text-red-700 font-medium mb-2">Delete this backup record?</p>
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => setConfirmDelete(null)}
+                            className="text-xs px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded"
+                          >Cancel</button>
+                          <button
+                            onClick={() => handleDeleteBackup(b.id)}
+                            disabled={deletingBackup === b.id}
+                            className="text-xs px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded flex items-center gap-1 disabled:bg-gray-300"
+                          >
+                            {deletingBackup === b.id ? <RefreshCw className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />}
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Action row */}
+                    <div className="mt-3 flex items-center gap-2 flex-wrap">
+                      <button
+                        onClick={() => setExpandedBackup(expandedBackup === b.id ? null : b.id)}
+                        className="text-xs text-gray-500 hover:text-gray-700 flex items-center gap-1"
+                      >
+                        {expandedBackup === b.id ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                        Details
+                      </button>
+
+                      {/* Edit flag/comment */}
+                      {!isEditing && (
+                        <button
+                          onClick={() => isEditing ? setEditingBackup(null) : openEdit(b)}
+                          className="text-xs text-gray-500 hover:text-indigo-600 flex items-center gap-1"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          {b.flag || b.comment ? 'Edit' : 'Flag & note'}
+                        </button>
+                      )}
+
+                      {/* Delete */}
+                      {!isConfirmingDelete && (
+                        <button
+                          onClick={() => { setConfirmDelete(b.id); setEditingBackup(null); }}
+                          className="text-xs text-gray-400 hover:text-red-600 flex items-center gap-1"
+                        >
+                          <X className="w-3 h-3" />
+                          Delete
+                        </button>
+                      )}
+
+                      {/* Revert — always available */}
                       <button
                         onClick={() => handleRevert(b.id)}
                         disabled={reverting === b.id}
                         className="text-xs text-blue-600 hover:text-blue-800 flex items-center gap-1 ml-auto"
                       >
-                        {reverting === b.id ? <RefreshCw className="w-3 h-3 animate-spin" /> : <RotateCcw className="w-3 h-3" />}
-                        Revert
+                        {reverting === b.id
+                          ? <RefreshCw className="w-3 h-3 animate-spin" />
+                          : <RotateCcw className="w-3 h-3" />
+                        }
+                        {b.status === 'REVERTED' ? `Revert (${b.revertCount})` : 'Revert'}
                       </button>
-                    )}
-                    {b.status === 'REVERTED' && (
-                      <span className="text-xs text-gray-400 ml-auto flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3" /> Reverted
-                      </span>
+                    </div>
+
+                    {/* Expanded details */}
+                    {expandedBackup === b.id && (
+                      <div className="mt-2 p-2 bg-gray-50 rounded text-xs text-gray-600 space-y-1">
+                        <p><strong>ID:</strong> {b.id}</p>
+                        <p><strong>Created:</strong> {fmtTime(b.createdAt)}</p>
+                        <p><strong>Deleted at:</strong> {fmtTime(b.deletedAt)}</p>
+                        {b.revertedAt && <p><strong>Last reverted at:</strong> {fmtTime(b.revertedAt)}</p>}
+                        {b.flag && <p><strong>Flag:</strong> {flagStyle(b.flag)?.label ?? b.flag}</p>}
+                        {b.comment && <p><strong>Comment:</strong> {b.comment}</p>}
+                        <p><strong>Domains:</strong></p>
+                        <ul className="pl-3 space-y-0.5">
+                          {b.domains.map(d => <li key={d.domain}>{d.label}: {d.count} records</li>)}
+                        </ul>
+                      </div>
                     )}
                   </div>
-
-                  {expandedBackup === b.id && (
-                    <div className="mt-2 p-2 bg-gray-50 rounded text-xs text-gray-600 space-y-1">
-                      <p><strong>ID:</strong> {b.id}</p>
-                      <p><strong>Created:</strong> {fmtTime(b.createdAt)}</p>
-                      <p><strong>Deleted at:</strong> {fmtTime(b.deletedAt)}</p>
-                      {b.revertedAt && <p><strong>Reverted at:</strong> {fmtTime(b.revertedAt)}</p>}
-                      <p><strong>Domains:</strong></p>
-                      <ul className="pl-3 space-y-0.5">
-                        {b.domains.map(d => <li key={d.domain}>{d.label}: {d.count} records</li>)}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

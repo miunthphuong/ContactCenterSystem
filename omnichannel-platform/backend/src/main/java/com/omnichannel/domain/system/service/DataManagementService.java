@@ -288,21 +288,56 @@ public class DataManagementService {
     public DataBackupDto revertBackup(UUID id, String businessDomain) {
         DataBackupRecord record = backupRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Backup not found: " + id));
-        if ("REVERTED".equals(record.getStatus())) {
-            throw new IllegalStateException("Backup already reverted");
-        }
 
         List<DataBackupDto.DomainSnapshot> snapshots = parseSnapshots(record.getDomainsData());
         List<String> domains = snapshots.stream().map(DataBackupDto.DomainSnapshot::getDomain).toList();
 
-        // Re-seed the domains that were deleted
+        // Re-seed the domains that were deleted (can be called multiple times)
         seedDomains(domains, businessDomain != null ? businessDomain : "ecommerce", 15, 12, 5, 3, 5, 5, 3, 5);
 
         record.setStatus("REVERTED");
         record.setRevertedAt(LocalDateTime.now());
+        record.setRevertCount(record.getRevertCount() + 1);
         backupRepository.save(record);
 
         return toDto(record, snapshots);
+    }
+
+    // ─── Delete backup ───────────────────────────────────────────────────────
+
+    @Transactional
+    public void deleteBackup(UUID id) {
+        DataBackupRecord record = backupRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Backup not found: " + id));
+        backupRepository.delete(record);
+    }
+
+    // ─── Update flag / comment ───────────────────────────────────────────────
+
+    @Transactional
+    public DataBackupDto updateBackup(UUID id, DataBackupUpdateRequest request) {
+        DataBackupRecord record = backupRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Backup not found: " + id));
+
+        // Validate flag value if provided
+        if (request.flag() != null) {
+            List<String> allowed = List.of("STABLE", "DEMO", "TESTING", "EXPERIMENTAL");
+            String normalized = request.flag().isBlank() ? null : request.flag().toUpperCase();
+            if (normalized != null && !allowed.contains(normalized)) {
+                throw new IllegalArgumentException("Invalid flag. Allowed values: " + allowed);
+            }
+            record.setFlag(normalized);
+        } else {
+            // explicit null = clear the flag
+            record.setFlag(null);
+        }
+
+        if (request.comment() != null) {
+            record.setComment(request.comment().isBlank() ? null : request.comment().strip());
+        }
+
+        backupRepository.save(record);
+        return toDto(record, parseSnapshots(record.getDomainsData()));
     }
 
     // ─── Seed ───────────────────────────────────────────────────────────────
@@ -1737,6 +1772,9 @@ public class DataManagementService {
                 .createdByEmail(r.getCreatedByEmail())
                 .description(r.getDescription())
                 .status(r.getStatus())
+                .flag(r.getFlag())
+                .comment(r.getComment())
+                .revertCount(r.getRevertCount())
                 .domains(snapshots)
                 .totalDeleted(snapshots.stream().mapToLong(DataBackupDto.DomainSnapshot::getCount).sum())
                 .build();

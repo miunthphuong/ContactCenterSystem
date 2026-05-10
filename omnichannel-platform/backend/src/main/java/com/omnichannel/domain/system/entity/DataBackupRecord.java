@@ -38,6 +38,10 @@ public class DataBackupRecord extends BaseEntity {
     private LocalDateTime deletedAt;
     private LocalDateTime revertedAt;
 
+    @Column(nullable = false)
+    @Builder.Default
+    private int revertCount = 0;
+
     /** JSON array: [{"domain":"customers","label":"Customers","count":15}, ...] */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "domains_data", columnDefinition = "jsonb", nullable = false)

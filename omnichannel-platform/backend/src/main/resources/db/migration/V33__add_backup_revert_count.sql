@@ -1,0 +1,2 @@
+ALTER TABLE data_backup_records
+    ADD COLUMN IF NOT EXISTS revert_count INTEGER NOT NULL DEFAULT 0;
