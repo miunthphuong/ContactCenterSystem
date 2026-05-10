@@ -37,6 +37,7 @@ public class AuthController {
     private final AgentManagerAssignmentRepository agentManagerAssignmentRepository;
     private final MarketerManagerAssignmentRepository marketerManagerAssignmentRepository;
     private final UserHistoryService userHistoryService;
+    private final com.omnichannel.domain.auth.service.UserPageAccessService userPageAccessService;
 
     @PostMapping("/login")
     public ResponseEntity<ApiResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request) {
@@ -216,5 +217,32 @@ public class AuthController {
             @Valid @RequestBody UpdateRolePermissionsRequest request) {
         RolePermissionDto updated = rolePermissionService.updateRolePermissions(role, request);
         return ResponseEntity.ok(ApiResponse.ok("Role permissions updated", updated));
+    }
+
+    // ── User page-access overrides ──────────────────────────────────────────
+
+    @GetMapping("/users/{id}/page-access")
+    @PreAuthorize("@authorizationService.can(authentication, 'USER_MANAGEMENT', 'VIEW')")
+    public ResponseEntity<ApiResponse<com.omnichannel.domain.auth.dto.UserPageAccessDto>> getUserPageAccess(
+            @PathVariable UUID id) {
+        return ResponseEntity.ok(ApiResponse.ok(userPageAccessService.getUserPageAccess(id)));
+    }
+
+    @PutMapping("/users/{id}/page-access")
+    @PreAuthorize("@authorizationService.can(authentication, 'ROLE_MANAGEMENT', 'UPDATE')")
+    public ResponseEntity<ApiResponse<com.omnichannel.domain.auth.dto.UserPageAccessDto>> updateUserPageAccess(
+            @PathVariable UUID id,
+            @RequestBody com.omnichannel.domain.auth.dto.UpdateUserPageAccessRequest request) {
+        userRepository.findById(id)
+                .orElseThrow(() -> new com.omnichannel.shared.exception.ResourceNotFoundException("User not found: " + id));
+        return ResponseEntity.ok(ApiResponse.ok("User page access updated",
+                userPageAccessService.updateUserPageAccess(id, request)));
+    }
+
+    @DeleteMapping("/users/{id}/page-access")
+    @PreAuthorize("@authorizationService.can(authentication, 'ROLE_MANAGEMENT', 'UPDATE')")
+    public ResponseEntity<ApiResponse<Void>> clearUserPageAccess(@PathVariable UUID id) {
+        userPageAccessService.clearUserPageAccess(id);
+        return ResponseEntity.ok(ApiResponse.ok("User page access override removed", null));
     }
 }

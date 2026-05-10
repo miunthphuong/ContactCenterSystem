@@ -285,12 +285,22 @@ export function canAccessAction(
   action: PermissionAction
 ): boolean {
   const role = getEffectiveRoleForUser(user);
-  
+
   // SYSTEM_ADMIN has implicit full access to everything
   if (role === 'SYSTEM_ADMIN') {
     return true;
   }
-  
+
+  // Check user-level VCUD override first
+  if (user?.id) {
+    const userAccess = getUserPageAccess(user.id);
+    if (userAccess.configured) {
+      const actions = userAccess.access[feature];
+      if (actions) return actions[action];
+      return false;
+    }
+  }
+
   const matrix = getPermissionMatrix();
   return matrix[role][feature][action];
 }
@@ -327,5 +337,80 @@ export function toApiRolePermissionsPayload(matrix: RolePermissionMatrix, role: 
     canCreate: matrix[role][feature].create,
     canUpdate: matrix[role][feature].update,
     canDelete: matrix[role][feature].delete,
+  }));
+}
+
+// ── User-level page access overrides ──────────────────────────────────────────
+
+const USER_PAGE_ACCESS_PREFIX = 'user_page_access_';
+
+export type UserPageAccessConfig = {
+  configured: boolean;
+  access: Record<FeatureKey, PermissionActions>;
+};
+
+export type ServerUserPageAccessDto = {
+  userId: string;
+  hasOverride: boolean;
+  features: Array<{
+    featureKey: string;
+    canView: boolean;
+    canCreate: boolean;
+    canUpdate: boolean;
+    canDelete: boolean;
+  }>;
+};
+
+export function getUserPageAccess(userId: string): UserPageAccessConfig {
+  try {
+    const raw = localStorage.getItem(`${USER_PAGE_ACCESS_PREFIX}${userId}`);
+    if (!raw) return { configured: false, access: {} as Record<FeatureKey, PermissionActions> };
+    return JSON.parse(raw) as UserPageAccessConfig;
+  } catch {
+    return { configured: false, access: {} as Record<FeatureKey, PermissionActions> };
+  }
+}
+
+export function setUserPageAccess(userId: string, config: UserPageAccessConfig) {
+  localStorage.setItem(`${USER_PAGE_ACCESS_PREFIX}${userId}`, JSON.stringify(config));
+}
+
+export function clearUserPageAccessCache(userId: string) {
+  localStorage.removeItem(`${USER_PAGE_ACCESS_PREFIX}${userId}`);
+}
+
+export function cacheUserPageAccessFromApi(userId: string, dto: ServerUserPageAccessDto) {
+  if (!dto.hasOverride) {
+    clearUserPageAccessCache(userId);
+    return;
+  }
+
+  const access = FEATURE_KEYS.reduce((acc, key) => {
+    acc[key] = { view: false, create: false, update: false, delete: false };
+    return acc;
+  }, {} as Record<FeatureKey, PermissionActions>);
+
+  dto.features.forEach((f) => {
+    const key = SERVER_TO_FEATURE[f.featureKey] as FeatureKey | undefined;
+    if (key) {
+      access[key] = {
+        view: Boolean(f.canView),
+        create: Boolean(f.canCreate),
+        update: Boolean(f.canUpdate),
+        delete: Boolean(f.canDelete),
+      };
+    }
+  });
+
+  setUserPageAccess(userId, { configured: true, access });
+}
+
+export function toApiUserPageAccessPayload(access: Record<FeatureKey, PermissionActions>) {
+  return FEATURE_KEYS.map((feature) => ({
+    featureKey: FEATURE_TO_SERVER[feature],
+    canView: access[feature].view,
+    canCreate: access[feature].create,
+    canUpdate: access[feature].update,
+    canDelete: access[feature].delete,
   }));
 }

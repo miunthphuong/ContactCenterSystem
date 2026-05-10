@@ -24,7 +24,7 @@ import LoadingSpinner from './components/common/LoadingSpinner';
 import { useAppSelector, useAppDispatch } from './hooks';
 import { fetchCurrentUser } from './store/slices/authSlice';
 import { authApi } from './services/api';
-import { cachePermissionMatrixFromApi, canAccessFeature, FeatureKey } from './utils/rbac';
+import { cachePermissionMatrixFromApi, cacheUserPageAccessFromApi, canAccessFeature, FeatureKey } from './utils/rbac';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { accessToken, user, loading } = useAppSelector((s) => s.auth);
@@ -63,6 +63,7 @@ function FeatureRoute({
 
 export default function App() {
   const { accessToken } = useAppSelector((s) => s.auth);
+  const user = useAppSelector((s) => s.auth.user);
   const [permissionsReady, setPermissionsReady] = useState(false);
 
   useEffect(() => {
@@ -87,6 +88,19 @@ export default function App() {
       mounted = false;
     };
   }, [accessToken]);
+
+  // Load current user's individual page access override when user is known
+  useEffect(() => {
+    if (!user?.id) return;
+    authApi.getUserPageAccess(user.id)
+      .then((response) => {
+        const dto = response.data?.data;
+        if (dto) cacheUserPageAccessFromApi(user.id, dto);
+      })
+      .catch(() => {
+        // Silently ignore — role-based access remains the fallback
+      });
+  }, [user?.id]);
 
   return (
     <Routes>

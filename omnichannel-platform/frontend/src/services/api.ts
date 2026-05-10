@@ -55,6 +55,13 @@ export const authApi = {
     api.get('/auth/permissions'),
   updateRolePermissions: (role: string, permissions: Array<Record<string, unknown>>) =>
     api.put(`/auth/permissions/${role}`, { permissions }),
+  // User page access overrides
+  getUserPageAccess: (id: string) =>
+    api.get(`/auth/users/${id}/page-access`),
+  updateUserPageAccess: (id: string, features: Array<{ featureKey: string; canView: boolean; canCreate: boolean; canUpdate: boolean; canDelete: boolean }>) =>
+    api.put(`/auth/users/${id}/page-access`, { features }),
+  clearUserPageAccess: (id: string) =>
+    api.delete(`/auth/users/${id}/page-access`),
   // Manager Assignments
   assignAgentManager: (agentId: string, managerId: string, reason?: string) =>
     api.post(`/manager-assignments/agents/${agentId}/manager`, { managerId, reason }),
