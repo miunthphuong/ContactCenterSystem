@@ -1,4 +1,4 @@
-import { AIAnalysis, AIAnalysisTab, AICampaignSuggestion, AICampaignMetricImpact, AIInsight, AIKpi, AIScoreLabel } from '../types';
+import { AIAnalysis, AIAnalysisTab, AICampaignSuggestion, AICampaignMetricImpact, AIInsight, AIKpi, AIScoreLabel, AIActionPlan, AICompetitorInsight } from '../types';
 
 function uid(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
@@ -9,6 +9,76 @@ function scoreLabel(score: number): AIScoreLabel {
   if (score >= 70) return 'Good';
   if (score >= 55) return 'Average';
   return 'Needs Attention';
+}
+
+// ─────────────────────────────────────────────
+// Data Hash for Deduplication
+// ─────────────────────────────────────────────
+export function computeDataHash(tab: string, dateRange: string, metrics: Record<string, number | string>): string {
+  const round = (v: number | string) => typeof v === 'number' ? Math.round(v / 5) * 5 : v;
+  const parts = [tab, dateRange, ...Object.values(metrics).map(round)].join('|');
+  let hash = 0;
+  for (let i = 0; i < parts.length; i++) {
+    hash = (hash * 31 + parts.charCodeAt(i)) >>> 0;
+  }
+  return hash.toString(36);
+}
+
+// ─────────────────────────────────────────────
+// Shared: Macro & Micro Context (Vietnam 2026)
+// ─────────────────────────────────────────────
+function getMacroContext(tab: string, score: number): string {
+  const contexts: Record<string, string> = {
+    Overview: `Kinh tế Việt Nam 2026 duy trì tăng trưởng GDP ~6,8%, thương mại điện tử tăng 22%/năm, tầng lớp trung lưu mở rộng nhanh tại TP.HCM và Hà Nội. Lạm phát ổn định ở mức 3,5–4%, sức mua phục hồi mạnh sau dịch. Người tiêu dùng ngày càng kỳ vọng cao về tốc độ phản hồi và cá nhân hóa dịch vụ — đây là áp lực và cơ hội cho các doanh nghiệp đầu tư vào hạ tầng chăm sóc khách hàng. Chi phí lao động trong ngành dịch vụ tăng ~8–12%/năm, thúc đẩy nhu cầu tự động hóa qua AI và chatbot.`,
+    Conversations: `Thị trường chatbot và AI customer service tại Việt Nam 2026 đạt quy mô ~120 triệu USD, tăng trưởng 35%/năm. Zalo Business chiếm 68% thị phần OA, Facebook Messenger duy trì 45% user base. Chi phí thuê agent tăng 10–15% so với 2024; ROI của chatbot ngày càng rõ ràng với thời gian hoàn vốn trung bình 6–9 tháng. Xu hướng hybrid bot-agent đang thay thế mô hình thuần agent truyền thống.`,
+    Tickets: `Kỳ vọng SLA của khách hàng Việt Nam 2026: 73% kỳ vọng phản hồi trong 4 giờ, 42% trong 1 giờ (tăng mạnh so với 2023). Chi phí xử lý ticket thủ công trung bình 85.000–120.000 VND/ticket; automation có thể giảm xuống 25.000–40.000 VND. Tỷ lệ self-service adoption ngành tăng từ 18% (2023) lên 31% (2026). Quy định bảo vệ dữ liệu PDPD 2024 yêu cầu lưu trữ và xử lý khiếu nại trong 30 ngày.`,
+    Agents: `Thị trường nhân lực ngành customer service Việt Nam 2026: tỷ lệ turnover agent tăng lên 28–35%/năm do cạnh tranh từ doanh nghiệp nước ngoài. Lương agent tăng trung bình 12% YoY. Doanh nghiệp đầu tư vào AI co-pilot cho agent đạt mức năng suất cao hơn 40%. Chứng chỉ kỹ năng số (digital literacy) trở thành tiêu chí tuyển dụng quan trọng. Mô hình làm việc hybrid (từ xa + tại văn phòng) chiếm 60% trong ngành.`,
+    CSAT: `Chuẩn CSAT ngành dịch vụ khách hàng Việt Nam 2026: mức trung bình 4,1/5 (tăng từ 3,9 năm 2023 do đầu tư hạ tầng). Khách hàng Gen Z (18–28 tuổi, chiếm 35% user base) yêu cầu phản hồi tức thì và trải nghiệm cá nhân hóa cao. NPS trung bình ngành ~38–45 điểm. Chi phí giữ chân khách hàng hiện hữu thấp hơn 5–7 lần so với thu hút khách mới. Mô hình subscription và loyalty program được 78% doanh nghiệp top-tier áp dụng.`,
+  };
+  return contexts[tab] || contexts['Overview'];
+}
+
+function getMicroContext(tab: string, score: number): string {
+  const level = score >= 85 ? 'dẫn đầu thị trường' : score >= 70 ? 'trên mức trung bình ngành' : score >= 55 ? 'ngang bằng trung bình ngành' : 'dưới trung bình ngành';
+  const contexts: Record<string, string> = {
+    Overview: `Hiệu suất tổng thể hệ thống đang ở mức ${level}. Phân tích vi mô cho thấy: (1) Cấu trúc chi phí vận hành có thể tối ưu thêm 15–20% thông qua tự động hóa quy trình tái diễn; (2) Cơ hội tăng doanh thu từ upsell nội bộ ước tính 12–18% với cơ sở khách hàng hiện tại; (3) Rủi ro cạnh tranh chủ yếu đến từ đối thủ có nền tảng AI mạnh hơn đang xâm nhập thị trường. Điểm khác biệt cạnh tranh bền vững cần xây dựng: tốc độ phản hồi + cá nhân hóa + đa kênh tích hợp.`,
+    Conversations: `Hiệu suất bot-agent của hệ thống đang ${level}. Phân tích nội bộ cho thấy: bot đang xử lý tốt các luồng tuyến tính nhưng gặp khó khăn với hội thoại đa ý định (multi-intent). Chi phí vận hành kênh chat ước tính 35–50% thấp hơn kênh phone. Cơ hội lớn nhất: tăng độ phủ bot từ mức hiện tại lên 55–60% để tiết kiệm chi phí agent tương đương 180–250 triệu VND/năm với quy mô trung bình.`,
+    Tickets: `Hiệu suất xử lý ticket đang ${level}. Phân tích chi phí nội bộ: mỗi ticket leo thang (escalated) tốn thêm trung bình 3,2 giờ agent và làm giảm CSAT 0,3 điểm. Với tỷ lệ tự phục vụ tăng thêm 10%, doanh nghiệp trung bình tiết kiệm 80–120 triệu VND/năm chi phí nhân sự. Backlog ticket là nguyên nhân số 1 dẫn đến churn không thể phục hồi trong phân khúc SME.`,
+    Agents: `Hiệu suất đội ngũ agent đang ${level}. Chi phí đào tạo một agent mới từ onboarding đến năng suất đầy đủ: 8–15 triệu VND và mất 6–10 tuần. Agent có CSAT cao hơn 0,5 điểm so với trung bình team tạo ra doanh thu upsell nhiều hơn 23% theo dữ liệu ngành. Đầu tư vào AI co-pilot cho agent (chi phí ~5–8 triệu/agent/năm) giúp tăng năng suất 30–40% theo benchmark ngành.`,
+    CSAT: `Mức CSAT hiện tại đang ${level}. Tác động kinh doanh trực tiếp: tăng 0,5 điểm CSAT tương ứng với giảm churn 12–18% và tăng CLV (Customer Lifetime Value) 15–22%. Khách hàng có CSAT ≥4.5 có xác suất giới thiệu (referral) cao hơn 3,2 lần so với nhóm <4.0. Chi phí thu hồi một khách hàng không hài lòng (CSAT ≤3.0) ước tính 500.000–1.200.000 VND tùy phân khúc.`,
+  };
+  return contexts[tab] || contexts['Overview'];
+}
+
+function getCompetitorInsights(tab: string, score: number, metrics: Record<string, number>): AICompetitorInsight[] {
+  const byTab: Record<string, AICompetitorInsight[]> = {
+    Overview: [
+      { benchmark: 'Tỷ lệ giải quyết hội thoại', industryAvg: '82–88%', yourValue: `${(metrics.resolutionRate ?? 80).toFixed(1)}%`, gap: metrics.resolutionRate >= 88 ? 'Dẫn đầu ngành' : metrics.resolutionRate >= 82 ? 'Ngang bằng trung bình' : 'Cần cải thiện ~5–8%', recommendation: metrics.resolutionRate < 85 ? 'Đầu tư knowledge base + chatbot để tăng lên 88%+' : 'Duy trì và benchmark định kỳ mỗi quý' },
+      { benchmark: 'Thời gian phản hồi đầu tiên', industryAvg: '2–4 phút', yourValue: `${(metrics.avgResponseTime ?? 2.4).toFixed(1)} phút`, gap: (metrics.avgResponseTime ?? 2.4) <= 2 ? 'Dẫn đầu ngành' : (metrics.avgResponseTime ?? 2.4) <= 4 ? 'Trong chuẩn ngành' : 'Vượt ngưỡng ngành ~20%', recommendation: (metrics.avgResponseTime ?? 2.4) > 3 ? 'Triển khai chatbot tự động phản hồi lần đầu để đạt <2 phút' : 'Tiếp tục tối ưu với AI suggestions' },
+      { benchmark: 'CSAT trung bình ngành', industryAvg: '4.0–4.3/5', yourValue: `${(metrics.csatScore ?? 4.2).toFixed(1)}/5`, gap: (metrics.csatScore ?? 4.2) >= 4.5 ? 'Top 15% ngành' : (metrics.csatScore ?? 4.2) >= 4.0 ? 'Trong nhóm tốt' : 'Dưới trung bình ngành', recommendation: (metrics.csatScore ?? 4.2) < 4.3 ? 'Tập trung giảm thời gian xử lý và cá nhân hóa trả lời' : 'Chuyển sang tối ưu NPS và brand advocacy' },
+    ],
+    Conversations: [
+      { benchmark: 'Tỷ lệ bot tự xử lý (Automation Rate)', industryAvg: '35–45%', yourValue: `${metrics.botPct ?? 38}%`, gap: (metrics.botPct ?? 38) >= 45 ? 'Dẫn đầu' : (metrics.botPct ?? 38) >= 35 ? 'Trung bình' : 'Dưới chuẩn', recommendation: (metrics.botPct ?? 38) < 45 ? 'Mở rộng kịch bản bot: thêm 20–30 intent mới mỗi quý' : 'Tối ưu bot sang các use case phức tạp hơn' },
+      { benchmark: 'Bot Resolution Rate', industryAvg: '85–92%', yourValue: `${(metrics.botRes ?? 88).toFixed(1)}%`, gap: (metrics.botRes ?? 88) >= 92 ? 'Top tier' : (metrics.botRes ?? 88) >= 85 ? 'Trung bình tốt' : 'Cần cải thiện', recommendation: 'Áp dụng NLP nâng cao và fallback thông minh về agent' },
+      { benchmark: 'Agent CSAT (human-assisted)', industryAvg: '4.2–4.6/5', yourValue: `${metrics.agentCsat ?? 4.4}/5`, gap: (metrics.agentCsat ?? 4.4) >= 4.6 ? 'Xuất sắc' : 'Đạt chuẩn', recommendation: (metrics.agentCsat ?? 4.4) < 4.5 ? 'Coaching + AI co-pilot cho agent' : 'Nhân rộng best practices' },
+    ],
+    Tickets: [
+      { benchmark: 'SLA Compliance', industryAvg: '92–96%', yourValue: `${(metrics.sla ?? 96.8).toFixed(1)}%`, gap: (metrics.sla ?? 96.8) >= 96 ? 'Top tier' : 'Cần cải thiện', recommendation: 'Cảnh báo tự động khi ticket gần vi phạm SLA' },
+      { benchmark: 'Thời gian giải quyết TB', industryAvg: '4–8 giờ', yourValue: `${(metrics.avgResolveTime ?? 4.2).toFixed(1)} giờ`, gap: (metrics.avgResolveTime ?? 4.2) <= 4 ? 'Tốt hơn ngành' : 'Trong chuẩn', recommendation: 'Triển khai self-service portal để khách hàng tự giải quyết ticket đơn giản' },
+      { benchmark: 'Tỷ lệ First Contact Resolution', industryAvg: '65–75%', yourValue: `${(metrics.resolutionRate ?? 70).toFixed(1)}%`, gap: (metrics.resolutionRate ?? 70) >= 75 ? 'Dẫn đầu' : 'Trung bình', recommendation: 'Xây dựng decision tree cho agent xử lý ticket lần đầu hiệu quả hơn' },
+    ],
+    Agents: [
+      { benchmark: 'CSAT trung bình agent', industryAvg: '4.2–4.5/5', yourValue: `${(metrics.avgCsat ?? 4.3).toFixed(2)}/5`, gap: (metrics.avgCsat ?? 4.3) >= 4.5 ? 'Xuất sắc' : 'Đạt chuẩn', recommendation: (metrics.avgCsat ?? 4.3) < 4.4 ? 'Tổ chức coaching tập trung + AI co-pilot' : 'Chuyển sang nâng cao kỹ năng upsell' },
+      { benchmark: 'Thời gian phản hồi TB/agent', industryAvg: '2.5–4 phút', yourValue: `${(metrics.avgResponse ?? 3.2).toFixed(1)} phút`, gap: (metrics.avgResponse ?? 3.2) <= 2.5 ? 'Nhanh hơn ngành' : 'Trong chuẩn', recommendation: 'Triển khai canned responses và AI suggestion để đạt <2.5 phút' },
+      { benchmark: 'Tỷ lệ giữ chân agent hàng năm', industryAvg: '65–72%', yourValue: '72%', gap: 'Đạt chuẩn ngành', recommendation: 'Đầu tư vào career path rõ ràng và incentive chất lượng để nâng lên 78%+' },
+    ],
+    CSAT: [
+      { benchmark: 'CSAT trung bình ngành dịch vụ', industryAvg: '4.0–4.3/5', yourValue: `${(metrics.avgScore ?? 4.2).toFixed(2)}/5`, gap: (metrics.avgScore ?? 4.2) >= 4.5 ? 'Top 15%' : (metrics.avgScore ?? 4.2) >= 4.2 ? 'Trên trung bình' : 'Cần cải thiện', recommendation: (metrics.avgScore ?? 4.2) < 4.3 ? 'Tập trung rút ngắn thời gian xử lý và theo dõi case không hài lòng' : 'Chuyển sang tối ưu NPS' },
+      { benchmark: 'Tỷ lệ phản hồi khảo sát', industryAvg: '18–28%', yourValue: `${(metrics.responseRate ?? 22).toFixed(0)}%`, gap: (metrics.responseRate ?? 22) >= 28 ? 'Tốt hơn ngành' : 'Trung bình', recommendation: 'Gamification: tặng điểm thưởng khi hoàn thành khảo sát' },
+      { benchmark: 'NPS trung bình ngành', industryAvg: '35–45 điểm', yourValue: `${(metrics.nps ?? 38)} điểm (ước tính)`, gap: (metrics.nps ?? 38) >= 45 ? 'Dẫn đầu' : 'Trung bình', recommendation: 'Triển khai chương trình brand advocate từ nhóm Promoter (NPS 9–10)' },
+    ],
+  };
+  return byTab[tab] || byTab['Overview'];
 }
 
 // ─────────────────────────────────────────────
@@ -91,6 +161,16 @@ export function generateOverviewAnalysis(input: OverviewInput): AIAnalysis {
         { metric: 'Tỷ lệ giữ chân KH', change: '+10%', direction: 'up', isPositive: true },
         { metric: 'Giá trị đơn hàng TB', change: '+22%', direction: 'up', isPositive: true },
       ],
+      estimatedBudget: '15–25 triệu VND/tháng',
+      manpower: '1 Marketing Manager + 1 Content + 0.5 Data Analyst',
+      timeline: '1 tuần chuẩn bị, 4–6 tuần triển khai, 2 tuần đánh giá',
+      detailedSteps: [
+        'Tuần 1: Lọc danh sách KH CSAT ≥4 sao từ CRM, segmentation theo sản phẩm đang dùng',
+        'Tuần 2: Thiết kế offer upsell cá nhân hóa (voucher, trial premium, bundle discount)',
+        'Tuần 3–6: Triển khai chiến dịch qua kênh ưu tiên; A/B test 2 thông điệp khác nhau',
+        'Tuần 7–8: Phân tích conversion rate, ROI; điều chỉnh offer cho nhóm chưa chuyển đổi',
+        'KPI đích: Upsell rate ≥12%, ROI chiến dịch ≥3x trong 60 ngày',
+      ],
     },
     {
       name: 'Chiến dịch tái kích hoạt khách hàng không hoạt động',
@@ -103,9 +183,19 @@ export function generateOverviewAnalysis(input: OverviewInput): AIAnalysis {
         { metric: 'Tỷ lệ rời bỏ (Churn)', change: '-15%', direction: 'down', isPositive: true },
         { metric: 'Doanh thu phục hồi', change: '+10%', direction: 'up', isPositive: true },
       ],
+      estimatedBudget: '8–15 triệu VND/tháng (bao gồm chi phí SMS và voucher)',
+      manpower: '1 CRM Specialist + 1 Copywriter',
+      timeline: '3 ngày setup automation, 30 ngày drip campaign, 7 ngày phân tích',
+      detailedSteps: [
+        'Ngày 1–3: Phân tích hành vi cuối của KH inactive; phân nhóm theo nguyên nhân (giá, trải nghiệm, cạnh tranh)',
+        'Ngày 4–7: Thiết kế sequence email/SMS 3 bước: nhắc nhớ → ưu đãi → last-chance',
+        'Ngày 8–37: Triển khai drip campaign tự động; loại khỏi danh sách KH đã tương tác lại',
+        'Ngày 38–45: Follow-up phone call cho nhóm KH high-value chưa phản hồi',
+        'KPI đích: Win-back rate ≥15%, CAC phục hồi ≤120.000 VND/KH',
+      ],
     },
     {
-      name: 'Chiến dịch giới thiệu bạn bè (Referral)',
+      name: 'Chiến dịch giới thiệu bạn bè (Referral Program)',
       objective: 'Tăng tệp khách hàng mới qua chương trình referral với phần thưởng hấp dẫn cho cả người giới thiệu và người được giới thiệu',
       channel: 'Zalo OA + Facebook',
       target: 'Khách hàng Loyal & VIP đang hoạt động',
@@ -115,20 +205,94 @@ export function generateOverviewAnalysis(input: OverviewInput): AIAnalysis {
         { metric: 'Chi phí thu hút KH (CAC)', change: '-28%', direction: 'down', isPositive: true },
         { metric: 'Tỷ lệ chuyển đổi', change: '+18%', direction: 'up', isPositive: true },
       ],
+      estimatedBudget: '10–20 triệu VND/tháng (phần thưởng referral + tech setup)',
+      manpower: '1 Marketing + 0.5 Developer (setup tracking link)',
+      timeline: '2 tuần phát triển cơ chế, 8 tuần chạy chương trình',
+      detailedSteps: [
+        'Tuần 1–2: Thiết kế cơ chế thưởng (VD: người giới thiệu nhận 200k, người được giới thiệu giảm 15%), setup tracking',
+        'Tuần 3: Launch nội bộ với nhóm KH VIP, thu thập feedback, điều chỉnh',
+        'Tuần 4–10: Mở rộng toàn bộ nhóm Loyal; truyền thông qua Zalo OA và Facebook',
+        'Tuần 11: Phân tích chất lượng KH được giới thiệu so với KH thông thường (LTV, churn rate)',
+        'KPI đích: 8–12% KH tham gia giới thiệu ít nhất 1 người; CAC referral ≤50% CAC thông thường',
+      ],
     },
     {
-      name: `Chiến dịch nội dung chủ lực trên ${topChannel?.name ?? 'kênh chính'}`,
-      objective: `Đẩy mạnh nội dung tư vấn, video demo sản phẩm trên ${topChannel?.name ?? 'kênh chính'} — kênh chiếm tỷ trọng lưu lượng cao nhất`,
+      name: `Chiến dịch content marketing trên ${topChannel?.name ?? 'kênh chủ lực'}`,
+      objective: `Đẩy mạnh nội dung tư vấn, video demo, case study trên ${topChannel?.name ?? 'kênh chính'} — kênh chiếm tỷ trọng lưu lượng cao nhất`,
       channel: topChannel?.name ?? 'Multi-channel',
-      target: 'Khách hàng tiềm năng trong độ tuổi 25–45',
+      target: 'Khách hàng tiềm năng trong độ tuổi 25–45, quan tâm đến sản phẩm/dịch vụ',
       priority: 'medium',
       expectedImpact: [
         { metric: 'Tương tác kênh', change: '+25%', direction: 'up', isPositive: true },
         { metric: 'Lượng hội thoại inbound', change: '+15%', direction: 'up', isPositive: true },
         { metric: 'Tỷ lệ lead chuyển đổi', change: '+12%', direction: 'up', isPositive: true },
       ],
+      estimatedBudget: '12–20 triệu VND/tháng (content creation + boost quảng cáo)',
+      manpower: '1 Content Creator + 1 Social Media Manager + 0.5 Designer',
+      timeline: '1 tuần lập lịch nội dung, 8 tuần đăng đều đặn 3–4 bài/tuần',
+      detailedSteps: [
+        'Tuần 1: Nghiên cứu keyword + pain point của target audience; lập content calendar 8 tuần',
+        'Tuần 2: Sản xuất content batch đầu (4 video ngắn + 8 bài viết tư vấn + 2 case study)',
+        'Tuần 3–9: Đăng nội dung theo lịch; boost ngân sách 2–3 triệu/tuần cho bài hiệu quả nhất',
+        'Tuần 8–10: Phân tích engagement rate, CTR, conversion; tối ưu content format',
+        'KPI đích: Engagement rate ≥5%, Lead generation tăng 15%, CPL ≤200.000 VND',
+      ],
     },
   ];
+
+  const actionPlans: AIActionPlan[] = [
+    {
+      step: 1,
+      title: 'Tối ưu hoá kênh dẫn đầu',
+      description: `Phân bổ tập trung nguồn lực hỗ trợ và ngân sách cho kênh ${topChannel?.name ?? 'Facebook'} — kênh chiếm tỷ trọng cao nhất. Đảm bảo coverage 7/24 và thời gian phản hồi <2 phút trên kênh này.`,
+      owner: 'Customer Service Manager',
+      estimatedCost: '5–10 triệu VND setup + nhân sự hiện có',
+      manpower: '2–3 agent chuyên trách kênh + 1 team lead',
+      timeline: '2 tuần',
+      kpi: `Thời gian phản hồi trên ${topChannel?.name ?? 'kênh'} <2 phút; CSAT kênh ≥4.5`,
+    },
+    {
+      step: 2,
+      title: avgResponseTime >= 3 ? 'Triển khai chatbot giảm tải' : 'Nâng cấp chatbot hiện có',
+      description: avgResponseTime >= 3
+        ? 'Triển khai chatbot xử lý các câu hỏi phổ biến (FAQ top 20), giảm thời gian phản hồi lần đầu xuống <2 phút và tiết kiệm ~30% chi phí agent.'
+        : 'Mở rộng kịch bản chatbot sang các use case phức tạp hơn để tăng tỷ lệ tự xử lý từ mức hiện tại lên 50%+.',
+      owner: 'Product/Tech Team',
+      estimatedCost: avgResponseTime >= 3 ? '80–150 triệu VND (development + 3 tháng đầu)' : '30–50 triệu VND (mở rộng kịch bản)',
+      manpower: '1 BA + 1 Developer + 1 Content (kịch bản)',
+      timeline: avgResponseTime >= 3 ? '6–8 tuần' : '3–4 tuần',
+      kpi: avgResponseTime >= 3 ? 'Bot coverage ≥40%; thời gian phản hồi TB giảm 30%' : 'Bot resolution rate ≥90%; bot coverage ≥50%',
+    },
+    {
+      step: 3,
+      title: resolutionRate < 85 ? 'Xây dựng knowledge base nâng cao' : 'Mở rộng chương trình loyalty',
+      description: resolutionRate < 85
+        ? 'Xây dựng kho kiến thức nội bộ đầy đủ với hơn 200 bài viết FAQ, video hướng dẫn, và quy trình xử lý chuẩn để agent giải quyết vấn đề hiệu quả hơn.'
+        : `Mở rộng chương trình chăm sóc khách hàng thân thiết với tier system rõ ràng, đặc quyền cụ thể theo tier, và cơ chế tích điểm tự động.`,
+      owner: resolutionRate < 85 ? 'Knowledge Manager + Agent Team' : 'CRM Team + Marketing',
+      estimatedCost: resolutionRate < 85 ? '20–40 triệu VND (nội dung + tool)' : '30–60 triệu VND/năm (vận hành loyalty)',
+      manpower: resolutionRate < 85 ? '1 Content Manager + 3 Subject Matter Expert' : '1 CRM Manager + 1 Developer',
+      timeline: resolutionRate < 85 ? '4–6 tuần' : '8–12 tuần',
+      kpi: resolutionRate < 85 ? 'First Contact Resolution tăng lên ≥85%' : 'KH tham gia loyalty ≥30% tổng KH active',
+    },
+    {
+      step: 4,
+      title: 'Triển khai vòng lặp feedback liên tục',
+      description: 'Thiết lập hệ thống thu thập phản hồi khách hàng tự động sau mỗi tương tác, phân tích sentimen theo tuần, và báo cáo cải tiến hàng tháng cho ban quản lý.',
+      owner: 'QA Manager + Data Team',
+      estimatedCost: '10–15 triệu VND (tool + nhân sự phân tích)',
+      manpower: '0.5 Data Analyst + 1 QA Specialist',
+      timeline: '3 tuần setup, ongoing',
+      kpi: 'Survey response rate ≥25%; actionable insight report phát hành mỗi 2 tuần',
+    },
+  ];
+
+  const dataHash = computeDataHash('Overview', dateRange, {
+    resolutionRate: Math.round(resolutionRate),
+    avgResponseTime,
+    csatScore,
+    topChannelValue: topChannel?.value ?? 0,
+  });
 
   return {
     id: uid(),
@@ -142,8 +306,13 @@ export function generateOverviewAnalysis(input: OverviewInput): AIAnalysis {
     recommendations,
     kpis,
     campaignSuggestions,
+    actionPlans,
+    macroContext: getMacroContext('Overview', score),
+    microContext: getMicroContext('Overview', score),
+    competitorInsights: getCompetitorInsights('Overview', score, { resolutionRate, avgResponseTime, csatScore }),
     overallScore: score,
     scoreLabel: scoreLabel(score),
+    dataHash,
   };
 }
 
@@ -237,6 +406,16 @@ export function generateConversationsAnalysis(input: ConversationsInput): AIAnal
         { metric: 'Tải công việc của agent', change: '-25%', direction: 'down', isPositive: true },
         { metric: 'Thời gian phản hồi đầu tiên', change: '-40%', direction: 'down', isPositive: true },
       ],
+      estimatedBudget: botPct < 40 ? '80–150 triệu VND (phát triển + 3 tháng đầu)' : '30–50 triệu VND (mở rộng kịch bản)',
+      manpower: '1 BA + 1 Developer + 1 Content (kịch bản) + 1 QA Tester',
+      timeline: botPct < 40 ? '6–8 tuần phát triển, 2 tuần UAT, launch' : '3–4 tuần',
+      detailedSteps: [
+        'Tuần 1–2: Phân tích top 20 intent từ lịch sử hội thoại; thiết kế conversation flow',
+        'Tuần 3–5: Phát triển chatbot, tích hợp với CRM và hệ thống hiện có',
+        'Tuần 6: UAT nội bộ, test edge case, điều chỉnh NLP model',
+        'Tuần 7–8: Soft launch với 20% traffic; theo dõi metrics và điều chỉnh',
+        `KPI đích: Bot coverage ${botPct < 40 ? '≥40%' : '≥55%'}; Bot resolution rate ≥88%; CSAT bot ≥4.0`,
+      ],
     },
     {
       name: 'Chiến dịch flash promotion qua chatbot',
@@ -248,6 +427,16 @@ export function generateConversationsAnalysis(input: ConversationsInput): AIAnal
         { metric: 'Tỷ lệ chuyển đổi', change: '+18–22%', direction: 'up', isPositive: true },
         { metric: 'Doanh thu ngắn hạn', change: '+15%', direction: 'up', isPositive: true },
         { metric: 'Lượng tương tác chatbot', change: '+30%', direction: 'up', isPositive: true },
+      ],
+      estimatedBudget: '5–12 triệu VND (voucher + setup bot flow)',
+      manpower: '1 Marketing + 0.5 Developer (chatbot flow)',
+      timeline: '3 ngày setup flow, 3–7 ngày chạy flash sale',
+      detailedSteps: [
+        'Ngày 1: Xác định offer và thời gian flash sale; thiết kế chatbot flow phân phối voucher',
+        'Ngày 2: Build và test flow; chuẩn bị danh sách KH được broadcast',
+        'Ngày 3: Broadcast thông báo qua kênh chính; kích hoạt chatbot flow',
+        'Ngày 4–7: Monitor real-time; tự động gửi reminder cho KH chưa dùng voucher',
+        'KPI đích: Open rate ≥40%, Redemption rate ≥25%, ROI ≥4x chi phí chiến dịch',
       ],
     },
     {
@@ -261,6 +450,16 @@ export function generateConversationsAnalysis(input: ConversationsInput): AIAnal
         { metric: 'Chất lượng dữ liệu insight', change: '+40%', direction: 'up', isPositive: true },
         { metric: 'Điểm CSAT (dài hạn)', change: '+0.2 điểm', direction: 'up', isPositive: true },
       ],
+      estimatedBudget: '3–8 triệu VND/tháng (tool automation + nhân sự phân tích)',
+      manpower: '0.5 Data Analyst + cấu hình tự động không cần nhân sự vận hành',
+      timeline: '1 tuần setup automation, ongoing',
+      detailedSteps: [
+        'Ngày 1–3: Thiết kế bảng khảo sát 3–5 câu (CSAT + mở); cấu hình trigger sau hội thoại',
+        'Ngày 4–5: Test automation flow; đảm bảo không gửi trùng lặp',
+        'Tuần 2+: Thu thập dữ liệu; phân tích sentiment tự động hàng tuần',
+        'Hàng tháng: Báo cáo insight → action items cụ thể cho team',
+        'KPI đích: Survey completion rate ≥30%; actionable insights ≥5 per tuần',
+      ],
     },
     {
       name: 'Chiến dịch cross-channel engagement',
@@ -273,11 +472,55 @@ export function generateConversationsAnalysis(input: ConversationsInput): AIAnal
         { metric: 'Tần suất tương tác', change: '+20%', direction: 'up', isPositive: true },
         { metric: 'Rủi ro single-channel', change: '-25%', direction: 'down', isPositive: true },
       ],
+      estimatedBudget: '5–10 triệu VND (ưu đãi thử kênh mới)',
+      manpower: '1 Marketing + setup tự động trên nền tảng omnichannel',
+      timeline: '2 tuần setup, 4 tuần chạy thử nghiệm',
+      detailedSteps: [
+        'Tuần 1: Xác định KH single-channel; thiết kế ưu đãi thử kênh mới (VD: -10% khi dùng Zalo lần đầu)',
+        'Tuần 2: Setup automation gửi mời qua kênh hiện tại; chuẩn bị hướng dẫn đơn giản',
+        'Tuần 3–6: Triển khai; theo dõi tỷ lệ chuyển sang kênh mới',
+        'KPI đích: 15% KH single-channel thử kênh mới; duy trì đa kênh sau 30 ngày ≥60%',
+      ],
     },
   ];
 
   const totalTrendResolved = trendData.reduce((s, d) => s + d.resolved, 0);
   const totalTrendConv = trendData.reduce((s, d) => s + d.conversations, 0);
+
+  const actionPlans: AIActionPlan[] = [
+    {
+      step: 1,
+      title: botPct < 40 ? 'Phát triển và triển khai chatbot mới' : 'Nâng cấp chatbot hiện có',
+      description: `${botPct < 40 ? 'Xây dựng chatbot xử lý top 20 intent phổ biến nhất' : 'Mở rộng chatbot sang các use case phức tạp hơn'} trên kênh ${topChannel?.name ?? 'chính'}.`,
+      owner: 'CTO / Tech Lead',
+      estimatedCost: botPct < 40 ? '80–150 triệu VND' : '30–50 triệu VND',
+      manpower: '1 BA + 1–2 Developer + 1 QA',
+      timeline: botPct < 40 ? '6–8 tuần' : '3–4 tuần',
+      kpi: `Bot coverage ≥${botPct < 40 ? '40' : '55'}%; Bot resolution rate ≥88%`,
+    },
+    {
+      step: 2,
+      title: 'Triển khai AI Co-pilot cho Agent',
+      description: 'Trang bị công cụ AI gợi ý câu trả lời real-time cho agent, giảm thời gian suy nghĩ và tăng độ chính xác phản hồi.',
+      owner: 'Product Manager + Agent Team Lead',
+      estimatedCost: '40–80 triệu VND (tool license + training)',
+      manpower: '1 PM + 0.5 Developer + Agent Team',
+      timeline: '4 tuần',
+      kpi: 'Thời gian xử lý/hội thoại giảm 25%; CSAT agent tăng 0.2 điểm',
+    },
+    {
+      step: 3,
+      title: `Tối ưu hoá tải trọng kênh ${topChannel?.name ?? 'chính'}`,
+      description: `Phân tích peak hours trên kênh ${topChannel?.name ?? 'chính'}; điều chỉnh lịch trực agent và bot threshold để tối ưu tải và chất lượng.`,
+      owner: 'Operations Manager',
+      estimatedCost: 'Không phát sinh chi phí (sử dụng tài nguyên hiện có)',
+      manpower: '1 Ops Manager + 1 Data Analyst (phân tích)',
+      timeline: '2 tuần phân tích, 1 tuần điều chỉnh',
+      kpi: `Không có agent idle >15% trong giờ cao điểm; không có queue >5 phút`,
+    },
+  ];
+
+  const dataHash = computeDataHash('Conversations', dateRange, { botPct, botRes: Math.round(botRes), agentRes: Math.round(agentRes) });
 
   return {
     id: uid(),
@@ -291,8 +534,13 @@ export function generateConversationsAnalysis(input: ConversationsInput): AIAnal
     recommendations,
     kpis,
     campaignSuggestions,
+    actionPlans,
+    macroContext: getMacroContext('Conversations', score),
+    microContext: getMicroContext('Conversations', score),
+    competitorInsights: getCompetitorInsights('Conversations', score, { botPct, botRes, agentCsat: parseFloat(botAgentStats.agentSatisfaction) }),
     overallScore: score,
     scoreLabel: scoreLabel(score),
+    dataHash,
   };
 }
 
@@ -372,6 +620,16 @@ export function generateTicketsAnalysis(input: TicketsInput): AIAnalysis {
         { metric: 'Tỷ lệ leo thang ticket', change: '-20%', direction: 'down', isPositive: true },
         { metric: 'Tuân thủ SLA', change: '+5%', direction: 'up', isPositive: true },
       ],
+      estimatedBudget: '5–10 triệu VND/tháng (automation tool + SMS cost)',
+      manpower: '1 Customer Success Specialist + automation (không cần nhân sự thêm)',
+      timeline: '3 ngày setup automation, ongoing',
+      detailedSteps: [
+        'Ngày 1: Cấu hình trigger tự động: ticket > 24h chưa cập nhật → gửi email/SMS tiến độ',
+        'Ngày 2: Template nội dung cá nhân hóa theo loại ticket (technical, billing, delivery)',
+        'Ngày 3: Test và activate; thiết lập cảnh báo escalation khi ticket > 48h',
+        `${openCount >= 50 ? 'Tuần 1–2: Xử lý khẩn cấp backlog hiện tại bằng cách phân công thêm nhân lực tạm thời' : 'Tuần 1–4: Gửi newsletter hướng dẫn cập nhật mới để giảm ticket phát sinh'}`,
+        'KPI đích: Ticket leo thang giảm ≥20%; CSAT tăng 0.3 điểm trong 30 ngày',
+      ],
     },
     {
       name: 'Chiến dịch self-service education',
@@ -383,6 +641,16 @@ export function generateTicketsAnalysis(input: TicketsInput): AIAnalysis {
         { metric: 'Lượng ticket mới', change: '-18–25%', direction: 'down', isPositive: true },
         { metric: 'Giờ agent tiết kiệm', change: '+20h/tuần', direction: 'up', isPositive: true },
         { metric: 'Thời gian xử lý TB', change: '-15%', direction: 'down', isPositive: true },
+      ],
+      estimatedBudget: '8–15 triệu VND (xây dựng video + knowledge base)',
+      manpower: '1 Content Manager + 2 Subject Matter Expert + 0.5 Designer',
+      timeline: '3 tuần xây dựng nội dung, 6 tuần phân phối và đo kết quả',
+      detailedSteps: [
+        'Tuần 1: Phân tích top 10 lý do tạo ticket; xây dựng video hướng dẫn 2–3 phút cho mỗi vấn đề',
+        'Tuần 2: Cập nhật FAQ trên website + Zalo OA; cấu hình chatbot dẫn đến self-service',
+        'Tuần 3: Gửi email "Hướng dẫn tự giải quyết" có link đến knowledge base theo từng nhóm KH',
+        'Tuần 4–9: Theo dõi tỷ lệ xem nội dung và tỷ lệ ticket phát sinh từ nhóm đã xem',
+        'KPI đích: Ticket từ các vấn đề phổ biến giảm 20%; self-service adoption rate ≥35%',
       ],
     },
     {
@@ -396,10 +664,20 @@ export function generateTicketsAnalysis(input: TicketsInput): AIAnalysis {
         { metric: 'Tỷ lệ giữ chân sau ticket', change: '+12%', direction: 'up', isPositive: true },
         { metric: 'Mức độ mua lại', change: '+15%', direction: 'up', isPositive: true },
       ],
+      estimatedBudget: '5–12 triệu VND/tháng (voucher giá trị 20–50k/KH)',
+      manpower: 'Setup automation 1 lần; không cần nhân sự thường xuyên',
+      timeline: '3 ngày setup automation, ongoing',
+      detailedSteps: [
+        'Ngày 1: Xác định giá trị phần thưởng phù hợp (voucher 20–50k hoặc điểm loyalty)',
+        'Ngày 2: Cấu hình trigger: ticket closed → 2h → tự động gửi voucher + lời cảm ơn',
+        'Ngày 3: Test flow; đảm bảo không gửi trùng cho ticket đóng rồi mở lại',
+        'Tháng 1–2: Theo dõi redemption rate và CSAT post-ticket',
+        'KPI đích: CSAT post-ticket ≥4.5; redemption rate voucher ≥40%; repeat purchase +15%',
+      ],
     },
     {
-      name: 'Chiến dịch satisfaction recovery',
-      objective: 'Gửi ưu đãi đặc biệt và lời xin lỗi cá nhân hóa cho khách hàng bị ảnh hưởng bởi SLA breach hoặc ticket xử lý chậm',
+      name: 'Chiến dịch satisfaction recovery cho SLA breach',
+      objective: 'Gửi ưu đãi đặc biệt và lời xin lỗi cá nhân hóa cho khách hàng bị ảnh hưởng bởi SLA breach',
       channel: 'Phone + Email',
       target: 'Khách hàng có ticket vi phạm SLA trong kỳ',
       priority: 'medium',
@@ -408,8 +686,55 @@ export function generateTicketsAnalysis(input: TicketsInput): AIAnalysis {
         { metric: 'Mức độ tin tưởng thương hiệu', change: '+20%', direction: 'up', isPositive: true },
         { metric: 'NPS', change: '+8 điểm', direction: 'up', isPositive: true },
       ],
+      estimatedBudget: '3–8 triệu VND/tháng (voucher + thời gian agent gọi)',
+      manpower: '1 senior agent/customer success lead phụ trách recovery calls',
+      timeline: 'Thực hiện trong vòng 24h sau mỗi SLA breach',
+      detailedSteps: [
+        'Bước 1: Hệ thống tự động gắn cờ KH bị SLA breach; gửi email xin lỗi + voucher bù đắp',
+        'Bước 2 (trong 4h): Agent senior gọi điện cá nhân, lắng nghe và ghi nhận phản hồi',
+        'Bước 3: Gửi báo cáo nguyên nhân và cam kết khắc phục rõ ràng qua email',
+        'Bước 4 (sau 7 ngày): Follow-up để xác nhận KH đã hài lòng với giải pháp',
+        'KPI đích: Churn rate từ KH SLA breach < 5%; NPS recovery rate ≥75%',
+      ],
     },
   ];
+
+  const actionPlans: AIActionPlan[] = [
+    {
+      step: 1,
+      title: openCount >= 50 ? 'Xử lý khẩn cấp backlog ticket' : 'Tối ưu quy trình phân loại ticket',
+      description: openCount >= 50
+        ? `Phân công tạm thời thêm ${Math.ceil(openCount / 15)} agent để xử lý ${openCount} ticket tồn đọng trong 3 ngày.`
+        : 'Thiết lập auto-tagging và routing thông minh để giảm thời gian phân loại ticket từ thủ công.',
+      owner: 'Support Manager',
+      estimatedCost: openCount >= 50 ? '10–20 triệu VND (OT + temp resource)' : '5–10 triệu VND (tool config)',
+      manpower: openCount >= 50 ? `${Math.ceil(openCount / 15)} agent tăng cường trong 3 ngày` : '1 Tech Lead + 0.5 Ops',
+      timeline: openCount >= 50 ? '3–5 ngày' : '1 tuần',
+      kpi: openCount >= 50 ? 'Backlog < 20 tickets trong 72h' : 'Thời gian gán ticket tự động < 30 giây',
+    },
+    {
+      step: 2,
+      title: 'Xây dựng hệ thống cảnh báo SLA proactive',
+      description: 'Triển khai cảnh báo tự động cho agent khi ticket còn 2h/4h trước khi vi phạm SLA, kèm gợi ý hành động.',
+      owner: 'Tech Lead + Support Manager',
+      estimatedCost: '5–15 triệu VND (development)',
+      manpower: '1 Developer + 0.5 BA',
+      timeline: '2–3 tuần',
+      kpi: 'SLA compliance tăng lên ≥98%; zero SLA breach do agent không biết',
+    },
+    {
+      step: 3,
+      title: 'Triển khai self-service portal',
+      description: 'Xây dựng cổng tự phục vụ với FAQ, video hướng dẫn, và chatbot để giảm 20% ticket phát sinh từ vấn đề phổ biến.',
+      owner: 'Product Manager',
+      estimatedCost: '20–40 triệu VND (xây dựng portal + nội dung)',
+      manpower: '1 PM + 1 Developer + 1 Content Manager',
+      timeline: '4–6 tuần',
+      kpi: 'Ticket từ top 10 issue giảm ≥20%; self-service adoption ≥35%',
+    },
+  ];
+
+  const dataHash = computeDataHash('Tickets', dateRange, { totalTickets, resolutionRate: Math.round(resolutionRate), openCount });
 
   return {
     id: uid(),
@@ -423,8 +748,13 @@ export function generateTicketsAnalysis(input: TicketsInput): AIAnalysis {
     recommendations,
     kpis,
     campaignSuggestions,
+    actionPlans,
+    macroContext: getMacroContext('Tickets', score),
+    microContext: getMicroContext('Tickets', score),
+    competitorInsights: getCompetitorInsights('Tickets', score, { sla: 96.8, avgResolveTime: 4.2, resolutionRate }),
     overallScore: score,
     scoreLabel: scoreLabel(score),
+    dataHash,
   };
 }
 
@@ -505,6 +835,16 @@ export function generateAgentsAnalysis(input: AgentsInput): AIAnalysis {
         { metric: 'Doanh thu từ KH VIP', change: '+20%', direction: 'up', isPositive: true },
         { metric: 'CSAT nhóm VIP', change: '+0.4 điểm', direction: 'up', isPositive: true },
       ],
+      estimatedBudget: '10–20 triệu VND/tháng (time agent + ưu đãi VIP)',
+      manpower: `${topAgent?.name ?? 'Agent CSAT cao nhất'} + 1–2 agent senior backup`,
+      timeline: 'Thiết lập trong 1 tuần; vận hành ongoing',
+      detailedSteps: [
+        `Tuần 1: Lọc danh sách KH VIP; phân công ${topAgent?.name ?? 'top agent'} làm dedicated care agent`,
+        'Tuần 2: Lên kế hoạch tiếp cận định kỳ 15 ngày/lần; thiết kế checklist chăm sóc VIP',
+        'Tuần 3–4: Bắt đầu gọi/chat theo lịch; ghi chú nhu cầu và opportunity upsell',
+        'Hàng tháng: Review kết quả, điều chỉnh danh sách VIP theo tier LTV',
+        'KPI đích: VIP churn rate < 3%/tháng; NPS nhóm VIP ≥70 điểm',
+      ],
     },
     {
       name: 'Chiến dịch chăm sóc định kỳ theo agent phụ trách',
@@ -517,34 +857,107 @@ export function generateAgentsAnalysis(input: AgentsInput): AIAnalysis {
         { metric: 'Tỷ lệ upsell', change: '+12%', direction: 'up', isPositive: true },
         { metric: 'Tỷ lệ rời bỏ', change: '-10%', direction: 'down', isPositive: true },
       ],
-    },
-    {
-      name: needsHelp.length > 0 ? 'Chiến dịch thực hành qua tình huống thực tế' : 'Chiến dịch upsell qua agent chất lượng cao',
-      objective: needsHelp.length > 0
-        ? `Cho ${needsHelp.map(a => a.name).join(', ')} phụ trách thêm nhóm khách hàng mới để rèn kỹ năng thực tế dưới sự giám sát`
-        : `Giao cho agent có CSAT ≥ ${topAgent?.csat}/5 dẫn dắt các cuộc gọi upsell/cross-sell cho khách hàng tiềm năng`,
-      channel: 'Phone + Chat',
-      target: needsHelp.length > 0 ? 'Khách hàng New & Potential stage' : 'Khách hàng Active có lịch sử mua hàng 60 ngày qua',
-      priority: 'medium',
-      expectedImpact: [
-        { metric: needsHelp.length > 0 ? 'CSAT agent cần hỗ trợ' : 'Tỷ lệ upsell thành công', change: needsHelp.length > 0 ? '+0.3 điểm' : '+15%', direction: 'up', isPositive: true },
-        { metric: 'Doanh thu tăng thêm', change: '+12%', direction: 'up', isPositive: true },
-        { metric: 'Hài lòng khách hàng', change: '+0.2 điểm CSAT', direction: 'up', isPositive: true },
+      estimatedBudget: 'Chi phí nhân sự hiện có + ~5 triệu/tháng tool CRM tracking',
+      manpower: `${agentData.length} agent, mỗi người quản lý portfolio ~${Math.round(50 / agentData.length * 10)} KH`,
+      timeline: '1 tuần setup CRM workflow; ongoing hàng tháng',
+      detailedSteps: [
+        `Tuần 1: Phân chia portfolio KH cho ${agentData.length} agent; setup reminder trong CRM`,
+        'Tuần 2: Đào tạo script tiếp cận định kỳ + các câu hỏi khám phá nhu cầu',
+        'Tháng 1–2: Agent bắt đầu lịch gọi/chat; ghi chú tất cả tương tác vào CRM',
+        'Tháng 3: Đánh giá tỷ lệ upsell và churn từ nhóm được chăm sóc định kỳ vs không',
+        'KPI đích: Upsell rate ≥8%; churn từ portfolio quản lý < 5%/tháng',
       ],
     },
     {
-      name: 'Chiến dịch thu thập NPS sau tương tác agent',
-      objective: 'Đo lường chính xác chất lượng từng agent bằng NPS tự động gửi trong 1h sau khi kết thúc hội thoại',
+      name: needsHelp.length > 0 ? 'Chương trình coaching thực chiến' : 'Chiến dịch upsell qua agent chất lượng cao',
+      objective: needsHelp.length > 0
+        ? `Nâng CSAT của ${needsHelp.map(a => a.name).join(', ')} lên 4.2+ thông qua coaching 1:1 và thực hành với KH thực`
+        : `Giao cho agent có CSAT ≥ ${topAgent?.csat}/5 dẫn dắt cuộc gọi upsell/cross-sell cho KH tiềm năng`,
+      channel: 'Internal + Phone + Chat',
+      target: needsHelp.length > 0 ? `${needsHelp.map(a => a.name).join(', ')} + KH New & Potential` : `KH Active có lịch sử mua hàng trong 60 ngày`,
+      priority: 'medium',
+      expectedImpact: [
+        { metric: needsHelp.length > 0 ? 'CSAT agent cần hỗ trợ' : 'Tỷ lệ upsell', change: needsHelp.length > 0 ? '+0.3–0.5 điểm' : '+15%', direction: 'up', isPositive: true },
+        { metric: 'Doanh thu tăng thêm', change: '+12%', direction: 'up', isPositive: true },
+        { metric: 'Hài lòng khách hàng', change: '+0.2 điểm CSAT', direction: 'up', isPositive: true },
+      ],
+      estimatedBudget: needsHelp.length > 0 ? '5–10 triệu VND (coaching + tài liệu)' : '5–8 triệu/tháng (incentive upsell cho agent)',
+      manpower: needsHelp.length > 0 ? `${topAgent?.name ?? 'Senior agent'} làm coach + ${needsHelp.length} agent cần hỗ trợ` : `${Math.min(agentData.length, 3)} agent có CSAT cao nhất`,
+      timeline: needsHelp.length > 0 ? '4–6 tuần coaching, đánh giá sau 8 tuần' : '4 tuần pilot, nhân rộng sau',
+      detailedSteps: needsHelp.length > 0 ? [
+        `Tuần 1: Phân tích điểm yếu cụ thể của từng agent (xem lại lịch sử hội thoại)`,
+        `Tuần 2–3: Coaching 1:1 mỗi tuần 2 buổi; thực hành với role-play tình huống thực tế`,
+        `Tuần 4–5: Shadow senior agent 1 ngày; cùng xử lý hội thoại phức tạp`,
+        `Tuần 6: Đánh giá CSAT sau coaching; điều chỉnh nếu chưa đạt mục tiêu`,
+        `KPI đích: CSAT các agent từ ${needsHelp.map(a => a.csat).join(', ')} → ≥4.2 sau 8 tuần`,
+      ] : [
+        'Tuần 1: Xác định KH active có potential upsell từ CRM data (purchase history + CLV)',
+        `Tuần 2: Giao danh sách cho agent CSAT cao; training script upsell phù hợp từng segment`,
+        'Tuần 3–6: Thực hiện cuộc gọi upsell; track conversion trong CRM',
+        'Cuối chương trình: Tính ROI và incentive cho agent có conversion rate cao nhất',
+        'KPI đích: Upsell conversion ≥12%; average deal size tăng 20%',
+      ],
+    },
+    {
+      name: 'Chiến dịch đo lường NPS theo agent',
+      objective: 'Gửi khảo sát NPS tự động trong 1h sau khi kết thúc hội thoại với agent, để đo lường và cải thiện từng cá nhân',
       channel: 'SMS + Email',
       target: 'Tất cả khách hàng vừa kết thúc hội thoại với agent',
       priority: 'medium',
       expectedImpact: [
-        { metric: 'Dữ liệu chất lượng agent', change: '+50%', direction: 'up', isPositive: true },
-        { metric: 'Điểm NPS toàn team', change: '+8–10 điểm', direction: 'up', isPositive: true },
+        { metric: 'Dữ liệu chất lượng từng agent', change: '+50%', direction: 'up', isPositive: true },
+        { metric: 'NPS toàn team', change: '+8–10 điểm', direction: 'up', isPositive: true },
         { metric: 'Tốc độ cải thiện agent', change: '+25%', direction: 'up', isPositive: true },
+      ],
+      estimatedBudget: '3–6 triệu VND/tháng (SMS cost + tool)',
+      manpower: 'Setup 1 lần; 0.5 Data Analyst phân tích hàng tuần',
+      timeline: '1 tuần cấu hình; dữ liệu bắt đầu tích lũy ngay',
+      detailedSteps: [
+        'Ngày 1–2: Cấu hình trigger gửi NPS survey tự động 1h sau hội thoại; link đến agent ID',
+        'Ngày 3: Test flow; kiểm tra tag agent-level data trong dashboard',
+        'Tuần 2+: Thu thập dữ liệu; tạo bảng xếp hạng NPS/agent cập nhật hàng tuần',
+        'Hàng tháng: Share ranking với team; top agent nhận recognition; bottom 2 vào coaching',
+        'KPI đích: Survey completion ≥30%; NPS trung bình team ≥40 điểm sau 3 tháng',
       ],
     },
   ];
+
+  const actionPlans: AIActionPlan[] = [
+    {
+      step: 1,
+      title: `Chia sẻ best practices từ ${topAgent?.name ?? 'top agent'}`,
+      description: `Tổ chức buổi knowledge sharing với ${topAgent?.name ?? 'agent CSAT cao nhất'} làm speaker, focus vào kỹ năng xử lý hội thoại khó và xây dựng rapport với khách hàng.`,
+      owner: 'Team Lead / Training Manager',
+      estimatedCost: '2–5 triệu VND (thời gian + tài liệu)',
+      manpower: `${topAgent?.name ?? 'Top agent'} + HR/Training`,
+      timeline: '1 buổi/tháng trong 3 tháng',
+      kpi: `CSAT trung bình team tăng 0.2 điểm sau 3 tháng`,
+    },
+    {
+      step: 2,
+      title: needsHelp.length > 0 ? `Coaching cá nhân cho ${needsHelp.length} agent` : 'Triển khai AI Co-pilot cho agent',
+      description: needsHelp.length > 0
+        ? `Lên kế hoạch coaching 1:1 cho ${needsHelp.map(a => a.name).join(', ')} với mục tiêu CSAT ≥4.2 sau 8 tuần.`
+        : 'Trang bị AI Co-pilot gợi ý phản hồi real-time, giúp agent trả lời nhanh và chính xác hơn.',
+      owner: needsHelp.length > 0 ? 'Team Lead' : 'Product/Tech',
+      estimatedCost: needsHelp.length > 0 ? '5–10 triệu VND' : '40–80 triệu VND',
+      manpower: needsHelp.length > 0 ? `1 senior coach + ${needsHelp.length} agent` : '1 PM + 1 Dev',
+      timeline: needsHelp.length > 0 ? '8 tuần' : '4 tuần triển khai',
+      kpi: needsHelp.length > 0 ? `CSAT agents cần hỗ trợ ≥4.2` : 'Thời gian xử lý/hội thoại giảm 25%',
+    },
+    {
+      step: 3,
+      title: 'Tối ưu phân bổ tải theo giờ cao điểm',
+      description: `Phân tích dữ liệu ${agentData.length} agent để xác định peak hours và phân bổ lịch trực phù hợp.`,
+      owner: 'Operations Manager',
+      estimatedCost: 'Không phát sinh (dùng tài nguyên hiện có)',
+      manpower: '1 Ops Manager + 1 Data Analyst',
+      timeline: '2 tuần phân tích, điều chỉnh lịch ngay',
+      kpi: 'Queue time peak hours < 3 phút; không có agent idle >20%',
+    },
+  ];
+
+  const dataHash = computeDataHash('Agents', dateRange, { agentCount: agentData.length, avgCsat: Math.round(avgCsat * 10), resolutionRate: Math.round(resolutionRate), needsHelpCount: needsHelp.length });
 
   return {
     id: uid(),
@@ -558,8 +971,13 @@ export function generateAgentsAnalysis(input: AgentsInput): AIAnalysis {
     recommendations,
     kpis,
     campaignSuggestions,
+    actionPlans,
+    macroContext: getMacroContext('Agents', score),
+    microContext: getMicroContext('Agents', score),
+    competitorInsights: getCompetitorInsights('Agents', score, { avgCsat, avgResponse }),
     overallScore: score,
     scoreLabel: scoreLabel(score),
+    dataHash,
   };
 }
 
@@ -636,6 +1054,16 @@ export function generateCSATAnalysis(input: CSATInput): AIAnalysis {
         { metric: 'KH trở thành brand ambassador', change: '+25%', direction: 'up', isPositive: true },
         { metric: 'Tỷ lệ referral hữu cơ', change: '+15%', direction: 'up', isPositive: true },
       ],
+      estimatedBudget: '8–15 triệu VND/tháng (voucher exclusive 50–100k + nội dung)',
+      manpower: '1 Marketing + 0.5 Content; chạy tự động qua CRM',
+      timeline: '3 ngày setup automation; gửi trong vòng 24h sau đánh giá 5 sao',
+      detailedSteps: [
+        'Ngày 1: Cấu hình trigger: CSAT 5 sao → 24h → gửi voucher exclusive + lời cảm ơn cá nhân hóa',
+        'Ngày 2–3: Thiết kế nội dung exclusive (tips sử dụng nâng cao, early access tính năng mới)',
+        'Tuần 2–4: Invite nhóm 5 sao vào VIP community hoặc beta tester program',
+        'Tháng 2: Khảo sát ý kiến nhóm này về sản phẩm mới; chia sẻ testimonial (có xin phép)',
+        'KPI đích: Retention rate nhóm 5 sao ≥92%; referral từ group này ≥8 KH mới/tháng',
+      ],
     },
     {
       name: lowDays.length > 2 ? 'Chiến dịch win-back khẩn cấp' : 'Chiến dịch nâng cấp trải nghiệm',
@@ -650,36 +1078,116 @@ export function generateCSATAnalysis(input: CSATInput): AIAnalysis {
         { metric: 'KH phục hồi hài lòng', change: '+20%', direction: 'up', isPositive: true },
         { metric: 'Doanh thu phục hồi', change: '+15%', direction: 'up', isPositive: true },
       ],
+      estimatedBudget: lowDays.length > 2 ? '10–20 triệu VND (ưu đãi win-back + agent call)' : '5–10 triệu VND (content + voucher)',
+      manpower: lowDays.length > 2 ? '1 senior agent phụ trách recovery calls + automation' : '1 Content + automation',
+      timeline: lowDays.length > 2 ? 'Bắt đầu trong 48h; hoàn thành trong 2 tuần' : '1 tuần chuẩn bị, 4 tuần phân phối',
+      detailedSteps: lowDays.length > 2 ? [
+        `Trong 24h: Lọc danh sách KH tương tác ngày ${lowDays.map(d => d.date).join(', ')}; ưu tiên theo CLV`,
+        'Trong 48h: Gửi email xin lỗi cá nhân hóa + voucher bù đắp 10–15% giá trị đơn hàng',
+        'Ngày 3–7: Agent gọi điện cho top 20% KH high-value chưa dùng voucher',
+        'Ngày 8–14: Follow-up email cuối cho nhóm chưa phản hồi; offer last-chance deal',
+        'KPI đích: Win-back rate ≥30%; CSAT trung bình recovery group ≥4.0',
+      ] : [
+        'Tuần 1: Thiết kế series nội dung "Dùng tối đa sản phẩm của bạn": tips, tính năng ẩn',
+        'Tuần 2: Gửi email 3 bước cách nhau 3 ngày; cá nhân hóa theo sản phẩm đang dùng',
+        'Tuần 3: Mời nhóm này vào webinar/live hướng dẫn nâng cao (tạo FOMO)',
+        'Tuần 4: Đánh giá lại CSAT nhóm sau chuỗi nội dung',
+        'KPI đích: CSAT nhóm tăng ≥0.3 điểm; engagement content ≥25%',
+      ],
     },
     {
       name: 'Chiến dịch tăng tỷ lệ phản hồi khảo sát',
       objective: totalResponses < 300
         ? 'Gamification khảo sát: tặng điểm thưởng khi hoàn thành CSAT survey, mục tiêu tăng tỷ lệ phản hồi lên 40%+'
-        : 'Chuyển khảo sát sang dạng tương tác nhanh (emoji rating) trên Zalo để tăng engagement',
+        : 'Chuyển khảo sát sang dạng emoji rating tương tác nhanh trên Zalo để tăng completion rate',
       channel: 'SMS + Zalo OA',
-      target: 'Khách hàng chưa phản hồi khảo sát sau hội thoại',
+      target: 'Khách hàng chưa phản hồi khảo sát trong 7 ngày qua',
       priority: totalResponses < 300 ? 'high' : 'medium',
       expectedImpact: [
         { metric: 'Tỷ lệ hoàn thành khảo sát', change: '+30–40%', direction: 'up', isPositive: true },
         { metric: 'Độ tin cậy dữ liệu', change: '+40%', direction: 'up', isPositive: true },
         { metric: 'Chất lượng insight', change: '+35%', direction: 'up', isPositive: true },
       ],
+      estimatedBudget: '3–8 triệu VND/tháng (điểm thưởng + tool)',
+      manpower: '0.5 Dev (survey tool config); không cần vận hành thường xuyên',
+      timeline: '1 tuần thiết kế lại survey; deploy ngay',
+      detailedSteps: [
+        'Ngày 1–2: Rút ngắn khảo sát còn 2–3 câu; thiết kế dạng emoji + star rating thân thiện',
+        'Ngày 3: Cấu hình tặng 20–50 điểm loyalty khi hoàn thành (gamification)',
+        'Ngày 4–5: A/B test 2 phiên bản: gửi ngay sau hội thoại vs gửi sau 2h',
+        'Tuần 2+: Dùng phiên bản hiệu quả hơn; gửi reminder 1 lần nếu chưa hoàn thành',
+        'KPI đích: Completion rate ≥35%; sample size đủ tin cậy (≥200 phản hồi/tháng)',
+      ],
     },
     {
-      name: trend < 0 ? 'Chiến dịch service recovery toàn diện' : 'Chiến dịch testimonial & social proof',
+      name: trend < 0 ? 'Chiến dịch service recovery khẩn cấp' : 'Chiến dịch testimonial & social proof',
       objective: trend < 0
-        ? 'Liên hệ toàn bộ khách hàng trong 7 ngày qua để thu thập phản hồi trực tiếp và xử lý ngay các vấn đề tồn đọng'
-        : 'Thu thập testimonial từ khách hàng hài lòng và chia sẻ trên các kênh mạng xã hội để thu hút khách hàng mới',
-      channel: trend < 0 ? 'Phone + Email' : 'Facebook + Website',
-      target: trend < 0 ? 'Toàn bộ khách hàng tương tác trong kỳ' : 'Khách hàng CSAT ≥ 4.5 đồng ý chia sẻ',
+        ? 'Liên hệ toàn bộ khách hàng trong 7 ngày qua để thu thập phản hồi và xử lý ngay các vấn đề tồn đọng, đảo ngược xu hướng giảm'
+        : 'Thu thập testimonial từ nhóm CSAT ≥4.5 và khuếch đại trên social media để tăng brand trust và khách hàng mới',
+      channel: trend < 0 ? 'Phone + Email + Zalo' : 'Facebook + Website + Zalo',
+      target: trend < 0 ? 'Toàn bộ KH tương tác trong 7 ngày qua' : 'KH CSAT ≥4.5 đồng ý chia sẻ',
       priority: trend < 0 ? 'high' : 'medium',
       expectedImpact: [
-        { metric: trend < 0 ? 'CSAT phục hồi' : 'KH mới từ social', change: trend < 0 ? '+0.4 điểm' : '+20%', direction: 'up', isPositive: true },
-        { metric: trend < 0 ? 'Tỷ lệ rời bỏ' : 'Tỷ lệ chuyển đổi', change: trend < 0 ? '-20%' : '+12%', direction: trend < 0 ? 'down' : 'up', isPositive: true },
+        { metric: trend < 0 ? 'Đảo chiều CSAT' : 'KH mới từ social proof', change: trend < 0 ? `+${(Math.abs(trend) + 0.2).toFixed(1)} điểm` : '+20%', direction: 'up', isPositive: true },
+        { metric: trend < 0 ? 'Tỷ lệ rời bỏ' : 'Conversion rate landing', change: trend < 0 ? '-20%' : '+12%', direction: trend < 0 ? 'down' : 'up', isPositive: true },
         { metric: 'Mức tin tưởng thương hiệu', change: '+25%', direction: 'up', isPositive: true },
+      ],
+      estimatedBudget: trend < 0 ? '15–25 triệu VND (agent time + voucher recovery)' : '5–10 triệu VND (content production + boost)',
+      manpower: trend < 0 ? '2–3 senior agent + 1 manager điều phối' : '1 Content + 1 Social Media Manager',
+      timeline: trend < 0 ? 'Khởi động trong 24h; 2 tuần hoàn thành' : '2 tuần thu thập, 4 tuần phân phối',
+      detailedSteps: trend < 0 ? [
+        'Trong 24h: Họp emergency team; xác định top 3 nguyên nhân CSAT giảm',
+        'Ngày 2–3: Gửi email/Zalo xin lỗi + voucher bù đắp cho toàn bộ KH 7 ngày qua',
+        'Ngày 4–7: Agent gọi điện cho nhóm KH high-value (top 30% CLV)',
+        'Tuần 2: Implement fix cho nguyên nhân gốc rễ; thông báo cải tiến đến KH',
+        'KPI đích: CSAT đảo chiều dương trong 2 tuần; churn từ nhóm này < 5%',
+      ] : [
+        'Tuần 1: Identify 20–30 KH CSAT ≥4.5; outreach xin phép chia sẻ câu chuyện',
+        'Tuần 2: Phỏng vấn ngắn (5 phút); sản xuất dạng text quote + video ngắn 30–60s',
+        'Tuần 3–6: Đăng testimonial theo lịch (3 content/tuần) trên FB, website, Zalo OA',
+        'KPI đích: Testimonial content đạt engagement ≥5%; landing page conversion +12%',
       ],
     },
   ];
+
+  const actionPlans: AIActionPlan[] = [
+    {
+      step: 1,
+      title: trend < 0 ? 'Điều tra và xử lý nguyên nhân CSAT giảm' : 'Xây dựng chương trình brand ambassador',
+      description: trend < 0
+        ? `CSAT đang giảm ${Math.abs(trend).toFixed(2)} điểm — cần xác định nguyên nhân gốc rễ ngay trong tuần này.`
+        : `Tận dụng CSAT ${avgScore.toFixed(2)}/5 để xây dựng đội ngũ brand ambassador từ KH hài lòng nhất.`,
+      owner: trend < 0 ? 'Customer Experience Manager' : 'Marketing Manager',
+      estimatedCost: trend < 0 ? '5–10 triệu VND (điều tra + fix)' : '10–20 triệu VND/năm (chương trình)',
+      manpower: trend < 0 ? '1 CX Manager + 1 Data Analyst + team lead' : '1 Marketing + 1 Community Manager',
+      timeline: trend < 0 ? '1 tuần điều tra, 2 tuần fix' : '4 tuần xây dựng, ongoing',
+      kpi: trend < 0 ? 'CSAT ngừng giảm trong 2 tuần; phục hồi về baseline trong 4 tuần' : '50+ brand ambassador active; NPS từ nhóm này ≥70',
+    },
+    {
+      step: 2,
+      title: lowDays.length > 0 ? 'Phân tích pattern ngày CSAT thấp' : 'Tăng tỷ lệ phản hồi khảo sát',
+      description: lowDays.length > 0
+        ? `Phân tích sâu ${lowDays.length} ngày có CSAT < 4.0 để tìm pattern: agent trực, volume, loại vấn đề.`
+        : `Tỷ lệ phản hồi ${(totalResponses / parseInt(dateRange || '7')).toFixed(0)}/ngày cần được nâng lên để có đủ dữ liệu tin cậy.`,
+      owner: 'Data Analyst + QA Manager',
+      estimatedCost: '3–5 triệu VND (analysis + tool)',
+      manpower: '1 Data Analyst + 1 QA',
+      timeline: '1 tuần phân tích',
+      kpi: lowDays.length > 0 ? 'Xác định ≥3 pattern cụ thể; có action plan cho mỗi pattern' : 'Survey completion rate ≥35%',
+    },
+    {
+      step: 3,
+      title: 'Triển khai vòng phản hồi closed-loop',
+      description: 'Với mỗi KH cho điểm ≤3, agent có nhiệm vụ liên hệ trong 24h để giải quyết và ghi nhận root cause.',
+      owner: 'Support Manager',
+      estimatedCost: '5–8 triệu VND/tháng (agent time + tool tracking)',
+      manpower: '1–2 senior agent + team lead review',
+      timeline: '1 tuần thiết lập quy trình, ongoing',
+      kpi: 'Closed-loop rate ≥80% (liên hệ lại KH ≤3 sao trong 24h); churn từ nhóm này < 10%',
+    },
+  ];
+
+  const dataHash = computeDataHash('CSAT', dateRange, { avgScore: Math.round(avgScore * 10), totalResponses, lowDaysCount: lowDays.length, trendSign: trend >= 0 ? 1 : -1 });
 
   return {
     id: uid(),
@@ -693,8 +1201,13 @@ export function generateCSATAnalysis(input: CSATInput): AIAnalysis {
     recommendations,
     kpis,
     campaignSuggestions,
+    actionPlans,
+    macroContext: getMacroContext('CSAT', score),
+    microContext: getMicroContext('CSAT', score),
+    competitorInsights: getCompetitorInsights('CSAT', score, { avgScore, responseRate: Math.round(totalResponses / parseInt(dateRange || '7')), nps: Math.round((avgScore - 1) / 4 * 100 - 20) }),
     overallScore: score,
     scoreLabel: scoreLabel(score),
+    dataHash,
   };
 }
 

@@ -404,6 +404,29 @@ export interface AICampaignSuggestion {
   target: string;
   priority: 'high' | 'medium' | 'low';
   expectedImpact: AICampaignMetricImpact[];
+  estimatedBudget?: string;      // e.g. "15–30 triệu VND/tháng"
+  manpower?: string;             // e.g. "2 Marketing + 1 Content Creator"
+  timeline?: string;             // e.g. "2 tuần setup, 6 tuần chạy"
+  detailedSteps?: string[];      // 3–5 bước triển khai cụ thể
+}
+
+export interface AIActionPlan {
+  step: number;
+  title: string;
+  description: string;
+  owner: string;
+  estimatedCost: string;
+  manpower: string;
+  timeline: string;
+  kpi: string;
+}
+
+export interface AICompetitorInsight {
+  benchmark: string;     // Metric name
+  industryAvg: string;   // Industry average value
+  yourValue: string;     // Current system value
+  gap: string;           // Gap description
+  recommendation: string;
 }
 
 export interface AIAnalysis {
@@ -420,4 +443,9 @@ export interface AIAnalysis {
   campaignSuggestions: AICampaignSuggestion[];
   overallScore: number;
   scoreLabel: AIScoreLabel;
+  macroContext?: string;
+  microContext?: string;
+  competitorInsights?: AICompetitorInsight[];
+  actionPlans?: AIActionPlan[];
+  dataHash?: string;
 }

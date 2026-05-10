@@ -3,7 +3,7 @@ import axios from 'axios';
 import {
   Settings as SettingsIcon, Globe, Bell, Shield,
   Clock, Zap, Save, Plus, Trash2, Copy, Check,
-  ExternalLink, Bot, Eye, EyeOff, Pencil,
+  ExternalLink, Bot, Eye, EyeOff, Pencil, Brain,
 } from 'lucide-react';
 import Avatar from '../../components/common/Avatar';
 import Badge from '../../components/common/Badge';
@@ -40,6 +40,10 @@ import {
   getChatbotDataDefaultPageSize,
   setChatbotDataPageSizeOptions,
   setChatbotDataDefaultPageSize,
+  getAIBusinessProfile,
+  setAIBusinessProfile,
+  hasAIBusinessProfile,
+  AIBusinessProfile,
 } from '../../utils/adminSettings';
 import { canAccessAction } from '../../utils/rbac';
 import { useForm } from 'react-hook-form';
@@ -58,7 +62,8 @@ type TabId =
   | 'security'
   | 'business'
   | 'sla'
-  | 'routing';
+  | 'routing'
+  | 'ai-profile';
 
 type TabItem = {
   id: TabId;
@@ -109,6 +114,12 @@ const TAB_GROUPS: Array<{ group: string; tabs: TabItem[] }> = [
       { id: 'business', label: 'Business Hours', icon: <Clock className="w-4 h-4" /> },
       { id: 'sla', label: 'SLA', icon: <Zap className="w-4 h-4" /> },
       { id: 'routing', label: 'Routing', icon: <Zap className="w-4 h-4" /> },
+    ],
+  },
+  {
+    group: 'AI & Analytics',
+    tabs: [
+      { id: 'ai-profile', label: 'AI Business Profile', icon: <Brain className="w-4 h-4" /> },
     ],
   },
 ] as const;
@@ -196,6 +207,7 @@ export default function Settings() {
           {activeTab === 'business' && <BusinessHoursSettings />}
           {activeTab === 'sla' && <SLASettings />}
           {activeTab === 'routing' && <RoutingSettings />}
+          {activeTab === 'ai-profile' && <AIBusinessProfileSettings />}
         </div>
       </div>
     </div>
@@ -2664,5 +2676,191 @@ function RoutingSettings() {
         </button>
       </div>
     </SettingsSection>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// AI Business Profile Settings
+// ---------------------------------------------------------------------------
+function AIBusinessProfileSettings() {
+  const defaultProfile: AIBusinessProfile = {
+    companyName: '',
+    industry: '',
+    businessModel: '',
+    mainProducts: '',
+    targetCustomers: '',
+    mainChannels: '',
+    competitors: '',
+    currentChallenges: '',
+    analysisGoals: '',
+    revenueRange: '',
+    teamSize: '',
+    operatingRegions: '',
+    additionalContext: '',
+  };
+
+  const { register, handleSubmit, reset, formState: { isSubmitting, isDirty } } = useForm<AIBusinessProfile>({
+    defaultValues: () => Promise.resolve({ ...defaultProfile, ...getAIBusinessProfile() }),
+  });
+
+  const onSubmit = async (data: AIBusinessProfile) => {
+    await new Promise((r) => setTimeout(r, 300));
+    setAIBusinessProfile(data);
+    reset(data);
+    toast.success('AI Business Profile saved — future analyses will use this context');
+  };
+
+  const handleClear = () => {
+    const empty = { ...defaultProfile };
+    setAIBusinessProfile(empty);
+    reset(empty);
+    toast.success('Profile cleared');
+  };
+
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+      {/* Banner */}
+      <div className="flex items-start gap-3 p-4 bg-blue-50 border border-blue-100 rounded-xl">
+        <Brain className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+        <div>
+          <p className="text-sm font-semibold text-blue-800">AI Analysis Context</p>
+          <p className="text-xs text-blue-600 mt-0.5">
+            Fill in your business profile below. The AI analysis engine will read this information
+            to generate more accurate insights, relevant campaign suggestions, and industry-specific
+            recommendations tailored to your business.
+          </p>
+        </div>
+      </div>
+
+      {/* Basic Info */}
+      <SettingsSection title="Thông tin doanh nghiệp" description="Mô tả cơ bản về công ty và lĩnh vực hoạt động">
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Tên công ty</label>
+              <input {...register('companyName')} className="input-field" placeholder="VD: Công ty TNHH ABC" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Ngành nghề / Lĩnh vực</label>
+              <input {...register('industry')} className="input-field" placeholder="VD: Bán lẻ thời trang, F&B, SaaS..." />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Mô hình kinh doanh</label>
+              <input {...register('businessModel')} className="input-field" placeholder="VD: B2C, B2B, D2C, Marketplace..." />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Quy mô doanh thu (ước tính)</label>
+              <input {...register('revenueRange')} className="input-field" placeholder="VD: 1–5 tỷ VND/tháng" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Quy mô đội ngũ</label>
+              <input {...register('teamSize')} className="input-field" placeholder="VD: 20–50 nhân sự" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Khu vực hoạt động</label>
+              <input {...register('operatingRegions')} className="input-field" placeholder="VD: TP.HCM, Hà Nội, toàn quốc" />
+            </div>
+          </div>
+        </div>
+      </SettingsSection>
+
+      {/* Products & Customers */}
+      <SettingsSection title="Sản phẩm & Khách hàng" description="Mô tả sản phẩm/dịch vụ và tệp khách hàng mục tiêu">
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Sản phẩm / Dịch vụ chính</label>
+            <textarea
+              {...register('mainProducts')}
+              rows={3}
+              className="w-full text-sm border border-gray-200 rounded-xl p-3 resize-y focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400"
+              placeholder="VD: Quần áo thời trang nữ cao cấp, phụ kiện, túi xách..."
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Khách hàng mục tiêu</label>
+            <textarea
+              {...register('targetCustomers')}
+              rows={3}
+              className="w-full text-sm border border-gray-200 rounded-xl p-3 resize-y focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400"
+              placeholder="VD: Phụ nữ 25–40 tuổi, thu nhập trung–cao, quan tâm đến thời trang..."
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Kênh bán hàng / tiếp thị chính</label>
+            <input
+              {...register('mainChannels')}
+              className="input-field"
+              placeholder="VD: Facebook, Instagram, Shopee, website, cửa hàng offline..."
+            />
+          </div>
+        </div>
+      </SettingsSection>
+
+      {/* Competitive & Strategic */}
+      <SettingsSection title="Cạnh tranh & Thách thức" description="Thông tin để phân tích đối thủ và xác định điểm cần cải thiện">
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Đối thủ cạnh tranh chính</label>
+            <textarea
+              {...register('competitors')}
+              rows={2}
+              className="w-full text-sm border border-gray-200 rounded-xl p-3 resize-y focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400"
+              placeholder="VD: Công ty X (mạnh về giá), Công ty Y (mạnh về online), thương hiệu ngoại Z..."
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Thách thức hiện tại</label>
+            <textarea
+              {...register('currentChallenges')}
+              rows={3}
+              className="w-full text-sm border border-gray-200 rounded-xl p-3 resize-y focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400"
+              placeholder="VD: Tỷ lệ chốt đơn thấp, khách không quay lại, chi phí vận hành cao, thiếu nhân lực CSKH..."
+            />
+          </div>
+        </div>
+      </SettingsSection>
+
+      {/* Analysis Goals */}
+      <SettingsSection title="Mục tiêu phân tích" description="Chỉ định trọng tâm cho AI khi thực hiện phân tích báo cáo">
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Mục tiêu / Trọng tâm cần phân tích</label>
+            <textarea
+              {...register('analysisGoals')}
+              rows={3}
+              className="w-full text-sm border border-gray-200 rounded-xl p-3 resize-y focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400"
+              placeholder="VD: Tăng tỷ lệ chuyển đổi, cải thiện CSAT, giảm thời gian phản hồi, mở rộng kênh mới..."
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Thông tin bổ sung (tuỳ chọn)</label>
+            <textarea
+              {...register('additionalContext')}
+              rows={3}
+              className="w-full text-sm border border-gray-200 rounded-xl p-3 resize-y focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400"
+              placeholder="Bất kỳ thông tin nào khác bạn muốn AI biết: chiến lược hiện tại, kế hoạch mở rộng, điểm mạnh đặc biệt..."
+            />
+          </div>
+        </div>
+      </SettingsSection>
+
+      <div className="flex items-center justify-between">
+        <button
+          type="button"
+          onClick={handleClear}
+          className="btn-secondary flex items-center gap-2 text-sm text-red-500 hover:text-red-700"
+        >
+          Xoá toàn bộ profile
+        </button>
+        <button type="submit" disabled={isSubmitting} className="btn-primary flex items-center gap-2">
+          <Save className="w-4 h-4" />
+          {isSubmitting ? 'Đang lưu...' : isDirty ? 'Lưu Profile' : 'Profile đã được lưu'}
+        </button>
+      </div>
+    </form>
   );
 }

@@ -14,8 +14,8 @@ import StatsCard from '../../components/common/StatsCard';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { formatNumber } from '../../utils/format';
 import { cn } from '../../utils/cn';
-import { generateAnalysis } from '../../utils/aiAnalysisEngine';
-import { saveAnalysis, loadAllAnalyses } from '../../utils/aiAnalysisStore';
+import { generateAnalysis, computeDataHash } from '../../utils/aiAnalysisEngine';
+import { saveAnalysis, loadAllAnalyses, findDuplicateAnalysis } from '../../utils/aiAnalysisStore';
 
 const TABS = ['Overview', 'Conversations', 'Tickets', 'Agents', 'CSAT'] as const;
 type Tab = typeof TABS[number];
@@ -170,6 +170,17 @@ export default function Reports() {
         csatData,
         dateRange,
       });
+
+      // Deduplication check: if identical analysis exists today, navigate to it
+      if (analysis.dataHash) {
+        const existing = findDuplicateAnalysis(activeTab, dateRange, analysis.dataHash);
+        if (existing) {
+          toast.success('Phân tích tương tự đã tồn tại hôm nay — đang mở kết quả...', { duration: 2500 });
+          setTimeout(() => navigate(`/reports/analyses/${existing.id}`), 600);
+          return;
+        }
+      }
+
       saveAnalysis(analysis);
       setAnalysisCount((c) => c + 1);
       toast.success('Phân tích AI hoàn tất! Đang mở kết quả...', { duration: 2000 });

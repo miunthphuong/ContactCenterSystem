@@ -4,9 +4,9 @@ import {
   Brain, ArrowLeft, Trash2, CheckCircle, AlertTriangle, Info,
   TrendingUp, TrendingDown, Minus, BarChart3, MessageSquare, Ticket, Users, Star,
   Megaphone, Target, Radio,
-  Activity,
+  Activity, Globe, Microscope, GitCompareArrows, ListChecks, DollarSign, Clock, UserCheck,
 } from 'lucide-react';
-import { AIAnalysis, AIAnalysisTab, AIInsightSeverity, AICampaignSuggestion } from '../../types';
+import { AIAnalysis, AIAnalysisTab, AIInsightSeverity, AICampaignSuggestion, AIActionPlan } from '../../types';
 import { loadAnalysisById, deleteAnalysis } from '../../utils/aiAnalysisStore';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { cn } from '../../utils/cn';
@@ -52,7 +52,7 @@ const CAMPAIGN_DRAFT_STORAGE_KEY = 'campaignSuggestionDraft';
 function CampaignCard({ campaign, onCreateCampaign }: { campaign: AICampaignSuggestion; onCreateCampaign: (campaign: AICampaignSuggestion) => void }) {
   const style = PRIORITY_STYLE[campaign.priority];
   return (
-    <div className={cn('rounded-xl border p-4 flex flex-col gap-2', style.bg, 'border-gray-200')}>
+    <div className={cn('rounded-xl border p-4 flex flex-col gap-3', style.bg, 'border-gray-200')}>
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2">
           <Megaphone className={cn('w-4 h-4 flex-shrink-0', style.text)} />
@@ -64,7 +64,7 @@ function CampaignCard({ campaign, onCreateCampaign }: { campaign: AICampaignSugg
         </span>
       </div>
       <p className="text-sm text-gray-700 leading-relaxed">{campaign.objective}</p>
-      <div className="flex flex-wrap gap-3 mt-1">
+      <div className="flex flex-wrap gap-3">
         <span className="flex items-center gap-1 text-xs text-gray-500">
           <Radio className="w-3 h-3" />
           <span className="font-medium">Kênh:</span> {campaign.channel}
@@ -74,8 +74,56 @@ function CampaignCard({ campaign, onCreateCampaign }: { campaign: AICampaignSugg
           <span className="font-medium">Đối tượng:</span> {campaign.target}
         </span>
       </div>
+
+      {/* Cost / Manpower / Timeline */}
+      {(campaign.estimatedBudget || campaign.manpower || campaign.timeline) && (
+        <div className="bg-white/70 rounded-lg p-3 grid grid-cols-1 gap-2 border border-gray-100">
+          {campaign.estimatedBudget && (
+            <div className="flex items-start gap-2 text-xs">
+              <DollarSign className="w-3.5 h-3.5 text-green-600 flex-shrink-0 mt-0.5" />
+              <span className="text-gray-500 font-medium w-20 flex-shrink-0">Ngân sách:</span>
+              <span className="text-gray-800 font-semibold">{campaign.estimatedBudget}</span>
+            </div>
+          )}
+          {campaign.manpower && (
+            <div className="flex items-start gap-2 text-xs">
+              <UserCheck className="w-3.5 h-3.5 text-blue-600 flex-shrink-0 mt-0.5" />
+              <span className="text-gray-500 font-medium w-20 flex-shrink-0">Nhân lực:</span>
+              <span className="text-gray-800">{campaign.manpower}</span>
+            </div>
+          )}
+          {campaign.timeline && (
+            <div className="flex items-start gap-2 text-xs">
+              <Clock className="w-3.5 h-3.5 text-purple-600 flex-shrink-0 mt-0.5" />
+              <span className="text-gray-500 font-medium w-20 flex-shrink-0">Timeline:</span>
+              <span className="text-gray-800">{campaign.timeline}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Detailed Steps */}
+      {campaign.detailedSteps && campaign.detailedSteps.length > 0 && (
+        <div className="border-t border-gray-200 pt-2">
+          <div className="flex items-center gap-1 mb-2">
+            <ListChecks className="w-3.5 h-3.5 text-indigo-500" />
+            <span className="text-xs font-semibold text-indigo-700">Kế hoạch triển khai chi tiết</span>
+          </div>
+          <ol className="space-y-1.5">
+            {campaign.detailedSteps.map((step, idx) => (
+              <li key={idx} className="flex gap-2 text-xs text-gray-700 leading-relaxed">
+                <span className="flex-shrink-0 w-4 h-4 rounded-full bg-indigo-100 text-indigo-700 text-[9px] font-bold flex items-center justify-center mt-0.5">
+                  {idx + 1}
+                </span>
+                <span>{step}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
       {campaign.expectedImpact && campaign.expectedImpact.length > 0 && (
-        <div className="mt-2 pt-2 border-t border-gray-200">
+        <div className="border-t border-gray-200 pt-2">
           <div className="flex items-center gap-1 mb-2">
             <Activity className="w-3 h-3 text-indigo-500" />
             <span className="text-xs font-semibold text-indigo-600">Dự đoán hiệu quả</span>
@@ -96,7 +144,7 @@ function CampaignCard({ campaign, onCreateCampaign }: { campaign: AICampaignSugg
           </div>
         </div>
       )}
-      <div className="pt-2">
+      <div className="pt-1">
         <button
           onClick={() => onCreateCampaign(campaign)}
           className="btn-secondary w-full text-sm"
@@ -328,12 +376,139 @@ export default function AIAnalysisDetail() {
           <div className="flex items-center gap-2 mb-4">
             <Megaphone className="w-5 h-5 text-orange-500" />
             <h2 className="font-semibold text-gray-900">Gợi ý chiến dịch kinh doanh</h2>
-            <span className="ml-auto text-xs text-gray-400 italic">Dựa trên dữ liệu phân tích</span>
+            <span className="ml-auto text-xs text-gray-400 italic">Bao gồm chi phí · nhân lực · timeline</span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {analysis.campaignSuggestions.map((c, i) => (
               <CampaignCard key={i} campaign={c} onCreateCampaign={handleCreateCampaign} />
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* Action Plans */}
+      {analysis.actionPlans && analysis.actionPlans.length > 0 && (
+        <div className="card">
+          <div className="flex items-center gap-2 mb-4">
+            <ListChecks className="w-5 h-5 text-indigo-600" />
+            <h2 className="font-semibold text-gray-900">Kế hoạch hành động ưu tiên</h2>
+            <span className="ml-auto text-xs text-gray-400 italic">Sắp xếp theo thứ tự ưu tiên triển khai</span>
+          </div>
+          <div className="space-y-4">
+            {analysis.actionPlans.map((plan: AIActionPlan) => (
+              <div key={plan.step} className="border border-gray-200 rounded-xl p-4 hover:border-indigo-200 transition-colors">
+                <div className="flex items-start gap-3 mb-3">
+                  <span className="flex-shrink-0 w-8 h-8 rounded-full bg-indigo-600 text-white text-sm font-bold flex items-center justify-center">
+                    {plan.step}
+                  </span>
+                  <div>
+                    <h3 className="font-semibold text-gray-900 text-sm">{plan.title}</h3>
+                    <p className="text-xs text-gray-500 mt-0.5">{plan.owner}</p>
+                  </div>
+                </div>
+                <p className="text-sm text-gray-700 leading-relaxed mb-3 pl-11">{plan.description}</p>
+                <div className="pl-11 grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div className="flex items-start gap-1.5 bg-green-50 rounded-lg p-2">
+                    <DollarSign className="w-3.5 h-3.5 text-green-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-[10px] text-gray-500 font-medium">Chi phí ước tính</p>
+                      <p className="text-xs font-semibold text-green-700">{plan.estimatedCost}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-1.5 bg-blue-50 rounded-lg p-2">
+                    <UserCheck className="w-3.5 h-3.5 text-blue-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-[10px] text-gray-500 font-medium">Nhân lực</p>
+                      <p className="text-xs font-semibold text-blue-700">{plan.manpower}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-1.5 bg-purple-50 rounded-lg p-2">
+                    <Clock className="w-3.5 h-3.5 text-purple-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-[10px] text-gray-500 font-medium">Timeline</p>
+                      <p className="text-xs font-semibold text-purple-700">{plan.timeline}</p>
+                    </div>
+                  </div>
+                </div>
+                <div className="pl-11 mt-2 bg-gray-50 rounded-lg p-2">
+                  <p className="text-[10px] text-gray-500 font-medium mb-0.5">KPI mục tiêu</p>
+                  <p className="text-xs text-gray-800 font-medium">{plan.kpi}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Macro & Micro Context */}
+      {(analysis.macroContext || analysis.microContext) && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {analysis.macroContext && (
+            <div className="card">
+              <div className="flex items-center gap-2 mb-3">
+                <Globe className="w-5 h-5 text-teal-600" />
+                <h2 className="font-semibold text-gray-900">Bối cảnh kinh tế vĩ mô</h2>
+              </div>
+              <p className="text-sm text-gray-700 leading-relaxed">{analysis.macroContext}</p>
+            </div>
+          )}
+          {analysis.microContext && (
+            <div className="card">
+              <div className="flex items-center gap-2 mb-3">
+                <Microscope className="w-5 h-5 text-rose-600" />
+                <h2 className="font-semibold text-gray-900">Phân tích vi mô</h2>
+              </div>
+              <p className="text-sm text-gray-700 leading-relaxed">{analysis.microContext}</p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Competitor Benchmarks */}
+      {analysis.competitorInsights && analysis.competitorInsights.length > 0 && (
+        <div className="card">
+          <div className="flex items-center gap-2 mb-4">
+            <GitCompareArrows className="w-5 h-5 text-amber-600" />
+            <h2 className="font-semibold text-gray-900">So sánh với chuẩn ngành</h2>
+            <span className="ml-auto text-xs text-gray-400 italic">Benchmark thị trường Việt Nam 2026</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-gray-200">
+                  <th className="text-left text-xs font-semibold text-gray-500 pb-2 pr-4">Chỉ số</th>
+                  <th className="text-center text-xs font-semibold text-gray-500 pb-2 px-4">TB ngành</th>
+                  <th className="text-center text-xs font-semibold text-gray-500 pb-2 px-4">Của bạn</th>
+                  <th className="text-left text-xs font-semibold text-gray-500 pb-2 px-4">Đánh giá</th>
+                  <th className="text-left text-xs font-semibold text-gray-500 pb-2 pl-4">Hành động</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {analysis.competitorInsights.map((item, i) => {
+                  const isLeading = item.gap.includes('Dẫn đầu') || item.gap.includes('Top') || item.gap.includes('Tốt hơn');
+                  return (
+                    <tr key={i} className="hover:bg-gray-50">
+                      <td className="py-2.5 pr-4 font-medium text-gray-900 text-xs">{item.benchmark}</td>
+                      <td className="py-2.5 px-4 text-center text-xs text-gray-500">{item.industryAvg}</td>
+                      <td className="py-2.5 px-4 text-center">
+                        <span className={cn('text-xs font-bold', isLeading ? 'text-emerald-600' : 'text-amber-600')}>
+                          {item.yourValue}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-4">
+                        <span className={cn(
+                          'inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-medium',
+                          isLeading ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'
+                        )}>
+                          {isLeading ? '✓' : '△'} {item.gap}
+                        </span>
+                      </td>
+                      <td className="py-2.5 pl-4 text-xs text-gray-600">{item.recommendation}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

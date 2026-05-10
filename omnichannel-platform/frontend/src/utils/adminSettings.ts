@@ -286,3 +286,63 @@ export function setCompanyLanguage(language: string) {
   if (typeof window === 'undefined') return;
   window.localStorage.setItem(COMPANY_LANGUAGE_KEY, language || FALLBACK_COMPANY_LANGUAGE);
 }
+
+// ─────────────────────────────────────────────
+// AI Business Profile
+// ─────────────────────────────────────────────
+const AI_BUSINESS_PROFILE_KEY = 'settings.aiBusinessProfile';
+
+export interface AIBusinessProfile {
+  companyName: string;
+  industry: string;
+  businessModel: string;          // B2C / B2B / B2B2C
+  mainProducts: string;
+  targetCustomer: string;
+  geographicFocus: string;
+  companySize: string;            // Startup / SME / Mid-market / Enterprise
+  annualRevenue: string;          // optional rough range
+  mainCompetitors: string;
+  currentChallenges: string;
+  keyFocusAreas: string;          // comma-separated: retention, upsell, acquisition,...
+  analyticsGoals: string;         // what they want AI analysis to focus on
+  additionalContext: string;
+}
+
+const FALLBACK_AI_BUSINESS_PROFILE: AIBusinessProfile = {
+  companyName: '',
+  industry: '',
+  businessModel: 'B2C',
+  mainProducts: '',
+  targetCustomer: '',
+  geographicFocus: 'Việt Nam',
+  companySize: 'SME',
+  annualRevenue: '',
+  mainCompetitors: '',
+  currentChallenges: '',
+  keyFocusAreas: '',
+  analyticsGoals: '',
+  additionalContext: '',
+};
+
+export function getAIBusinessProfile(): AIBusinessProfile {
+  if (typeof window === 'undefined') return FALLBACK_AI_BUSINESS_PROFILE;
+  try {
+    const raw = window.localStorage.getItem(AI_BUSINESS_PROFILE_KEY);
+    if (!raw) return FALLBACK_AI_BUSINESS_PROFILE;
+    return { ...FALLBACK_AI_BUSINESS_PROFILE, ...JSON.parse(raw) };
+  } catch {
+    return FALLBACK_AI_BUSINESS_PROFILE;
+  }
+}
+
+export function setAIBusinessProfile(profile: Partial<AIBusinessProfile>): void {
+  if (typeof window === 'undefined') return;
+  const current = getAIBusinessProfile();
+  window.localStorage.setItem(AI_BUSINESS_PROFILE_KEY, JSON.stringify({ ...current, ...profile }));
+}
+
+export function hasAIBusinessProfile(): boolean {
+  const p = getAIBusinessProfile();
+  return !!(p.companyName || p.industry || p.analyticsGoals);
+}
+

@@ -29,3 +29,15 @@ export function deleteAnalysis(id: string): void {
 export function clearAllAnalyses(): void {
   localStorage.removeItem(STORAGE_KEY);
 }
+
+/**
+ * Check if a near-identical analysis already exists today.
+ * Returns the existing analysis if found, null otherwise.
+ */
+export function findDuplicateAnalysis(tab: string, dateRange: string, dataHash: string): AIAnalysis | null {
+  const today = new Date().toDateString();
+  return loadAllAnalyses().find((a) => {
+    const createdToday = new Date(a.createdAt).toDateString() === today;
+    return createdToday && a.tab === tab && a.dateRange === dateRange && a.dataHash === dataHash;
+  }) ?? null;
+}
