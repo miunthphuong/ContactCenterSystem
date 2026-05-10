@@ -102,14 +102,14 @@ interface SliderConfig {
 }
 
 const DOMAIN_COUNT_CONFIG: Record<string, SliderConfig> = {
-  users:         { label: 'Staff / Agents to create', min: 1, max: 20,  step: 1, defaultValue: 3,  unit: 'agents',        marks: [1, 5, 10, 15, 20],     countKey: 'userCount'         },
-  customers:     { label: 'Number of customers',       min: 1, max: 100, step: 1, defaultValue: 15, unit: 'customers',     marks: [1, 25, 50, 75, 100],   countKey: 'customerCount'     },
-  conversations: { label: 'Number of conversations',   min: 1, max: 200, step: 1, defaultValue: 12, unit: 'conversations', marks: [1, 50, 100, 150, 200], countKey: 'conversationCount' },
-  tickets:       { label: 'Number of tickets',         min: 1, max: 50,  step: 1, defaultValue: 5,  unit: 'tickets',       marks: [1, 10, 25, 40, 50],    countKey: 'ticketCount'       },
-  campaigns:     { label: 'Number of campaigns',       min: 1, max: 20,  step: 1, defaultValue: 3,  unit: 'campaigns',     marks: [1, 5, 10, 15, 20],     countKey: 'campaignCount'     },
-  knowledge:     { label: 'Knowledge articles',        min: 1, max: 20,  step: 1, defaultValue: 5,  unit: 'articles',      marks: [1, 5, 10, 15, 20],     countKey: 'knowledgeCount'    },
-  loyalty:       { label: 'Vouchers to create',        min: 1, max: 50,  step: 1, defaultValue: 5,  unit: 'vouchers',      marks: [1, 10, 25, 40, 50],    countKey: 'loyaltyCount'      },
-  surveys:       { label: 'Number of surveys',         min: 1, max: 50,  step: 1, defaultValue: 5,  unit: 'surveys',       marks: [1, 10, 25, 40, 50],    countKey: 'surveyCount'       },
+  users:         { label: 'Staff / Agents to create', min: 1, max: 2000,  step: 10, defaultValue: 3,  unit: 'agents',        marks: [1, 500, 1000, 1500, 2000],       countKey: 'userCount'         },
+  customers:     { label: 'Number of customers',       min: 1, max: 10000, step: 50, defaultValue: 15, unit: 'customers',     marks: [1, 2500, 5000, 7500, 10000],     countKey: 'customerCount'     },
+  conversations: { label: 'Number of conversations',   min: 1, max: 20000, step: 50, defaultValue: 12, unit: 'conversations', marks: [1, 5000, 10000, 15000, 20000],   countKey: 'conversationCount' },
+  tickets:       { label: 'Number of tickets',         min: 1, max: 5000,  step: 25, defaultValue: 5,  unit: 'tickets',       marks: [1, 1000, 2500, 4000, 5000],      countKey: 'ticketCount'       },
+  campaigns:     { label: 'Number of campaigns',       min: 1, max: 2000,  step: 10, defaultValue: 3,  unit: 'campaigns',     marks: [1, 500, 1000, 1500, 2000],       countKey: 'campaignCount'     },
+  knowledge:     { label: 'Knowledge articles',        min: 1, max: 2000,  step: 10, defaultValue: 5,  unit: 'articles',      marks: [1, 500, 1000, 1500, 2000],       countKey: 'knowledgeCount'    },
+  loyalty:       { label: 'Vouchers to create',        min: 1, max: 5000,  step: 25, defaultValue: 5,  unit: 'vouchers',      marks: [1, 1000, 2500, 4000, 5000],      countKey: 'loyaltyCount'      },
+  surveys:       { label: 'Number of surveys',         min: 1, max: 5000,  step: 25, defaultValue: 5,  unit: 'surveys',       marks: [1, 1000, 2500, 4000, 5000],      countKey: 'surveyCount'       },
 };
 
 // ─── Main Page ───────────────────────────────────────────────────────────────
@@ -540,13 +540,15 @@ function SeedTab() {
   const handleSeed = async () => {
     setSeeding(true);
     setResult(null);
+    const t0 = Date.now();
     try {
       const res = await api.post('/admin/data/seed', {
         domains: Array.from(selectedDomains),
         businessDomain: selectedBiz,
         ...counts,
       });
-      setResult(res.data.data);
+      const clientMs = Date.now() - t0;
+      setResult({ ...res.data.data, clientDurationMs: clientMs });
       showToast('success', 'Test data generated successfully!');
     } catch (e: any) {
       showToast('error', e.response?.data?.message || 'Failed to seed data');
@@ -685,9 +687,28 @@ function SeedTab() {
               <CheckCircle2 className="w-5 h-5 text-green-500" />
               <h3 className="font-semibold text-green-800">Data generated successfully!</h3>
             </div>
-            <p className="text-sm text-gray-600 mb-3">
+            <p className="text-sm text-gray-600 mb-1">
               Domain: <strong>{BUSINESS_DOMAINS.find(b => b.value === result.businessDomain)?.label}</strong>
             </p>
+            {result.durationFormatted && (
+              <div className="flex items-center gap-3 mb-3 text-xs">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-medium">
+                  ⚡ Server: {result.durationFormatted}
+                </span>
+                {result.clientDurationMs && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 font-medium">
+                    🌐 Total: {result.clientDurationMs >= 60000
+                      ? `${Math.floor(result.clientDurationMs / 60000)}m ${Math.floor((result.clientDurationMs % 60000) / 1000)}s`
+                      : result.clientDurationMs >= 1000
+                        ? `${(result.clientDurationMs / 1000).toFixed(1)}s`
+                        : `${result.clientDurationMs}ms`}
+                  </span>
+                )}
+                {result.completedAt && (
+                  <span className="text-gray-400">{new Date(result.completedAt).toLocaleTimeString()}</span>
+                )}
+              </div>
+            )}
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-xs text-gray-500 border-b">

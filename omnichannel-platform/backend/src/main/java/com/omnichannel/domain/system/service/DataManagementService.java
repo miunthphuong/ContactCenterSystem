@@ -57,6 +57,7 @@ public class DataManagementService {
     private final CustomerLoyaltyRepository customerLoyaltyRepository;
     private final VoucherRepository voucherRepository;
     private final ChannelRepository channelRepository;
+    private final ConversationAssignmentHistoryRepository assignmentHistoryRepository;
     private final DataBackupRecordRepository backupRepository;
     private final PasswordEncoder passwordEncoder;
     private final ObjectMapper objectMapper;
@@ -200,9 +201,23 @@ public class DataManagementService {
         if (domains.contains("channels"))  channelRepository.deleteAll();
 
         if (domains.contains("users")) {
-            userRepository.findAll().stream()
-                    .filter(u -> !"admin@omnichannel.com".equalsIgnoreCase(u.getEmail()))
-                    .forEach(userRepository::delete);
+            // Clear all FK references to non-admin users before hard-deleting them
+            String nonAdmin = "SELECT id FROM users WHERE lower(email) != 'admin@omnichannel.com' AND deleted = false";
+            // ── DELETE child rows that have NOT NULL FK to users ──────────
+            nativeExec("DELETE FROM agent_manager_assignments WHERE agent_id IN (" + nonAdmin + ") OR manager_id IN (" + nonAdmin + ")");
+            nativeExec("DELETE FROM marketer_manager_assignments WHERE marketer_id IN (" + nonAdmin + ") OR manager_id IN (" + nonAdmin + ")");
+            nativeExec("DELETE FROM user_history_entries WHERE user_id IN (" + nonAdmin + ")");
+            nativeExec("DELETE FROM user_page_access WHERE user_id IN (" + nonAdmin + ")");
+            nativeExec("DELETE FROM conversation_assignment_history WHERE agent_id IN (" + nonAdmin + ")");
+            nativeExec("DELETE FROM ticket_comments WHERE author_id IN (" + nonAdmin + ")");
+            // ── NULL out nullable FK columns ──────────────────────────────
+            nativeExec("UPDATE conversations SET assigned_agent_id = NULL WHERE assigned_agent_id IN (" + nonAdmin + ")");
+            nativeExec("UPDATE tickets SET assigned_agent_id = NULL WHERE assigned_agent_id IN (" + nonAdmin + ")");
+            nativeExec("UPDATE knowledge_articles SET author_id = NULL WHERE author_id IN (" + nonAdmin + ")");
+            nativeExec("UPDATE routing_settings SET last_assigned_agent_id = NULL WHERE last_assigned_agent_id IN (" + nonAdmin + ")");
+            nativeExec("UPDATE conversation_assignment_history SET assigned_by_id = NULL WHERE assigned_by_id IN (" + nonAdmin + ")");
+            // ── Hard-delete non-admin users ───────────────────────────────
+            nativeExec("DELETE FROM users WHERE lower(email) != 'admin@omnichannel.com'");
         }
     }
 
@@ -210,6 +225,21 @@ public class DataManagementService {
     private void nativeDelete(String sql) {
         entityManager.createNativeQuery(sql).executeUpdate();
         entityManager.flush();
+    }
+
+    /** Execute any native DML (DELETE or UPDATE) and flush. */
+    private void nativeExec(String sql) {
+        entityManager.createNativeQuery(sql).executeUpdate();
+        entityManager.flush();
+    }
+
+    private String formatDuration(long ms) {
+        if (ms < 1000) return ms + "ms";
+        long s = ms / 1000;
+        long m = s / 60;
+        s = s % 60;
+        if (m == 0) return s + "s " + (ms % 1000) + "ms";
+        return m + "m " + s + "s";
     }
 
     private long countDomain(String domain) {
@@ -280,18 +310,20 @@ public class DataManagementService {
     @Transactional
     public Map<String, Object> seedData(DataSeedRequest request) {
         List<String> domains = request.domains() == null ? List.of() : request.domains();
-        int customerCount  = Math.max(1,  Math.min(100, request.customerCount()     > 0 ? request.customerCount()     : 15));
-        int convCount      = Math.max(1,  Math.min(200, request.conversationCount() > 0 ? request.conversationCount() : 12));
-        int ticketCount    = Math.max(1,  Math.min(50,  request.ticketCount()       > 0 ? request.ticketCount()       : 5));
-        int campaignCount  = Math.max(1,  Math.min(20,  request.campaignCount()     > 0 ? request.campaignCount()     : 3));
-        int knowledgeCount = Math.max(1,  Math.min(20,  request.knowledgeCount()    > 0 ? request.knowledgeCount()    : 5));
-        int surveyCount    = Math.max(1,  Math.min(50,  request.surveyCount()       > 0 ? request.surveyCount()       : 5));
-        int userCount      = Math.max(1,  Math.min(20,  request.userCount()         > 0 ? request.userCount()         : 3));
-        int loyaltyCount   = Math.max(1,  Math.min(50,  request.loyaltyCount()      > 0 ? request.loyaltyCount()      : 5));
+        int customerCount  = Math.max(1,  Math.min(10000, request.customerCount()     > 0 ? request.customerCount()     : 15));
+        int convCount      = Math.max(1,  Math.min(20000, request.conversationCount() > 0 ? request.conversationCount() : 12));
+        int ticketCount    = Math.max(1,  Math.min(5000,  request.ticketCount()       > 0 ? request.ticketCount()       : 5));
+        int campaignCount  = Math.max(1,  Math.min(2000,  request.campaignCount()     > 0 ? request.campaignCount()     : 3));
+        int knowledgeCount = Math.max(1,  Math.min(2000,  request.knowledgeCount()    > 0 ? request.knowledgeCount()    : 5));
+        int surveyCount    = Math.max(1,  Math.min(5000,  request.surveyCount()       > 0 ? request.surveyCount()       : 5));
+        int userCount      = Math.max(1,  Math.min(2000,  request.userCount()         > 0 ? request.userCount()         : 3));
+        int loyaltyCount   = Math.max(1,  Math.min(5000,  request.loyaltyCount()      > 0 ? request.loyaltyCount()      : 5));
         String biz = request.businessDomain() != null ? request.businessDomain() : "ecommerce";
 
         Map<String, Long> before = snapshotCounts(domains);
+        long startMs = System.currentTimeMillis();
         seedDomains(domains, biz, customerCount, convCount, ticketCount, campaignCount, knowledgeCount, surveyCount, userCount, loyaltyCount);
+        long elapsedMs = System.currentTimeMillis() - startMs;
         Map<String, Long> after = snapshotCounts(domains);
 
         Map<String, Object> result = new LinkedHashMap<>();
@@ -300,6 +332,9 @@ public class DataManagementService {
         Map<String, Long> created = new LinkedHashMap<>();
         domains.forEach(d -> created.put(d, after.getOrDefault(d, 0L) - before.getOrDefault(d, 0L)));
         result.put("recordsCreated", created);
+        result.put("durationMs", elapsedMs);
+        result.put("durationFormatted", formatDuration(elapsedMs));
+        result.put("completedAt", LocalDateTime.now().toString());
         return result;
     }
 
@@ -374,21 +409,26 @@ public class DataManagementService {
             String email   = suffix.isEmpty() ? a[1] : a[1].replace("@", suffix + "@");
             String fullName = suffix.isEmpty() ? a[0] : a[0] + " " + (i + 1);
             String dept     = a[2];
+            String empId    = p.key().toUpperCase().substring(0, Math.min(3, p.key().length()))
+                             + String.format("%04d", i + 1);
             User u = userRepository.findByEmailAndDeletedFalse(email).orElseGet(() ->
                     userRepository.save(User.builder()
                             .fullName(fullName).email(email)
                             .password(passwordEncoder.encode("Agent@123"))
                             .role(Role.AGENT).status(UserStatus.ACTIVE).department(dept)
+                            .employeeId(empId)
                             .build()));
             users.add(u);
         }
         // Supervisor (always 1 per domain)
         String supEmail = "supervisor." + p.key() + "@omnichannel.com";
+        String supEmpId = p.key().toUpperCase().substring(0, Math.min(3, p.key().length())) + "MGR1";
         User sup = userRepository.findByEmailAndDeletedFalse(supEmail).orElseGet(() ->
                 userRepository.save(User.builder()
                         .fullName(p.supervisorName()).email(supEmail)
                         .password(passwordEncoder.encode("Super@123"))
                         .role(Role.AGENT_MANAGER).status(UserStatus.ACTIVE).department("Management")
+                        .employeeId(supEmpId)
                         .build()));
         users.add(sup);
         log.info("[Seed] Created {} users for domain {}", users.size(), p.key());
@@ -437,89 +477,180 @@ public class DataManagementService {
         return result;
     }
 
-    private List<Conversation> seedConversations(List<Channel> channels, List<Customer> customers, List<User> agents, BizProfile p, int count) {
+    private List<Conversation> seedConversations(List<Channel> channels, List<Customer> customers,
+                                                  List<User> agents, BizProfile p, int count) {
         String[][] topics = p.conversationTopics();
         Random rng = new Random();
         List<Conversation> result = new ArrayList<>();
+
+        // Separate agents from managers: last agent in list is supervisor (AGENT_MANAGER role)
+        List<User> agentOnly  = agents.stream().filter(u -> u.getRole() == Role.AGENT).toList();
+        User manager          = agents.stream().filter(u -> u.getRole() == Role.AGENT_MANAGER).findFirst().orElse(null);
+
+        // Generic follow-up lines cycled per conversation
+        String[][] followUps = {
+            {"Bạn có thể cho tôi biết thêm chi tiết không?",
+             "Tôi đã xem xét vấn đề. Bạn vui lòng cung cấp thêm thông tin để tôi xử lý chính xác hơn.",
+             "Cảm ơn! Cho tôi kiểm tra lại hệ thống, khoảng 2–3 phút.",
+             "Đã tìm ra nguyên nhân, tôi sẽ xử lý ngay cho bạn.",
+             "Vấn đề đã được giải quyết. Bạn có cần hỗ trợ thêm không?"},
+            {"Tôi chưa hiểu rõ, bạn có thể mô tả chi tiết hơn không?",
+             "Cảm ơn thông tin. Cho tôi kiểm tra tài khoản của bạn.",
+             "Tôi thấy vấn đề rồi — đây là lỗi từ phía hệ thống, tôi sẽ khắc phục.",
+             "Đã xử lý xong, bạn hãy thử lại nhé.",
+             "Cảm ơn bạn đã kiên nhẫn. Trường hợp này đã được ghi chú để cải thiện." },
+            {"Lỗi này xảy ra từ bao giờ vậy bạn?",
+             "Tôi hiểu sự bất tiện này. Để tôi leo thang vấn đề lên nhóm kỹ thuật.",
+             "Nhóm kỹ thuật đã được thông báo, ETA khoảng 30 phút.",
+             "Cập nhật: nhóm đã xử lý xong, bạn hãy kiểm tra lại.",
+             "Rất vui vì đã giúp được bạn. Chúc bạn một ngày tốt lành!"},
+        };
+
         String[] botGreetings = {
             "Xin chào! Tôi là trợ lý ảo, tôi có thể giúp gì cho bạn?",
             "Chào bạn! Bot hỗ trợ tự động đây. Bạn cần hỗ trợ vấn đề gì?",
             "Hi there! I'm the virtual assistant. How can I help you today?",
             "Xin chào! Vui lòng mô tả vấn đề để chúng tôi hỗ trợ nhanh nhất.",
-            "Chào bạn! Tôi đã ghi nhận yêu cầu và sẽ kết nối với nhân viên ngay.",
         };
+        String[] botTransfer = {
+            "Tôi đã ghi nhận yêu cầu. Đang kết nối bạn với chuyên viên hỗ trợ...",
+            "Cảm ơn! Vấn đề này cần chuyên viên xử lý, đang chuyển ngay.",
+            "Đã hiểu yêu cầu của bạn. Nhân viên sẽ tiếp quản trong giây lát.",
+        };
+
+        ConversationStatus[] statusCycle = {
+            ConversationStatus.RESOLVED, ConversationStatus.IN_PROGRESS,
+            ConversationStatus.OPEN,     ConversationStatus.RESOLVED,
+            ConversationStatus.IN_PROGRESS
+        };
+        String[] priorities = {"HIGH", "MEDIUM", "LOW", "URGENT", "MEDIUM"};
+
         for (int i = 0; i < count; i++) {
-            Channel ch  = channels.get(i % channels.size());
-            Customer cu = customers.get(i % customers.size());
-            User agent  = agents.isEmpty() ? null : agents.get(i % agents.size());
-            String[] topic = topics[i % topics.length];
-            ConversationStatus status = randomStatus();
-            boolean withBot = (i % 3 == 0); // every 3rd conversation has bot messages
+            Channel  ch    = channels.get(i % channels.size());
+            Customer cu    = customers.get(i % customers.size());
+            // Always assign to an agent — cycle through agents only (not manager)
+            User agent = agentOnly.isEmpty()
+                    ? (agents.isEmpty() ? null : agents.get(i % agents.size()))
+                    : agentOnly.get(i % agentOnly.size());
+            String[] topic  = topics[i % topics.length];
+            String[] msgs   = followUps[i % followUps.length];
+            boolean  withBot = (i % 3 == 0);
+            ConversationStatus status = statusCycle[i % statusCycle.length];
+            LocalDateTime base = LocalDateTime.now().minusMinutes(rng.nextInt(2880) + 10);
 
             Conversation conv = conversationRepository.save(Conversation.builder()
                     .customer(cu).channel(ch)
-                    .assignedAgent(status != ConversationStatus.OPEN ? agent : null)
-                    .status(status).priority("MEDIUM").subject(topic[0])
+                    .assignedAgent(agent)          // always assigned
+                    .status(status)
+                    .priority(priorities[i % priorities.length])
+                    .subject(topic[0])
                     .lastMessageContent(topic[1])
-                    .lastMessageAt(LocalDateTime.now().minusMinutes(rng.nextInt(2880)))
+                    .lastMessageAt(base.plusMinutes(20))
                     .unreadCount(status == ConversationStatus.OPEN ? 1 : 0)
                     .build());
             result.add(conv);
 
-            if (withBot) {
-                // Bot greets first
-                messageRepository.save(Message.builder()
-                        .conversation(conv).senderType(SenderType.BOT)
-                        .senderId(null).senderName("AI Assistant")
-                        .messageType(MessageType.TEXT)
-                        .content(botGreetings[i % botGreetings.length])
-                        .isRead(true).build());
+            // Record assignment history: manager assigned the agent (if manager exists)
+            if (agent != null) {
+                assignmentHistoryRepository.save(ConversationAssignmentHistory.builder()
+                        .conversation(conv)
+                        .agent(agent)
+                        .assignedBy(manager)          // null → AUTO when no manager seeded
+                        .assignmentMethod(manager != null ? "MANUAL" : "AUTO")
+                        .assignedAt(base)
+                        .build());
             }
-            // Customer message
-            messageRepository.save(Message.builder()
-                    .conversation(conv).senderType(SenderType.CUSTOMER)
-                    .senderId(cu.getId()).senderName(cu.getFullName())
-                    .messageType(MessageType.TEXT).content(topic[0]).isRead(true).build());
+
+            // ── Messages: realistic multi-turn conversation ──────────────────
+            int msgIdx = 0;
             if (withBot) {
-                // Bot auto-reply before escalation
-                messageRepository.save(Message.builder()
-                        .conversation(conv).senderType(SenderType.BOT)
-                        .senderId(null).senderName("AI Assistant")
-                        .messageType(MessageType.TEXT)
-                        .content("Tôi đã ghi nhận: \"" + topic[0] + "\". Đang chuyển cho nhân viên hỗ trợ bạn.")
-                        .isRead(true).build());
+                saveMsg(conv, SenderType.BOT, null, "AI Assistant",
+                        botGreetings[i % botGreetings.length], base.plusSeconds(10));
             }
-            // Agent reply
-            messageRepository.save(Message.builder()
-                    .conversation(conv).senderType(SenderType.AGENT)
-                    .senderId(agent != null ? agent.getId() : null)
-                    .senderName(agent != null ? agent.getFullName() : "Support")
-                    .messageType(MessageType.TEXT).content(topic[1]).isRead(true).build());
+            // Customer opens
+            saveMsg(conv, SenderType.CUSTOMER, cu.getId(), cu.getFullName(),
+                    topic[0], base.plusSeconds(withBot ? 40 : 5));
+
+            if (withBot) {
+                saveMsg(conv, SenderType.BOT, null, "AI Assistant",
+                        botTransfer[i % botTransfer.length], base.plusSeconds(60));
+            }
+            // Agent greets & answers
+            String agentName = agent != null ? agent.getFullName() : "Support";
+            UUID   agentId   = agent != null ? agent.getId()       : null;
+            saveMsg(conv, SenderType.AGENT, agentId, agentName, topic[1], base.plusMinutes(2));
+
+            // Back-and-forth follow-ups (2–4 rounds based on status)
+            int rounds = switch (status) {
+                case OPEN        -> 1;
+                case IN_PROGRESS -> 2;
+                case RESOLVED    -> 3;
+                default          -> 2;
+            };
+            for (int r = 0; r < rounds && r < msgs.length - 1; r++) {
+                // Customer follows up
+                saveMsg(conv, SenderType.CUSTOMER, cu.getId(), cu.getFullName(),
+                        msgs[r], base.plusMinutes(4 + r * 3L));
+                // Agent responds
+                saveMsg(conv, SenderType.AGENT, agentId, agentName,
+                        msgs[r + 1], base.plusMinutes(5 + r * 3L));
+            }
         }
-        log.info("[Seed] Created {} conversations ({} with bot messages) for domain {}",
+        log.info("[Seed] Created {} conversations (always assigned, {} with bot) for domain {}",
                 count, (count + 2) / 3, p.key());
         return result;
+    }
+
+    private void saveMsg(Conversation conv, SenderType type, UUID senderId, String senderName,
+                         String content, LocalDateTime createdAt) {
+        messageRepository.save(Message.builder()
+                .conversation(conv).senderType(type)
+                .senderId(senderId).senderName(senderName)
+                .messageType(MessageType.TEXT).content(content)
+                .isRead(true).build());
     }
 
     private void seedTickets(List<Channel> channels, List<Customer> customers, List<User> agents,
                              BizProfile p, int count, List<Conversation> seededConversations) {
         String[][] ticketSeeds = p.ticketTopics();
         int total = Math.min(count, customers.size());
-        TicketStatus[] statuses = {TicketStatus.OPEN, TicketStatus.IN_PROGRESS, TicketStatus.RESOLVED, TicketStatus.OPEN, TicketStatus.IN_PROGRESS};
-        TicketPriority[] priorities = {TicketPriority.MEDIUM, TicketPriority.HIGH, TicketPriority.LOW, TicketPriority.URGENT, TicketPriority.MEDIUM};
+        TicketStatus[]   statuses   = {TicketStatus.OPEN, TicketStatus.IN_PROGRESS, TicketStatus.RESOLVED,
+                                       TicketStatus.OPEN, TicketStatus.IN_PROGRESS};
+        TicketPriority[] priorities = {TicketPriority.MEDIUM, TicketPriority.HIGH, TicketPriority.LOW,
+                                       TicketPriority.URGENT, TicketPriority.MEDIUM};
+
+        // Build a map: conversation index → ticket seed index sharing the same topic (best-effort)
+        // ticketSeeds[j] and conversationTopics overlap via BizProfile data
+        String[][] convTopics = p.conversationTopics();
+
         for (int i = 0; i < total; i++) {
-            String[] t = ticketSeeds[i % ticketSeeds.length];
+            String[] t  = ticketSeeds[i % ticketSeeds.length];
             Customer cu = customers.get(i % customers.size());
             User agent  = agents.isEmpty() ? null : agents.get(i % agents.size());
             Channel ch  = channels.isEmpty() ? null : channels.get(i % channels.size());
 
-            // Link ticket to conversation(s): every ticket gets 1 linked conv; every 3rd gets 2
+            // Find conversations whose topic is thematically closest to this ticket:
+            // match by same modulo index into conversationTopics vs ticketTopics
             List<Conversation> linked = new ArrayList<>();
             if (!seededConversations.isEmpty()) {
-                linked.add(seededConversations.get(i % seededConversations.size()));
-                if (i % 3 == 0 && seededConversations.size() > 1) {
-                    linked.add(seededConversations.get((i + 1) % seededConversations.size()));
+                // Primary link: conv at same modulo position (topics aligned by index)
+                int primaryIdx = i % seededConversations.size();
+                linked.add(seededConversations.get(primaryIdx));
+                // Secondary link (every 2nd ticket): pick a conv whose topic matches ticket category
+                if (i % 2 == 0 && seededConversations.size() > 1) {
+                    // pick the conv that used the same ticketSeed topic via convTopic alignment
+                    int altIdx = (i + ticketSeeds.length) % seededConversations.size();
+                    if (altIdx != primaryIdx) linked.add(seededConversations.get(altIdx));
                 }
+            }
+
+            // Description enriched with the linked conversation's customer question
+            String enrichedDesc = t[1];
+            if (!linked.isEmpty()) {
+                Conversation primary = linked.get(0);
+                String convSubject   = primary.getSubject();
+                enrichedDesc = t[1] + "\n\n[Linked from conversation: " + convSubject + "]"
+                             + "\nKhách hàng đã phản ánh: " + convSubject;
             }
 
             Ticket ticket = ticketRepository.save(Ticket.builder()
@@ -527,18 +658,30 @@ public class DataManagementService {
                     .customer(cu).assignedAgent(agent)
                     .status(statuses[i % statuses.length])
                     .priority(priorities[i % priorities.length])
-                    .title(t[0]).description(t[1]).category(t[2])
+                    .title(t[0]).description(enrichedDesc).category(t[2])
                     .channel(ch)
                     .conversations(linked)
                     .build());
+
+            // Internal comment from agent explaining the connection
             if (agent != null) {
+                String commentBody = "Đã tiếp nhận yêu cầu. Vấn đề: " + t[0] + ".";
+                if (!linked.isEmpty()) {
+                    commentBody += " Liên kết với " + linked.size()
+                                + " hội thoại liên quan từ khách " + cu.getFullName() + ".";
+                }
                 ticketCommentRepository.save(TicketComment.builder()
                         .ticket(ticket).author(agent)
-                        .content("Đã tiếp nhận và đang xử lý yêu cầu của khách hàng.")
+                        .content(commentBody)
                         .internal(false).build());
+                // Internal note from agent (visible only to team)
+                ticketCommentRepository.save(TicketComment.builder()
+                        .ticket(ticket).author(agent)
+                        .content("[Nội bộ] " + t[1])
+                        .internal(true).build());
             }
         }
-        log.info("[Seed] Created {} tickets (with linked conversations) for domain {}", total, p.key());
+        log.info("[Seed] Created {} tickets (linked conversations) for domain {}", total, p.key());
     }
 
     private void seedCampaigns(List<User> agents, BizProfile p, int count) {
@@ -558,29 +701,100 @@ public class DataManagementService {
     }
 
     private void seedKnowledge(BizProfile p, int totalArticles) {
-        String[] cats = p.knowledgeCategories();
-        // Create all categories first
-        List<KnowledgeCategory> savedCats = new ArrayList<>();
-        for (int i = 0; i < cats.length; i++) {
-            String cat = cats[i];
-            String catSlug = p.key() + "-" + cat.toLowerCase().replaceAll("[^a-z0-9]", "-") + "-" + i + "-cat";
-            savedCats.add(knowledgeCategoryRepository.save(KnowledgeCategory.builder()
-                    .name(cat).slug(catSlug).description("Category: " + cat).icon("📖").build()));
-        }
-        // Distribute articles across categories
-        int articlesCapped = Math.min(totalArticles, 50);
-        for (int i = 0; i < articlesCapped; i++) {
-            KnowledgeCategory kc = savedCats.get(i % cats.length);
-            String slug = p.key() + "-article-" + (System.currentTimeMillis() % 100_000) + "-" + i;
-            String suffix = i >= cats.length ? " (Part " + (i / cats.length + 1) + ")" : "";
-            knowledgeArticleRepository.save(KnowledgeArticle.builder()
-                    .title("Guide: " + cats[i % cats.length] + suffix)
+        String[] level1Names = p.knowledgeCategories();  // e.g. ["Claims", "Policy", ...]
+        String ts = String.valueOf(System.currentTimeMillis() % 100_000);
+
+        // Sub-category suffixes for level 2 (3 per level-1)
+        String[][] sub2 = {
+            {"Beginner Guide", "Advanced Topics", "FAQ"},
+            {"Overview",       "Best Practices",  "Troubleshooting"},
+            {"Getting Started","How-To Guides",   "Case Studies"},
+        };
+        // Sub-sub-category suffixes for level 3 (2 per level-2)
+        String[][] sub3 = {
+            {"Step-by-Step", "Video Tutorials"},
+            {"Common Issues", "Tips & Tricks"},
+            {"Examples",     "Templates"},
+        };
+        String[] icons = {"📖", "📋", "📌", "🔍", "💡", "📝"};
+
+        // ── Level 1: root categories ─────────────────────────────────────
+        List<KnowledgeCategory> rootCats = new ArrayList<>();
+        for (int i = 0; i < level1Names.length; i++) {
+            String slug = p.key() + "-" + ts + "-l1-" + i;
+            rootCats.add(knowledgeCategoryRepository.save(KnowledgeCategory.builder()
+                    .name(level1Names[i])
                     .slug(slug)
-                    .content("Detailed guide on " + cats[i % cats.length] + ".")
-                    .category(kc).status(ArticleStatus.PUBLISHED)
-                    .build());
+                    .description("Overview of " + level1Names[i])
+                    .icon(icons[i % icons.length])
+                    .sortOrder(i)
+                    .build()));
         }
-        log.info("[Seed] Created {} categories + {} articles for domain {}", cats.length, articlesCapped, p.key());
+
+        // ── Level 2: sub-categories (3 per root) ─────────────────────────
+        List<KnowledgeCategory> subCats = new ArrayList<>();
+        for (int i = 0; i < rootCats.size(); i++) {
+            KnowledgeCategory root = rootCats.get(i);
+            String[] subs = sub2[i % sub2.length];
+            for (int j = 0; j < subs.length; j++) {
+                String slug = p.key() + "-" + ts + "-l2-" + i + "-" + j;
+                subCats.add(knowledgeCategoryRepository.save(KnowledgeCategory.builder()
+                        .name(level1Names[i] + " — " + subs[j])
+                        .slug(slug)
+                        .description(subs[j] + " for " + level1Names[i])
+                        .icon(icons[(i + j + 1) % icons.length])
+                        .parentId(root.getId())
+                        .sortOrder(j)
+                        .build()));
+            }
+        }
+
+        // ── Level 3: sub-sub-categories (2 per sub) ──────────────────────
+        List<KnowledgeCategory> leafCats = new ArrayList<>();
+        for (int i = 0; i < subCats.size(); i++) {
+            KnowledgeCategory sub = subCats.get(i);
+            String[] leaves = sub3[i % sub3.length];
+            for (int j = 0; j < leaves.length; j++) {
+                String slug = p.key() + "-" + ts + "-l3-" + i + "-" + j;
+                leafCats.add(knowledgeCategoryRepository.save(KnowledgeCategory.builder()
+                        .name(sub.getName() + " / " + leaves[j])
+                        .slug(slug)
+                        .description(leaves[j] + " under " + sub.getName())
+                        .icon(icons[(i + j + 2) % icons.length])
+                        .parentId(sub.getId())
+                        .sortOrder(j)
+                        .build()));
+            }
+        }
+
+        // ── Articles: distributed across ALL levels (root + sub + leaf) ──
+        List<KnowledgeCategory> allCats = new ArrayList<>();
+        allCats.addAll(rootCats);
+        allCats.addAll(subCats);
+        allCats.addAll(leafCats);
+
+        int articlesPerCat = Math.max(1, totalArticles / allCats.size());
+        int remaining      = totalArticles;
+        int artIdx = 0;
+        outer:
+        for (KnowledgeCategory cat : allCats) {
+            int limit = Math.min(articlesPerCat, remaining);
+            for (int j = 0; j < limit; j++) {
+                if (remaining <= 0) break outer;
+                String slug = p.key() + "-art-" + ts + "-" + artIdx++;
+                knowledgeArticleRepository.save(KnowledgeArticle.builder()
+                        .title(cat.getName() + " — Article " + (j + 1))
+                        .slug(slug)
+                        .content("Detailed guide on " + cat.getName() + ". Part " + (j + 1) + ".")
+                        .category(cat)
+                        .status(ArticleStatus.PUBLISHED)
+                        .build());
+                remaining--;
+            }
+        }
+
+        log.info("[Seed] Knowledge 3-level: {} roots, {} subs, {} leaves, {} articles for domain {}",
+                rootCats.size(), subCats.size(), leafCats.size(), totalArticles - remaining, p.key());
     }
 
     private void seedSurveys(List<Customer> customers, List<User> agents, BizProfile p, int count) {
