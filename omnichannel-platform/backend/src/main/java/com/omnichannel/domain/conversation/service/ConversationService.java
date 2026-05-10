@@ -1,7 +1,7 @@
 package com.omnichannel.domain.conversation.service;
 
 import com.omnichannel.domain.auth.entity.User;
-import com.omnichannel.domain.auth.repository.AgentManagerAssignmentRepository;
+import com.omnichannel.domain.auth.entity.Role;
 import com.omnichannel.domain.auth.repository.UserRepository;
 import com.omnichannel.domain.conversation.dto.*;
 import com.omnichannel.domain.conversation.entity.*;
@@ -10,7 +10,6 @@ import com.omnichannel.domain.conversation.repository.ConversationRepository;
 import com.omnichannel.domain.conversation.repository.MessageRepository;
 import com.omnichannel.domain.customer.entity.Customer;
 import com.omnichannel.domain.customer.repository.CustomerRepository;
-import com.omnichannel.domain.notification.service.NotificationService;
 import com.omnichannel.shared.dto.PageResponse;
 import com.omnichannel.shared.event.ConversationEvent;
 import com.omnichannel.shared.exception.ResourceNotFoundException;
@@ -19,11 +18,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,9 +39,7 @@ public class ConversationService {
     private final ChannelRepository channelRepository;
     private final CustomerRepository customerRepository;
     private final UserRepository userRepository;
-    private final AgentManagerAssignmentRepository agentManagerAssignmentRepository;
     private final KafkaTemplate<String, Object> kafkaTemplate;
-    private final NotificationService notificationService;
     private final FacebookMessengerService facebookMessengerService;
     private final WhatsAppMessengerService whatsAppMessengerService;
     private final InstagramMessengerService instagramMessengerService;
@@ -70,71 +67,15 @@ public class ConversationService {
         return PageResponse.from(page);
     }
 
-    /**
-     * Role-aware conversation list:
-     * - AGENT sees only conversations assigned to them.
-     * - AGENT_MANAGER sees only conversations of their directly assigned agents.
-     * - SYSTEM_ADMIN and others see everything.
-     */
     @Transactional(readOnly = true)
-    public PageResponse<ConversationDto> getForUser(User currentUser,
-                                                    ConversationStatus status,
-                                                    String channelType,
-                                                    Pageable pageable) {
-        if (currentUser.getRole() == com.omnichannel.domain.auth.entity.Role.AGENT) {
-            return getForAgent(currentUser.getId(), status, channelType, pageable);
-        }
-        if (currentUser.getRole() == com.omnichannel.domain.auth.entity.Role.AGENT_MANAGER) {
-            return getForManager(currentUser.getId(), status, channelType, pageable);
-        }
-        return getAll(status, channelType, pageable);
-    }
-
-    @Transactional(readOnly = true)
-    public PageResponse<ConversationDto> getForManager(UUID managerId,
-                                                       ConversationStatus status,
-                                                       String channelType,
-                                                       Pageable pageable) {
-        List<UUID> agentIds = agentManagerAssignmentRepository
-                .findActiveAgentsByManagerId(managerId)
-                .stream()
-                .map(a -> a.getAgentId())
-                .toList();
-
-        if (agentIds.isEmpty()) {
-            return PageResponse.from(org.springframework.data.domain.Page.empty(pageable));
+    public PageResponse<ConversationDto> getForUser(User currentUser, ConversationStatus status, String channelType, Pageable pageable) {
+        if (currentUser == null || currentUser.getRole() != Role.AGENT) {
+            return getAll(status, channelType, pageable);
         }
 
-        ChannelType parsedChannelType = parseChannelType(channelType);
         Page<ConversationDto> page;
-
-        if (status != null && parsedChannelType != null) {
-            page = conversationRepository
-                    .findByAssignedAgentIdInAndStatusAndChannelTypeAndDeletedFalse(agentIds, status, parsedChannelType, pageable)
-                    .map(this::mapToDto);
-        } else if (status != null) {
-            page = conversationRepository
-                    .findByAssignedAgentIdInAndStatusAndDeletedFalse(agentIds, status, pageable)
-                    .map(this::mapToDto);
-        } else if (parsedChannelType != null) {
-            page = conversationRepository
-                    .findByAssignedAgentIdInAndChannelTypeAndDeletedFalse(agentIds, parsedChannelType, pageable)
-                    .map(this::mapToDto);
-        } else {
-            page = conversationRepository
-                    .findByAssignedAgentIdInAndDeletedFalse(agentIds, pageable)
-                    .map(this::mapToDto);
-        }
-        return PageResponse.from(page);
-    }
-
-    @Transactional(readOnly = true)
-    public PageResponse<ConversationDto> getForAgent(UUID agentId,
-                                                     ConversationStatus status,
-                                                     String channelType,
-                                                     Pageable pageable) {
         ChannelType parsedChannelType = parseChannelType(channelType);
-        Page<ConversationDto> page;
+        UUID agentId = currentUser.getId();
 
         if (status != null && parsedChannelType != null) {
             page = conversationRepository
@@ -153,16 +94,8 @@ public class ConversationService {
                     .findByAssignedAgentIdAndDeletedFalse(agentId, pageable)
                     .map(this::mapToDto);
         }
-        return PageResponse.from(page);
-    }
 
-    private ChannelType parseChannelType(String channelType) {
-        if (channelType == null || channelType.isBlank()) return null;
-        try {
-            return ChannelType.valueOf(channelType);
-        } catch (IllegalArgumentException ignored) {
-            return null;
-        }
+        return PageResponse.from(page);
     }
 
     @Transactional(readOnly = true)
@@ -225,14 +158,8 @@ public class ConversationService {
         conversation.setStatus(ConversationStatus.ASSIGNED);
         conversation = conversationRepository.save(conversation);
 
-        ConversationDto dto = mapToDto(conversation);
-        try {
-            notificationService.notifyAgentNewConversation(agentId, dto);
-        } catch (Exception e) {
-            log.warn("Failed to send assignment notification to agent {}: {}", agentId, e.getMessage());
-        }
         log.info("Conversation {} assigned to agent {}", id, agentId);
-        return dto;
+        return mapToDto(conversation);
     }
 
     @Transactional
@@ -372,6 +299,24 @@ public class ConversationService {
         });
     }
 
+    @Transactional
+    public void deleteConversation(UUID conversationId, User currentUser) {
+        if (currentUser == null || currentUser.getRole() != Role.SYSTEM_ADMIN) {
+            throw new AccessDeniedException("Only system admin can delete conversations");
+        }
+
+        Conversation conversation = conversationRepository.findById(conversationId)
+                .filter(c -> !c.isDeleted())
+                .orElseThrow(() -> new ResourceNotFoundException("Conversation not found: " + conversationId));
+
+        if (conversation.getStatus() != ConversationStatus.CLOSED) {
+            throw new IllegalStateException("Only CLOSED conversations can be deleted");
+        }
+
+        conversation.setDeleted(true);
+        conversationRepository.save(conversation);
+    }
+
     @Transactional(readOnly = true)
     public Map<String, Object> getStats() {
         Map<String, Object> stats = new HashMap<>();
@@ -380,6 +325,18 @@ public class ConversationService {
         }
         stats.put("total", conversationRepository.count());
         return stats;
+    }
+
+    private ChannelType parseChannelType(String channelType) {
+        if (channelType == null || channelType.isBlank()) {
+            return null;
+        }
+
+        try {
+            return ChannelType.valueOf(channelType);
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
     }
 
     private ConversationDto mapToDto(Conversation c) {

@@ -111,7 +111,7 @@ public class SystemHealthService {
 
     private List<ChannelHealthDto> getChannelHealth() {
         List<ChannelHealthDto> result = new ArrayList<>();
-        List<Channel> channels = channelRepository.findAll();
+        List<Channel> channels = channelRepository.findByActiveTrue();
 
         for (Channel channel : channels) {
             int pendingCount = countPendingMessagesForChannel(channel.getId());

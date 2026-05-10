@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, KeyboardEvent, ChangeEvent } from 'react';
 import {
   Send, Paperclip, MoreVertical, UserPlus,
-  CheckCircle, XCircle, Phone, Video, Bot, User as UserIcon, FileText, Image as ImageIcon, FileSpreadsheet,
+  CheckCircle, XCircle, Phone, Video, Bot, User as UserIcon, FileText, Image as ImageIcon, FileSpreadsheet, Trash2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAppDispatch, useAppSelector } from '../../hooks';
@@ -9,6 +9,7 @@ import {
   fetchMessages,
   fetchConversationById,
   sendMessage,
+  deleteConversation,
   updateConversationStatus,
 } from '../../store/slices/conversationSlice';
 import { useConversationSocket } from '../../hooks/useWebSocket';
@@ -350,6 +351,26 @@ export default function ChatWindow() {
   };
 
   const isManager = currentUser?.role === 'AGENT_MANAGER' || currentUser?.role === 'SYSTEM_ADMIN';
+  const isAdmin = currentUser?.role === 'SYSTEM_ADMIN' || currentUser?.role === 'ADMIN';
+
+  const handleDeleteConversation = async () => {
+    if (!activeConversation?.id || !isAdmin) return;
+
+    const confirmed = window.confirm('Delete this closed conversation? This action cannot be undone.');
+    if (!confirmed) return;
+
+    try {
+      const result = await dispatch(deleteConversation(activeConversation.id));
+      if (deleteConversation.fulfilled.match(result)) {
+        setShowQuickActions(false);
+        toast.success('Conversation deleted');
+      } else {
+        toast.error(typeof result.payload === 'string' ? result.payload : 'Failed to delete conversation');
+      }
+    } catch {
+      toast.error('Failed to delete conversation');
+    }
+  };
 
   const handleAssignAgent = async () => {
     if (isClosedConversation) return;
@@ -410,9 +431,21 @@ export default function ChatWindow() {
           </div>
         </div>
         {isClosedConversation ? (
-          <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-500">
-            Read-only
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-500">
+              Read-only
+            </span>
+            {isAdmin && (
+              <button
+                onClick={handleDeleteConversation}
+                className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                title="Delete conversation"
+                type="button"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
+          </div>
         ) : (
           <div className="flex items-center gap-1">
             <button

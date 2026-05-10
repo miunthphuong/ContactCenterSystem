@@ -186,6 +186,19 @@ export const toggleConversationPin = createAsyncThunk(
   }
 );
 
+export const deleteConversation = createAsyncThunk(
+  'conversations/delete',
+  async (id: string, { rejectWithValue }) => {
+    try {
+      await conversationApi.delete(id);
+      return id;
+    } catch (err: unknown) {
+      const error = err as { response?: { data?: { message?: string } } };
+      return rejectWithValue(error.response?.data?.message || 'Failed to delete conversation');
+    }
+  }
+);
+
 export const updateConversationStatus = createAsyncThunk(
   'conversations/updateStatus',
   async (
@@ -362,6 +375,14 @@ const conversationSlice = createSlice({
         if (conv) conv.isPinned = !conv.isPinned;
         if (state.activeConversation?.id === id) {
           state.activeConversation.isPinned = !state.activeConversation.isPinned;
+        }
+      })
+      .addCase(deleteConversation.fulfilled, (state, action) => {
+        const id = action.payload;
+        state.conversations = state.conversations.filter((c) => c.id !== id);
+        if (state.activeConversation?.id === id) {
+          state.activeConversation = null;
+          state.messages = [];
         }
       });
   },

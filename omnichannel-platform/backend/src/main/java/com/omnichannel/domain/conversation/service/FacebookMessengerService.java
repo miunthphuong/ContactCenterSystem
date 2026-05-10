@@ -80,14 +80,28 @@ public class FacebookMessengerService {
         // Find or create customer by PSID (stored as externalId)
         Customer customer = customerRepository.findByExternalIdAndDeletedFalse(psid)
                 .orElseGet(() -> {
-                    String shortId = psid.substring(Math.max(0, psid.length() - 6));
                     Customer c = Customer.builder()
-                            .fullName("Facebook User " + shortId)
+                            .fullName("Facebook User " + psid.substring(Math.max(0, psid.length() - 6)))
                             .externalId(psid)
                             .source("FACEBOOK")
                             .build();
                     return customerRepository.save(c);
                 });
+
+        // Update profile if still using default name or missing avatar
+        boolean needsProfileUpdate = customer.getFullName() == null
+                || customer.getFullName().startsWith("Facebook User ")
+                || customer.getAvatar() == null;
+        if (needsProfileUpdate) {
+            FacebookUserProfile profile = fetchUserProfile(psid, channel.getAccessToken());
+            if (profile != null) {
+                if (profile.name != null) customer.setFullName(profile.name);
+                if (profile.profilePic != null) customer.setAvatar(profile.profilePic);
+                if (profile.email != null && customer.getEmail() == null) customer.setEmail(profile.email);
+                customerRepository.save(customer);
+                log.info("Updated Facebook customer profile: PSID={} name={}", psid, profile.name);
+            }
+        }
 
         // Find existing open/in-progress conversation or create a new one
         Conversation conversation = conversationRepository
@@ -173,5 +187,33 @@ public class FacebookMessengerService {
         } catch (Exception e) {
             log.error("Failed to send message to Facebook PSID={}: {}", psid, e.getMessage());
         }
+    }
+
+    private FacebookUserProfile fetchUserProfile(String psid, String accessToken) {
+        try {
+            String url = "https://graph.facebook.com/v19.0/" + psid
+                    + "?fields=name,first_name,last_name,profile_pic,email&access_token=" + accessToken;
+            Map<?, ?> response = restTemplate.getForObject(url, Map.class);
+            if (response == null) return null;
+            FacebookUserProfile profile = new FacebookUserProfile();
+            profile.name = (String) response.get("name");
+            profile.firstName = (String) response.get("first_name");
+            profile.lastName = (String) response.get("last_name");
+            profile.profilePic = (String) response.get("profile_pic");
+            profile.email = (String) response.get("email");
+            log.info("Fetched Facebook profile for PSID={}: name={}", psid, profile.name);
+            return profile;
+        } catch (Exception e) {
+            log.warn("Could not fetch Facebook profile for PSID={}: {}", psid, e.getMessage());
+            return null;
+        }
+    }
+
+    private static class FacebookUserProfile {
+        String name;
+        String firstName;
+        String lastName;
+        String profilePic;
+        String email;
     }
 }

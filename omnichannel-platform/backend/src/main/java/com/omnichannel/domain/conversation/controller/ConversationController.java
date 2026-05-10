@@ -120,6 +120,15 @@ public class ConversationController {
         return ResponseEntity.ok(ApiResponse.ok("Pin status toggled", null));
     }
 
+    @DeleteMapping("/{id}")
+    public ResponseEntity<ApiResponse<Void>> deleteConversation(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        User currentUser = (User) userDetails;
+        conversationService.deleteConversation(id, currentUser);
+        return ResponseEntity.ok(ApiResponse.ok("Conversation deleted", null));
+    }
+
     @GetMapping("/stats")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getStats() {
         return ResponseEntity.ok(ApiResponse.ok(conversationService.getStats()));
