@@ -93,7 +93,12 @@ public class FacebookMessengerService {
                 || customer.getFullName().startsWith("Facebook User ")
                 || customer.getAvatar() == null;
         if (needsProfileUpdate) {
+            // Try direct profile endpoint first
             FacebookUserProfile profile = fetchUserProfile(psid, channel.getAccessToken());
+            // Fallback: try Conversations API if direct profile fails or has no name
+            if (profile == null || profile.name == null) {
+                profile = fetchUserProfileViaConversation(psid, channel.getPageId(), channel.getAccessToken());
+            }
             if (profile != null) {
                 if (profile.name != null) customer.setFullName(profile.name);
                 if (profile.profilePic != null) customer.setAvatar(profile.profilePic);
@@ -191,8 +196,9 @@ public class FacebookMessengerService {
 
     private FacebookUserProfile fetchUserProfile(String psid, String accessToken) {
         try {
+            // Remove 'email' – not available via Messenger Graph API without special permissions
             String url = "https://graph.facebook.com/v19.0/" + psid
-                    + "?fields=name,first_name,last_name,profile_pic,email&access_token=" + accessToken;
+                    + "?fields=name,first_name,last_name,profile_pic&access_token=" + accessToken;
             Map<?, ?> response = restTemplate.getForObject(url, Map.class);
             if (response == null) return null;
             FacebookUserProfile profile = new FacebookUserProfile();
@@ -200,13 +206,52 @@ public class FacebookMessengerService {
             profile.firstName = (String) response.get("first_name");
             profile.lastName = (String) response.get("last_name");
             profile.profilePic = (String) response.get("profile_pic");
-            profile.email = (String) response.get("email");
             log.info("Fetched Facebook profile for PSID={}: name={}", psid, profile.name);
             return profile;
         } catch (Exception e) {
             log.warn("Could not fetch Facebook profile for PSID={}: {}", psid, e.getMessage());
             return null;
         }
+    }
+
+    /**
+     * Fallback: get user name from the Page Conversations API participants list.
+     * Requires pages_messaging + pages_read_engagement permissions.
+     */
+    @SuppressWarnings("unchecked")
+    private FacebookUserProfile fetchUserProfileViaConversation(String psid, String pageId, String accessToken) {
+        try {
+            String url = "https://graph.facebook.com/v19.0/" + pageId
+                    + "/conversations?user_id=" + psid
+                    + "&fields=participants&access_token=" + accessToken;
+            Map<?, ?> response = restTemplate.getForObject(url, Map.class);
+            if (response == null) return null;
+
+            List<?> data = (List<?>) response.get("data");
+            if (data == null || data.isEmpty()) return null;
+
+            Map<?, ?> conversation = (Map<?, ?>) data.get(0);
+            Map<?, ?> participants = (Map<?, ?>) conversation.get("participants");
+            if (participants == null) return null;
+
+            List<?> participantList = (List<?>) participants.get("data");
+            if (participantList == null) return null;
+
+            for (Object p : participantList) {
+                Map<?, ?> participant = (Map<?, ?>) p;
+                String id = (String) participant.get("id");
+                // Skip the page itself – we want the user's participant entry
+                if (pageId.equals(id)) continue;
+                FacebookUserProfile profile = new FacebookUserProfile();
+                profile.name = (String) participant.get("name");
+                profile.email = (String) participant.get("email");
+                log.info("Fetched Facebook profile via Conversations API for PSID={}: name={}", psid, profile.name);
+                return profile;
+            }
+        } catch (Exception e) {
+            log.warn("Could not fetch Facebook profile via Conversations API for PSID={}: {}", psid, e.getMessage());
+        }
+        return null;
     }
 
     private static class FacebookUserProfile {

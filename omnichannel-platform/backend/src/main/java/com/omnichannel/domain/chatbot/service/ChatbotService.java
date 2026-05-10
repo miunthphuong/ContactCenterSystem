@@ -37,7 +37,7 @@ public class ChatbotService {
     private final SimpMessagingTemplate messagingTemplate;
     private final RestTemplate restTemplate;
 
-    private static final int RAG_MAX_CHUNKS = 5;
+    private static final int RAG_MAX_CHUNKS = 8;
 
     @Value("${chatbot.api-key:}")
     private String anthropicApiKeyEnv;
@@ -296,33 +296,38 @@ public class ChatbotService {
         try {
             List<BotDataChunk> chunks = getRelevantChunks(userQuery);
 
-            // Constraint appended to every prompt: AI must not use general knowledge
-            String ragConstraint = "\n\nQUY TẮC: Trả lời dựa trên THÔNG TIN DOANH NGHIỆP được cung cấp ở trên. " +
-                    "Nếu thông tin không có trong dữ liệu trên, hãy thông báo lịch sự rằng hiện tại chưa có thông tin đó " +
-                    "và đề nghị khách liên hệ nhân viên hỗ trợ. KHÔNG tự bịa thêm thông tin ngoài dữ liệu được cung cấp.";
+            // Strong constraint: AI MUST prioritize chatbot data sources, never use general knowledge
+            String ragConstraint = "\n\nQUY TẮC BẮT BUỘC:\n" +
+                    "1. LUÔN ưu tiên sử dụng THÔNG TIN DOANH NGHIỆP được cung cấp ở trên để trả lời khách hàng.\n" +
+                    "2. Nếu câu hỏi không có trong dữ liệu trên, hãy thông báo lịch sự rằng bạn chưa có thông tin đó " +
+                    "và đề nghị khách liên hệ nhân viên hỗ trợ để được giúp đỡ thêm.\n" +
+                    "3. TUYỆT ĐỐI KHÔNG tự bịa, suy đoán, hoặc sử dụng kiến thức chung ngoài dữ liệu được cung cấp.\n" +
+                    "4. Trả lời bằng ngôn ngữ phù hợp với câu hỏi của khách hàng.";
 
             if (chunks.isEmpty()) {
                 log.debug("RAG: No chunks found, restricting AI to knowledge base only");
-                // Still apply constraint so AI won't answer from general knowledge
                 String noDataNotice = "--- THÔNG TIN DOANH NGHIỆP ---\n" +
-                        "(Hiện không có dữ liệu nào phù hợp với câu hỏi này trong knowledge base.)\n" +
+                        "(Hiện không có dữ liệu nào phù hợp với câu hỏi này trong kho dữ liệu chatbot.)\n" +
                         "--- HẾT THÔNG TIN DOANH NGHIỆP ---\n";
-                return noDataNotice + (basePrompt != null ? basePrompt : "") + ragConstraint;
+                return ragConstraint + "\n\n" + noDataNotice + (basePrompt != null ? "\n" + basePrompt : "");
             }
 
             StringBuilder ctx = new StringBuilder();
-            ctx.append("--- THÔNG TIN DOANH NGHIỆP (hãy sử dụng thông tin này để trả lời khách hàng) ---\n");
+            ctx.append("--- THÔNG TIN DOANH NGHIỆP (nguồn dữ liệu ưu tiên để trả lời khách hàng) ---\n");
             for (BotDataChunk chunk : chunks) {
                 if (chunk.getSourceTitle() != null && !chunk.getSourceTitle().isBlank()) {
-                    ctx.append("[Nguồn: ").append(chunk.getSourceTitle()).append("]\n");
+                    ctx.append("[Nguồn: ").append(chunk.getSourceTitle());
+                    if (chunk.getSourceUrl() != null && !chunk.getSourceUrl().isBlank()) {
+                        ctx.append(" - ").append(chunk.getSourceUrl());
+                    }
+                    ctx.append("]\n");
                 }
                 ctx.append(chunk.getContent()).append("\n\n");
             }
-            ctx.append("--- HẾT THÔNG TIN DOANH NGHIỆP ---\n\n");
-            ctx.append("Hãy dùng thông tin trên để trả lời câu hỏi của khách hàng một cách chính xác và hữu ích.\n\n");
+            ctx.append("--- HẾT THÔNG TIN DOANH NGHIỆP ---\n");
 
-            String fullPrompt = ctx.toString() + (basePrompt != null ? basePrompt : "") + ragConstraint;
-            log.debug("RAG: Injected {} chunks into system prompt", chunks.size());
+            String fullPrompt = ragConstraint + "\n\n" + ctx + (basePrompt != null ? "\n" + basePrompt : "");
+            log.debug("RAG: Injected {} chunks into system prompt (priority mode)", chunks.size());
             return fullPrompt;
         } catch (Exception e) {
             log.warn("RAG context retrieval failed: {}", e.getMessage());
@@ -349,21 +354,39 @@ public class ChatbotService {
             return chunks;
         }
         
-        // 3. Try multi-keyword search on 2-word queries
+        // 3. Try multi-keyword search — iterate over adjacent keyword pairs
         String[] keywords = query.trim().split("\\s+");
         if (keywords.length >= 2) {
-            chunks = chunkRepository.searchByMultipleKeywords(
-                keywords[0].trim(),
-                keywords[1].trim(),
-                RAG_MAX_CHUNKS
-            );
+            int pairs = Math.min(keywords.length - 1, 3); // try up to 3 pairs
+            for (int i = 0; i < pairs && chunks.isEmpty(); i++) {
+                chunks = chunkRepository.searchByMultipleKeywords(
+                    keywords[i].trim(),
+                    keywords[i + 1].trim(),
+                    RAG_MAX_CHUNKS
+                );
+            }
             if (!chunks.isEmpty()) {
                 log.debug("RAG: Found {} chunks via multi-keyword search", chunks.size());
                 return chunks;
             }
         }
-        
-        // 4. Fallback: search by first keyword
+
+        // 4. Fallback: search each keyword individually and collect unique results
+        Set<UUID> seen = new LinkedHashSet<>();
+        List<BotDataChunk> combined = new ArrayList<>();
+        for (int i = 0; i < Math.min(keywords.length, 3) && combined.size() < RAG_MAX_CHUNKS; i++) {
+            String kw = keywords[i].trim();
+            if (kw.length() < 2) continue;
+            chunkRepository.searchByKeyword(kw, RAG_MAX_CHUNKS).forEach(c -> {
+                if (seen.add(c.getId())) combined.add(c);
+            });
+        }
+        if (!combined.isEmpty()) {
+            log.debug("RAG: Found {} chunks via per-keyword fallback search", combined.size());
+            return combined.subList(0, Math.min(combined.size(), RAG_MAX_CHUNKS));
+        }
+
+        // 5. Last resort: search by first keyword only
         String firstKeyword = keywords[0].trim();
         chunks = chunkRepository.searchByKeyword(firstKeyword, RAG_MAX_CHUNKS);
         if (!chunks.isEmpty()) {
