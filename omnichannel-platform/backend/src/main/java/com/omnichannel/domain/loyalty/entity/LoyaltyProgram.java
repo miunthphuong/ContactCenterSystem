@@ -36,8 +36,7 @@ public class LoyaltyProgram extends BaseEntity {
 
     private LocalDate endDate;
 
-    @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.LAZY, orphanRemoval = true)
-    @JoinColumn(name = "program_id")
+    @OneToMany(mappedBy = "loyaltyProgram", cascade = CascadeType.ALL, fetch = FetchType.LAZY, orphanRemoval = true)
     @Builder.Default
     private List<MembershipTier> tiers = new ArrayList<>();
 }

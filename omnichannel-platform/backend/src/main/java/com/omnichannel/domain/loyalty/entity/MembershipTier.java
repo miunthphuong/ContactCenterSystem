@@ -1,5 +1,6 @@
 package com.omnichannel.domain.loyalty.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.omnichannel.shared.entity.BaseEntity;
 import jakarta.persistence.*;
 import lombok.*;
@@ -12,6 +13,11 @@ import lombok.*;
 @AllArgsConstructor
 @Builder
 public class MembershipTier extends BaseEntity {
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "loyalty_program_id", nullable = false)
+    @JsonIgnore
+    private LoyaltyProgram loyaltyProgram;
 
     @Column(nullable = false, length = 50)
     private String name;

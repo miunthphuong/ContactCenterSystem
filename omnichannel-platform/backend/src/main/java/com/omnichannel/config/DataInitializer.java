@@ -492,22 +492,34 @@ public class DataInitializer implements ApplicationRunner {
     private void seedLoyalty(List<Customer> customers) {
         if (loyaltyProgramRepository.count() > 0) return;
 
-        MembershipTier bronze   = MembershipTier.builder().name("Bronze")
-                .minPoints(0).maxPoints(999).sortOrder(1).badgeColor("#CD7F32").build();
-        MembershipTier silver   = MembershipTier.builder().name("Silver")
-                .minPoints(1000).maxPoints(4999).sortOrder(2).badgeColor("#C0C0C0").build();
-        MembershipTier gold     = MembershipTier.builder().name("Gold")
-                .minPoints(5000).maxPoints(19999).sortOrder(3).badgeColor("#FFD700").build();
-        MembershipTier platinum = MembershipTier.builder().name("Platinum")
-                .minPoints(20000).maxPoints(Integer.MAX_VALUE).sortOrder(4).badgeColor("#E5E4E2").build();
-
+        // Save program first (no tiers) to get the ID, then set bidirectional reference
         LoyaltyProgram program = loyaltyProgramRepository.save(LoyaltyProgram.builder()
                 .name("Star Rewards Program")
                 .description("Chương trình tích điểm dành cho khách hàng thân thiết")
                 .status(LoyaltyStatus.ACTIVE).pointsPerAmount(1.0)
                 .startDate(LocalDate.of(2024, 1, 1))
-                .tiers(new ArrayList<>(List.of(bronze, silver, gold, platinum)))
                 .build());
+
+        MembershipTier bronze   = MembershipTier.builder().loyaltyProgram(program).name("Bronze")
+                .minPoints(0).maxPoints(999).sortOrder(1).badgeColor("#CD7F32").build();
+        MembershipTier silver   = MembershipTier.builder().loyaltyProgram(program).name("Silver")
+                .minPoints(1000).maxPoints(4999).sortOrder(2).badgeColor("#C0C0C0").build();
+        MembershipTier gold     = MembershipTier.builder().loyaltyProgram(program).name("Gold")
+                .minPoints(5000).maxPoints(19999).sortOrder(3).badgeColor("#FFD700").build();
+        MembershipTier platinum = MembershipTier.builder().loyaltyProgram(program).name("Platinum")
+                .minPoints(20000).maxPoints(Integer.MAX_VALUE).sortOrder(4).badgeColor("#E5E4E2").build();
+
+        program.getTiers().addAll(List.of(bronze, silver, gold, platinum));
+        program = loyaltyProgramRepository.save(program);
+
+        // Use managed tier instances from the saved program (merge returns new managed copies)
+        List<MembershipTier> savedTiers = program.getTiers().stream()
+                .sorted(java.util.Comparator.comparingInt(MembershipTier::getSortOrder))
+                .toList();
+        MembershipTier savedBronze   = savedTiers.get(0);
+        MembershipTier savedSilver   = savedTiers.get(1);
+        MembershipTier savedGold     = savedTiers.get(2);
+        MembershipTier savedPlatinum = savedTiers.get(3);
 
         for (int i = 0; i < Math.min(8, customers.size()); i++) {
             Customer cu = customers.get(i);
@@ -522,10 +534,10 @@ public class DataInitializer implements ApplicationRunner {
                 default       -> 100;
             };
 
-            MembershipTier tier = bronze;
-            if (pts >= 20000) tier = platinum;
-            else if (pts >= 5000) tier = gold;
-            else if (pts >= 1000) tier = silver;
+            MembershipTier tier = savedBronze;
+            if (pts >= 20000) tier = savedPlatinum;
+            else if (pts >= 5000) tier = savedGold;
+            else if (pts >= 1000) tier = savedSilver;
 
             customerLoyaltyRepository.save(CustomerLoyalty.builder()
                     .customer(cu).program(program).currentTier(tier)
