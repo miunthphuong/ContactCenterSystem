@@ -27,6 +27,14 @@ public class DataBackupRecord extends BaseEntity {
     @Builder.Default
     private String status = "ACTIVE"; // ACTIVE | REVERTED
 
+    /** Short flag label: STABLE | DEMO | TESTING | EXPERIMENTAL | null */
+    @Column(length = 50)
+    private String flag;
+
+    /** Free-text annotation added/edited after backup creation */
+    @Column(columnDefinition = "text")
+    private String comment;
+
     private LocalDateTime deletedAt;
     private LocalDateTime revertedAt;
 

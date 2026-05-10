@@ -52,9 +52,9 @@ export default function Dashboard() {
   }, []);
 
   const statusData = [
-    { name: 'Open', value: stats.openConversations || 24 },
-    { name: 'Resolved', value: stats.resolvedToday || 58 },
-    { name: 'Pending', value: stats.pendingConversations || 12 },
+    { name: 'Open', value: stats.openConversations ?? 0 },
+    { name: 'In Progress', value: stats.inProgressConversations ?? 0 },
+    { name: 'Escalated', value: stats.escalatedTickets ?? 0 },
   ];
 
   return (
@@ -70,53 +70,53 @@ export default function Dashboard() {
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
         <StatsCard
           title="Total Customers"
-          value={formatNumber(stats.totalCustomers || 12480)}
+          value={formatNumber(stats.totalCustomers ?? 0)}
           icon={<Users className="w-6 h-6 text-blue-600" />}
           iconBg="bg-blue-100"
-          trend={8}
+          trend={undefined}
           subtitle="vs last month"
           loading={loading}
         />
         <StatsCard
           title="Open Conversations"
-          value={formatNumber(stats.openConversations || 247)}
+          value={formatNumber(stats.openConversations ?? 0)}
           icon={<MessageSquare className="w-6 h-6 text-green-600" />}
           iconBg="bg-green-100"
-          trend={-3}
+          trend={undefined}
           subtitle="vs yesterday"
           loading={loading}
         />
         <StatsCard
           title="Open Tickets"
-          value={formatNumber(stats.openTickets || 89)}
+          value={formatNumber(stats.openTickets ?? 0)}
           icon={<Ticket className="w-6 h-6 text-orange-600" />}
           iconBg="bg-orange-100"
-          trend={12}
+          trend={undefined}
           subtitle="vs yesterday"
           loading={loading}
         />
         <StatsCard
           title="Active Campaigns"
-          value={formatNumber(stats.activeCampaigns || 4)}
+          value={formatNumber(stats.activeCampaigns ?? 0)}
           icon={<Megaphone className="w-6 h-6 text-purple-600" />}
           iconBg="bg-purple-100"
           loading={loading}
         />
         <StatsCard
           title="Avg Response"
-          value={`${stats.avgResponseTime || '2.4'}m`}
+          value={stats.avgResponseTime ? `${stats.avgResponseTime}m` : '--'}
           icon={<Clock className="w-6 h-6 text-cyan-600" />}
           iconBg="bg-cyan-100"
-          trend={-15}
+          trend={undefined}
           subtitle="faster"
           loading={loading}
         />
         <StatsCard
           title="CSAT Score"
-          value={`${stats.satisfactionRate || '4.7'}/5`}
+          value={`${stats.avgSatisfactionRating ?? 0}/5`}
           icon={<Star className="w-6 h-6 text-yellow-600" />}
           iconBg="bg-yellow-100"
-          trend={2}
+          trend={undefined}
           subtitle="vs last week"
           loading={loading}
         />

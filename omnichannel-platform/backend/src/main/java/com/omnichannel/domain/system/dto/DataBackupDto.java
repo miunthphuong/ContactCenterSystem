@@ -17,6 +17,8 @@ public class DataBackupDto {
     private String createdByEmail;
     private String description;
     private String status;
+    private String flag;
+    private String comment;
     private List<DomainSnapshot> domains;
     private long totalDeleted;
 

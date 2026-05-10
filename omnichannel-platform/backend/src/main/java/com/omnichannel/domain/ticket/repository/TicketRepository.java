@@ -5,6 +5,8 @@ import com.omnichannel.domain.ticket.entity.TicketStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -27,7 +29,16 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID> {
 
     Optional<Ticket> findByTicketNumber(String ticketNumber);
 
+    /** @deprecated Use countByStatusAndDeletedFalse to exclude soft-deleted tickets */
+    @Deprecated
     long countByStatus(TicketStatus status);
+
+    long countByStatusAndDeletedFalse(TicketStatus status);
+
+    long countByDeletedFalse();
+
+    @Query(value = "SELECT DATE(created_at) as date, COUNT(*) as cnt FROM tickets WHERE deleted = false AND created_at >= :from AND created_at <= :to GROUP BY DATE(created_at) ORDER BY DATE(created_at)", nativeQuery = true)
+    List<Object[]> countDailyByCreatedAtBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
     List<Ticket> findBySlaDueAtBeforeAndStatusNotIn(LocalDateTime time, List<TicketStatus> statuses);
 }
