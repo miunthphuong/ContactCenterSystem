@@ -798,7 +798,9 @@ function SeedTab() {
 
         {/* Section 1: Business Domain */}
         <div className="bg-white rounded-lg shadow border border-gray-200 p-5">
-          <h2 className="font-semibold text-gray-900 mb-4">1. Select Business Domain</h2>
+          <h2 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
+            <Globe className="w-4 h-4 text-green-600" /> Select Business Domain
+          </h2>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {BUSINESS_DOMAINS.map(bd => (
               <button
@@ -829,7 +831,9 @@ function SeedTab() {
 
         {/* Section 2: Data Types */}
         <div className="bg-white rounded-lg shadow border border-gray-200 p-5">
-          <h2 className="font-semibold text-gray-900 mb-3">2. Select Data Types to Generate</h2>
+          <h2 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+            <DatabaseZap className="w-4 h-4 text-green-600" /> Select Data Types to Generate
+          </h2>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {SEEDABLE_DOMAINS.map(d => (
               <label
@@ -859,7 +863,7 @@ function SeedTab() {
         {/* Section 3: Quantities */}
         <div className="bg-white rounded-lg shadow border border-gray-200 p-5">
           <h2 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
-            <Settings2 className="w-4 h-4" /> 3. Configure Quantities
+            <Settings2 className="w-4 h-4 text-green-600" /> Configure Quantities
           </h2>
 
           {/* Preset selector — 3 options only */}
