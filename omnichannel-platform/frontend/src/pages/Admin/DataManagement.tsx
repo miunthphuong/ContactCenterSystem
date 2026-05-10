@@ -510,12 +510,53 @@ const DEFAULT_COUNTS: Record<string, number> = {
   surveyCount:        5,
 };
 
+type PresetKey = 'small' | 'medium' | 'large';
+interface QuantityPreset {
+  key: PresetKey;
+  label: string;
+  icon: string;
+  desc: string;
+  defaults: Record<string, number>;
+  maxes: Record<string, number>;
+  marks: Record<string, number[]>;
+}
+const QUANTITY_PRESETS: QuantityPreset[] = [
+  {
+    key: 'small',
+    label: 'Small',
+    icon: '🌱',
+    desc: 'Quick demo',
+    defaults: { userCount: 3,  customerCount: 20,   conversationCount: 15,   ticketCount: 5,   campaignCount: 3,  knowledgeCount: 10,  loyaltyCount: 10,  surveyCount: 10  },
+    maxes:    { userCount: 20, customerCount: 100,  conversationCount: 200,  ticketCount: 50,  campaignCount: 20, knowledgeCount: 50,  loyaltyCount: 50,  surveyCount: 50  },
+    marks:    { userCount: [1,5,10,15,20], customerCount: [1,25,50,75,100], conversationCount: [1,50,100,150,200], ticketCount: [1,10,25,40,50], campaignCount: [1,5,10,15,20], knowledgeCount: [1,10,25,40,50], loyaltyCount: [1,10,25,40,50], surveyCount: [1,10,25,40,50] },
+  },
+  {
+    key: 'medium',
+    label: 'Medium',
+    icon: '🌿',
+    desc: 'Realistic dataset',
+    defaults: { userCount: 10,  customerCount: 200,  conversationCount: 150,  ticketCount: 50,  campaignCount: 10, knowledgeCount: 50,  loyaltyCount: 80,  surveyCount: 80  },
+    maxes:    { userCount: 100, customerCount: 500,  conversationCount: 1000, ticketCount: 200, campaignCount: 100,knowledgeCount: 200, loyaltyCount: 300, surveyCount: 300 },
+    marks:    { userCount: [1,25,50,75,100], customerCount: [1,100,250,400,500], conversationCount: [1,250,500,750,1000], ticketCount: [1,50,100,150,200], campaignCount: [1,25,50,75,100], knowledgeCount: [1,50,100,150,200], loyaltyCount: [1,75,150,225,300], surveyCount: [1,75,150,225,300] },
+  },
+  {
+    key: 'large',
+    label: 'Large',
+    icon: '🌳',
+    desc: 'Full-scale load',
+    defaults: { userCount: 50,   customerCount: 1000, conversationCount: 800,   ticketCount: 300, campaignCount: 50, knowledgeCount: 200, loyaltyCount: 500, surveyCount: 500 },
+    maxes:    { userCount: 2000, customerCount: 10000,conversationCount: 20000, ticketCount: 5000,campaignCount: 2000,knowledgeCount: 2000,loyaltyCount: 5000,surveyCount: 5000 },
+    marks:    { userCount: [1,500,1000,1500,2000], customerCount: [1,2500,5000,7500,10000], conversationCount: [1,5000,10000,15000,20000], ticketCount: [1,1000,2500,4000,5000], campaignCount: [1,500,1000,1500,2000], knowledgeCount: [1,500,1000,1500,2000], loyaltyCount: [1,1000,2500,4000,5000], surveyCount: [1,1000,2500,4000,5000] },
+  },
+];
+
 function SeedTab() {
   const [selectedBiz, setSelectedBiz] = useState('ecommerce');
   const [selectedDomains, setSelectedDomains] = useState<Set<string>>(
     new Set(['customers', 'conversations', 'tickets'])
   );
-  const [counts, setCounts] = useState<Record<string, number>>({ ...DEFAULT_COUNTS });
+  const [counts, setCounts] = useState<Record<string, number>>({ ...QUANTITY_PRESETS[0].defaults });
+  const [preset, setPreset] = useState<PresetKey>('small');
   const [seeding, setSeeding] = useState(false);
   const [result, setResult] = useState<Record<string, any> | null>(null);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
@@ -536,6 +577,17 @@ function SeedTab() {
 
   const setCount = (key: string, val: number) =>
     setCounts(prev => ({ ...prev, [key]: val }));
+
+  const applyPreset = (key: PresetKey) => {
+    const p = QUANTITY_PRESETS.find(p => p.key === key)!;
+    setPreset(key);
+    setCounts(prev => ({ ...prev, ...p.defaults }));
+  };
+
+  const currentPreset = QUANTITY_PRESETS.find(p => p.key === preset)!;
+  const maxFor    = (countKey: string) => currentPreset.maxes[countKey]    ?? 100;
+  const marksFor  = (countKey: string) => currentPreset.marks[countKey]   ?? [1];
+  const stepFor   = (countKey: string) => Math.max(1, Math.floor(maxFor(countKey) / 100));
 
   const handleSeed = async () => {
     setSeeding(true);
@@ -631,6 +683,27 @@ function SeedTab() {
           <h2 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
             <Settings2 className="w-4 h-4" /> 3. Configure Quantities
           </h2>
+
+          {/* Preset selector — 3 options only */}
+          <div className="grid grid-cols-3 gap-3 mb-5">
+            {QUANTITY_PRESETS.map(p => (
+              <button
+                key={p.key}
+                onClick={() => applyPreset(p.key)}
+                className={cn(
+                  'flex flex-col items-center gap-1.5 py-3 px-2 rounded-xl border-2 transition-all text-center',
+                  preset === p.key
+                    ? 'border-green-500 bg-green-50 shadow-sm'
+                    : 'border-gray-200 hover:border-gray-300 bg-white'
+                )}
+              >
+                <span className="text-2xl">{p.icon}</span>
+                <span className={cn('text-sm font-bold', preset === p.key ? 'text-green-700' : 'text-gray-700')}>{p.label}</span>
+                <span className="text-[11px] text-gray-400">{p.desc}</span>
+              </button>
+            ))}
+          </div>
+
           {countableDomains.length === 0 ? (
             <div className="text-sm text-gray-400 text-center py-6 border-2 border-dashed border-gray-200 rounded-lg">
               Select data types above that support quantity configuration
@@ -639,25 +712,39 @@ function SeedTab() {
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               {countableDomains.map(d => {
-                const cfg = DOMAIN_COUNT_CONFIG[d.key];
-                const val = counts[cfg.countKey] ?? cfg.defaultValue;
+                const cfg  = DOMAIN_COUNT_CONFIG[d.key];
+                const max  = maxFor(cfg.countKey);
+                const step = stepFor(cfg.countKey);
+                const marks = marksFor(cfg.countKey);
+                const val  = Math.min(counts[cfg.countKey] ?? cfg.defaultValue, max);
                 return (
                   <div key={d.key}>
-                    <div className="flex justify-between items-center mb-1">
+                    <div className="flex justify-between items-center mb-1.5">
                       <label className="text-sm font-medium text-gray-700">{cfg.label}</label>
-                      <span className="text-sm font-bold text-green-600 tabular-nums">
-                        {val} <span className="font-normal text-gray-400 text-xs">{cfg.unit}</span>
-                      </span>
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          min={1}
+                          max={max}
+                          value={val}
+                          onChange={e => {
+                            const n = Math.max(1, Math.min(max, Number(e.target.value) || 1));
+                            setCount(cfg.countKey, n);
+                          }}
+                          className="w-20 text-right text-sm font-bold text-green-700 border border-gray-200 rounded-md px-2 py-0.5 focus:outline-none focus:border-green-400 tabular-nums"
+                        />
+                        <span className="text-xs text-gray-400">{cfg.unit}</span>
+                      </div>
                     </div>
                     <input
                       type="range"
-                      min={cfg.min} max={cfg.max} step={cfg.step}
+                      min={1} max={max} step={step}
                       value={val}
                       onChange={e => setCount(cfg.countKey, Number(e.target.value))}
                       className="w-full accent-green-600"
                     />
                     <div className="flex justify-between text-xs text-gray-400 mt-1">
-                      {cfg.marks.map(m => <span key={m}>{m}</span>)}
+                      {marks.map(m => <span key={m}>{m >= 1000 ? `${m/1000}k` : m}</span>)}
                     </div>
                   </div>
                 );
